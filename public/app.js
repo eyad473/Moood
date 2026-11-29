@@ -419,8 +419,7 @@ function renderDashboard(){
 function svgEsc(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function bindChartHints(root){if(!root)return;let tip=root.querySelector(".chart-tooltip");if(!tip){tip=document.createElement("div");tip.className="chart-tooltip";tip.setAttribute("aria-live","polite");root.appendChild(tip)}if(root.dataset.chartHintsBound)return;root.dataset.chartHintsBound="1";const show=target=>{if(!target)return;const label=target.getAttribute("aria-label")||target.getAttribute("title");if(!label)return;tip.textContent=label;tip.classList.add("is-visible")};root.addEventListener("pointerover",e=>{const target=e.target.closest?.(".chart-segment,.chart-bar");if(target)show(target)});root.addEventListener("focusin",e=>show(e.target.closest?.(".chart-segment,.chart-bar")));root.addEventListener("click",e=>{const target=e.target.closest?.(".chart-segment,.chart-bar");if(target){show(target);e.stopPropagation()}else tip.classList.remove("is-visible")});root.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")tip.classList.remove("is-visible")});} 
 function bindDashboardChartTouch(){document.querySelectorAll(".housing-chart-item,.health-item").forEach(item=>{if(item.dataset.chartTouchBound)return;item.dataset.chartTouchBound="1";const activate=()=>{const group=item.parentElement;group?.querySelectorAll(":scope > .housing-chart-item.is-chart-active,:scope > .health-item.is-chart-active").forEach(x=>{if(x!==item)x.classList.remove("is-chart-active")});item.classList.toggle("is-chart-active");const label=item.getAttribute("title")||item.querySelector(".housing-chart-label,.health-top")?.textContent?.trim();if(label){let tip=item.querySelector(".chart-touch-detail");if(!tip){tip=document.createElement("div");tip.className="chart-touch-detail";tip.setAttribute("aria-live","polite");item.appendChild(tip)}tip.textContent=label;tip.hidden=!item.classList.contains("is-chart-active")}};item.addEventListener("click",activate);item.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate()}})})}
-function showBuildVersionNotice(){const version="V70.4";try{const key="abuOreibanLastShownBuild",previous=localStorage.getItem(key);if(previous!==version){localStorage.setItem(key,version);setTimeout(()=>toast("تم التحديث — إصدار "+version),700)}}catch(e){setTimeout(()=>toast("تم التحديث — إصدار "+version),700)}}
-document.addEventListener("DOMContentLoaded",()=>{bindDashboardChartTouch();showBuildVersionNotice();});
+document.addEventListener("DOMContentLoaded",bindDashboardChartTouch);
 function renderGenderChart(arr){const el=document.getElementById("genderChart");if(!el)return;const total=Math.max(arr.reduce((a,x)=>a+x[1],0),1),a=arr[0][1],b=arr[1][1],p=a/total,deg=p*360;el.innerHTML=`<svg viewBox="0 0 520 225" role="img" aria-label="توزيع حسب الجنس"><defs><linearGradient id="gMale" x1="0" x2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#60a5fa"/></linearGradient><linearGradient id="gFemale" x1="0" x2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs><g transform="translate(110 112)"><circle r="72" fill="none" stroke="#eef2f7" stroke-width="26"/><path class="chart-segment" tabindex="0" role="img" aria-label="ذكر: ${a} فرد، ${Math.round(p*100)} بالمئة" title="ذكر: ${a.toLocaleString('ar-EG')} فرد (${Math.round(p*100)}%)" d="${donutArc(72,26,0,deg)}" fill="url(#gMale)"/><path class="chart-segment" tabindex="0" role="img" aria-label="أنثى: ${b} فرد، ${Math.round((1-p)*100)} بالمئة" title="أنثى: ${b.toLocaleString('ar-EG')} فرد (${Math.round((1-p)*100)}%)" d="${donutArc(72,26,deg,360)}" fill="url(#gFemale)"/></g><text x="110" y="105" text-anchor="middle" class="chart-label" font-size="24" font-weight="800" fill="#172033">${total.toLocaleString('ar-EG')}</text><text x="110" y="124" text-anchor="middle" class="chart-label" font-size="10" fill="#64748b">إجمالي الأفراد</text><g transform="translate(250 62)"><circle cx="0" cy="0" r="6" fill="#2563eb"/><text x="14" y="4" class="chart-label" font-size="12" fill="#334155">ذكر</text><text x="135" y="4" class="chart-label" font-size="13" font-weight="800" fill="#172033">${a.toLocaleString('ar-EG')}</text><circle cx="0" cy="48" r="6" fill="#7c3aed"/><text x="14" y="52" class="chart-label" font-size="12" fill="#334155">أنثى</text><text x="135" y="52" class="chart-label" font-size="13" font-weight="800" fill="#172033">${b.toLocaleString('ar-EG')}</text><text x="0" y="92" class="chart-label" font-size="10" fill="#64748b">نسبة الذكور ${Math.round(p*100)}% · الإناث ${Math.round((1-p)*100)}%</text></g></svg>`;bindChartHints(el)}
 function donutArc(r,w,start,end){const c=(r*2);const rad=Math.PI/180;const x1=r*Math.cos((start-90)*rad),y1=r*Math.sin((start-90)*rad),x2=r*Math.cos((end-90)*rad),y2=r*Math.sin((end-90)*rad);const large=end-start>180?1:0;return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${x2*(1-w/r)} ${y2*(1-w/r)} A ${r-w} ${r-w} 0 ${large} 0 ${x1*(1-w/r)} ${y1*(1-w/r)} Z`}
 function renderAgeChart(){const groups=[["0–5",0],["6–17",0],["18–35",0],["36–59",0],["60+",0]];data.forEach(r=>{const a=Number(ageOf(r));if(!Number.isFinite(a)||a<0)return;if(a<=5)groups[0][1]++;else if(a<=17)groups[1][1]++;else if(a<=35)groups[2][1]++;else if(a<=59)groups[3][1]++;else groups[4][1]++;});const el=document.getElementById("ageChart");if(!el)return;const max=Math.max(...groups.map(x=>x[1]),1);const bw=76,gap=18,base=190;let bars=groups.map((g,i)=>{const h=Math.max(4,g[1]/max*135),x=24+i*(bw+gap),y=base-h;return `<rect class="chart-bar" tabindex="0" role="img" aria-label="الفئة العمرية ${g[0]}: ${g[1]} فرد" title="الفئة ${g[0]}: ${g[1].toLocaleString('ar-EG')} فرد" style="animation-delay:${i*75}ms" x="${x}" y="${y}" width="${bw}" height="${h}" rx="10" fill="url(#ageGrad)"/><text class="chart-label chart-bar-label" x="${x+bw/2}" y="${y-7}" text-anchor="middle" font-size="11" font-weight="800" fill="#172033">${g[1].toLocaleString('ar-EG')}</text><text x="${x+bw/2}" y="${base+20}" text-anchor="middle" class="chart-label" font-size="10" fill="#64748b">${g[0]}</text>`}).join("");el.innerHTML=`<svg viewBox="0 0 500 225" role="img" aria-label="توزيع الأفراد حسب الفئات العمرية"><defs><linearGradient id="ageGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><text x="20" y="22" class="chart-label" font-size="12" font-weight="800" fill="#334155">الفئات العمرية</text><line x1="20" y1="190" x2="480" y2="190" stroke="#e5e7eb"/>${bars}</svg>`;bindChartHints(el)}
@@ -1728,7 +1727,7 @@ function initV5(){
  renderDashboard();
  const issueCount=qualityIssues.length;
  if(issueCount)setTimeout(()=>toast(`تنبيه: تم اكتشاف ${issueCount} مشكلة/تنبيه في البيانات — راجع فحص الجودة`),700);
- if(localStorage.getItem("aboreiban_pin_hash"))setTimeout(()=>lockApp(),350);
+ if(localStorage.getItem("aboreiban_pin_hash"))lockApp();
 }
 
 
@@ -1913,8 +1912,6 @@ const SYNC_DEVICE_KEY = "aboreiban_sync_device_v1";
 const SYNC_CURSOR_KEY = "aboreiban_sync_cursor_v1";
 const SYNC_SHADOW_KEY = "aboreiban_sync_shadow_v1";
 const SYNC_PENDING_KEY = "aboreiban_sync_pending_v2";
-const APP_RELEASE_VERSION = "72.2-verified-deletion"
-const APP_RELEASE_KEY = "aboreiban_app_release_seen";
 let syncBusy=false, syncTimer=null, syncShadow=[], syncCursor=Number(localStorage.getItem(SYNC_CURSOR_KEY)||0), syncInitialized=false;
 let syncRole={configured:false,isPrimary:false,deviceId:"",primaryDeviceId:""};
 let syncRoleCheckedAt=0;
@@ -1998,7 +1995,6 @@ function initDisplayLoginFocusGuard(){
   });
 }
 function displayHideLogin(){const ov=document.getElementById("displayLoginOverlay");if(ov)ov.hidden=true;displayAuthUnlock()}
-function displayWelcome(name){const old=document.getElementById("displayWelcomeBox");if(old)old.remove();const box=document.createElement("div");box.id="displayWelcomeBox";box.className="display-welcome";box.innerHTML=`<div>مرحباً</div><b>${esc(name||"مستخدم جهاز العرض")}</b><small>تم تسجيل الدخول إلى جهاز العرض بنجاح</small>`;document.body.appendChild(box);setTimeout(()=>box.remove(),2600)}
 function applyDisplayPermissions(){if(appReadOnly!==true)return;const p=displayPermissions||{};const map={families:['families','familySearch'],people:['people','records'],search:['search','familySearch'],reports:['reports','classified'],distributions:['distributions','distributions']};const tabs=[...document.querySelectorAll('.tab[data-view]')];for(const t of tabs){const v=t.dataset.view;let allowed=true;if(v==='dashboard')allowed=p.dashboard!==false;else if(v==='families')allowed=p.families!==false;else if(v==='sectors')allowed=p.families!==false;else if(v==='familySearch')allowed=p.search!==false&&p.families!==false;else if(v==='records')allowed=p.people!==false;else if(v==='classified')allowed=p.reports!==false;else if(v==='distributions')allowed=p.distributions!==false;else if(v==='syncCenter'||v==='settings')allowed=false;t.style.display=allowed?'':'none'}for(const [perm,views] of Object.entries(map)){if(p[perm]===false){for(const v of views){document.querySelectorAll(`[data-view="${v}"]`).forEach(el=>el.style.display='none')}}}document.querySelectorAll('[data-mobile-view="sectors"]').forEach(el=>el.style.display=p.families===false?'none':'');if(p.dashboard===false){try{showView('familySearch')}catch(e){}}} 
 async function displayLoginSubmit(e){
   e.preventDefault();
@@ -2017,7 +2013,6 @@ async function displayLoginSubmit(e){
     displayHideLogin();
     startProtectedApp();
     applyDisplayPermissions();
-    displayWelcome(b.displayName);
     try{await syncOnlineReconcile("manual")}catch(syncErr){toast("تم تسجيل الدخول، وتعذر تحديث البيانات الآن — سيتم استخدام آخر بيانات محفوظة")}
   }catch(e){
     document.getElementById("displayLoginPassword").value="";
@@ -2604,17 +2599,6 @@ async function syncOnlineReconcile(reason="auto"){
     if(reason==="manual") throw e;
   }finally{syncBusy=false}
 }
-function showProgramUpdateNotice(){
-  const seen=localStorage.getItem(APP_RELEASE_KEY);
-  if(seen===APP_RELEASE_VERSION)return;
-  localStorage.setItem(APP_RELEASE_KEY,APP_RELEASE_VERSION);
-  const old=document.getElementById("programUpdateNotice"); if(old)old.remove();
-  const box=document.createElement("div"); box.id="programUpdateNotice"; box.innerHTML=`<div class="program-update-icon">✓</div><div><strong>تم تحديث البرنامج</strong><p>تم تحديث البرنامج بنجاح، ويجري الآن بدء معالجة ومزامنة البيانات مع السحابة.</p></div>`;
-  const st=document.createElement("style"); st.textContent=`#programUpdateNotice{position:fixed;z-index:99999;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);width:min(440px,calc(100vw - 32px));display:flex;gap:14px;align-items:flex-start;padding:20px;border-radius:18px;background:#111827;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.28);font-family:inherit;animation:programNoticeIn .35s ease forwards}#programUpdateNotice .program-update-icon{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:#16a34a;font-weight:800;font-size:20px}#programUpdateNotice strong{display:block;font-size:17px;margin:1px 0 6px}#programUpdateNotice p{margin:0;color:#d1d5db;font-size:13px;line-height:1.8}@keyframes programNoticeIn{to{transform:translate(-50%,-50%) scale(1)}}@media(max-width:520px){#programUpdateNotice{padding:17px}.program-update-icon{width:34px!important;height:34px!important;flex-basis:34px!important}}`;
-  document.head.appendChild(st);document.body.appendChild(box);
-  setTimeout(()=>{box.style.transition="opacity .35s, transform .35s";box.style.opacity="0";box.style.transform="translate(-50%,-50%) scale(.98)";setTimeout(()=>box.remove(),380)},3200);
-}
-
 function installCloudSync(){
   data=syncNormalizeRows(data);syncLoadShadow();syncInitPending().catch(e=>console.error("Pending queue initialization blocked",e));
   if(!navigator.onLine && !data.length && !syncLoadPending().length){ syncLoadOfflineAuthoritativeCache(); }
@@ -2625,7 +2609,6 @@ function installCloudSync(){
   window.addEventListener("offline",()=>{const n=syncLoadPending().length;if(n)toast(`⚠️ ${n} تعديل محفوظ محلياً — بانتظار عودة الإنترنت`)});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncOnlineReconcile("visible")});
   clearInterval(syncTimer);let syncTick=0;syncTimer=setInterval(()=>{if(document.hidden)return;syncTick++;if(appReadOnly){syncOnlineReconcile("timer");}else if(syncTick%6===0){syncOnlineReconcile("timer");}},2500);
-  showProgramUpdateNotice();
   setTimeout(()=>syncOnlineReconcile("startup"),700);
 }
 
@@ -2658,7 +2641,16 @@ async function initDisplayAuth(){
   }
 }
 
-setTimeout(()=>initDisplayAuth(),120);
+document.addEventListener("DOMContentLoaded",async()=>{
+  try{
+    await initDisplayAuth();
+  }catch(error){
+    console.error("Moood startup",error);
+    displayShowLogin("تعذّر فتح التطبيق. حاول تسجيل الدخول مجددًا.");
+  }finally{
+    window.finishMooodStartup?.();
+  }
+},{once:true});
 document.addEventListener("DOMContentLoaded",()=>{try{updateAdminAccountUI()}catch(_e){}});
 
 function styleExcelWorksheet(ws, options={}){
@@ -3120,7 +3112,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=85', {scope: './'}).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=86', {scope: './'}).catch(() => {});
   });
 }
 
@@ -3156,7 +3148,7 @@ if ('serviceWorker' in navigator) {
 (function(){
   const backdrop=document.getElementById('abConfirmBackdrop'), textEl=document.getElementById('abConfirmText'), titleEl=document.getElementById('abConfirmTitle'), iconEl=document.getElementById('abConfirmIcon'), ok=document.getElementById('abConfirmOk'), cancel=document.getElementById('abConfirmCancel');
   let resolver=null;
-  window.confirmUI=function(message,opts={}){return new Promise(resolve=>{resolver=resolve;titleEl.textContent=opts.title||'تأكيد العملية';textEl.textContent=message||'هل تريد المتابعة؟';iconEl.textContent=opts.danger?'!':'?';iconEl.style.background=opts.danger?'#fff1f0':'#eef7f1';ok.textContent=opts.okText||'متابعة';cancel.textContent=opts.cancelText||'إلغاء';ok.className=opts.danger?'ab-danger':'ab-ok';backdrop.classList.add('show');backdrop.setAttribute('aria-hidden','false');setTimeout(()=>ok.focus(),30)})};
+  window.confirmUI=function(message,opts={}){return new Promise(resolve=>{resolver=resolve;titleEl.textContent=opts.title||'تأكيد العملية';textEl.textContent=message||'هل تريد المتابعة؟';iconEl.textContent=opts.danger?'!':'?';iconEl.style.background=opts.danger?'#fff1f0':'#eef7f1';ok.textContent=opts.okText||'متابعة';cancel.textContent=opts.cancelText||'إلغاء';ok.className=opts.danger?'ab-danger':'ab-ok';backdrop.hidden=false;backdrop.classList.add('show');backdrop.setAttribute('aria-hidden','false');setTimeout(()=>ok.focus(),30)})};
   function finish(v){if(!resolver)return;const r=resolver;resolver=null;backdrop.classList.remove('show');backdrop.setAttribute('aria-hidden','true');r(v)}
   ok.onclick=()=>finish(true);cancel.onclick=()=>finish(false);backdrop.addEventListener('click',e=>{if(e.target===backdrop)finish(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&backdrop.classList.contains('show'))finish(false)});
   window.playSaveSound=function(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const a=window.__abAudio||(window.__abAudio=new AC());if(a.state==='suspended')a.resume();const t=a.currentTime;const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.exponentialRampToValueAtTime(1320,t+.09);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.055,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+.22);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.23)}catch(e){}}
@@ -3376,7 +3368,7 @@ function startProtectedApp(){
     ["initV5",()=>initV5()],
     ["installCloudSync",()=>installCloudSync()]
   ]){
-    try{run()}catch(error){console.error("MOODD startup / "+step,error);window.__MOOOD_BOOT_ERROR__?.("Startup "+step+": "+(error?.message||error));}
+    try{run()}catch(error){console.error("MOODD startup / "+step,error);}
   }
 }
 function loginUiError(message){
@@ -4777,4 +4769,3 @@ else fundInstallDiagnostics();
 })();
 
 /* V84: top-level script evaluation completed; authentication and sync are independent. */
-window.__MOOOD_BOOTED__=true;
