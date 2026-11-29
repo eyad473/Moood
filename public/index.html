@@ -109,7 +109,7 @@
 
 
 <link rel="stylesheet" href="./assets/moood-v79-interactions.css"/>
-<link rel="stylesheet" href="./assets/moood-v80-motion.css"/>
+<link rel="stylesheet" href="./assets/moood-v80-motion.css?v=85"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"/>
@@ -1280,7 +1280,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <div class="card">
 <div class="cardhead"><h2>كشف المستفيدين</h2><div class="actions no-print"><button class="btn primary" onclick="openPersonModal()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg> إضافة فرد</button><button class="btn" onclick="window.print()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-printer"></use></svg> طباعة</button></div></div>
 <div class="filters no-print">
-<div class="field"><label>بحث فوري</label><input id="q" oninput="applyFilters()" placeholder="اسم، هوية، جوال، عنوان..."/></div>
+<div class="field"><label>بحث فوري</label><input id="q" oninput="scheduleRecordFilters()" placeholder="اسم، هوية، جوال، عنوان..."/></div>
 <div class="field"><label>صلة القرابة</label><select id="rel" onchange="applyFilters()"><option value="">الكل</option></select></div>
 <div class="field"><label>داخل/خارج المخيم</label><select id="inside" onchange="applyFilters()"><option value="">الكل</option></select></div>
 <div class="field"><label>الحالة الصحية</label><select id="health" onchange="applyFilters()"><option value="">الكل</option><option value="مرض مزمن">مرض مزمن</option><option value="إصابة">إصابة</option><option value="إعاقة">إعاقة</option><option value="يتيم">يتيم/منفصل</option></select></div>
@@ -1919,15 +1919,13 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=84"></script>
+<script src="./app.js?v=85"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
 :root{--mo-motion-fast:130ms;--mo-motion-standard:210ms;--mo-motion-panel:260ms;--mo-motion-ease:cubic-bezier(.2,.8,.2,1)}
 /* Animate only the newly active view, not hidden views. */
 .view{animation:none!important}
-.view.active{animation:mo-view-enter var(--mo-motion-standard) var(--mo-motion-ease) both!important}
-@keyframes mo-view-enter{from{opacity:.65;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 .drawer-backdrop{transition:opacity var(--mo-motion-standard) ease,visibility var(--mo-motion-standard) ease!important}
 .drawer-panel{transition:transform var(--mo-motion-panel) var(--mo-motion-ease)!important;overscroll-behavior:contain}
 .drawer-items button,.mobile-bottom-nav button{transition:background-color var(--mo-motion-fast) ease,color var(--mo-motion-fast) ease,transform var(--mo-motion-fast) ease,border-color var(--mo-motion-fast) ease!important}
@@ -2007,15 +2005,6 @@ html[data-theme="dark"]{--mo-interaction-ring:#93c5fd;--motion-focus:rgba(147,19
 .mobile-bottom-nav button:active,.drawer-items button:active,.tabs .tab:active{transform:scale(.965)!important;filter:none!important}
 .mobile-bottom-nav button.active .mo-bottom-icon,.mobile-bottom-nav button[aria-current="page"] .mo-bottom-icon{animation:abu-v78-icon-in 210ms var(--abu-motion-ease) both}
 @keyframes abu-v78-icon-in{from{opacity:.72;transform:translateY(3px) scale(.93)}to{opacity:1;transform:translateY(0) scale(1)}}
-/* Active section entrance: short and consistent; never animate the hidden DOM. */
-.view.active{animation:abu-v78-view-in 190ms var(--abu-motion-ease) both!important}
-@keyframes abu-v78-view-in{from{opacity:.72;transform:translate3d(0,6px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
-/* First few dashboard cards cascade without touching data or re-rendering. */
-#dashboard.view.active .stat:nth-child(-n+6),#dashboard.view.active .chart-card:nth-child(-n+4){animation:abu-v78-card-in 230ms var(--abu-motion-ease) both;animation-delay:calc(min(var(--abu-v78-order,0),4) * 32ms)}
-#dashboard.view.active .stat:nth-child(2),#dashboard.view.active .chart-card:nth-child(2){--abu-v78-order:1}
-#dashboard.view.active .stat:nth-child(3),#dashboard.view.active .chart-card:nth-child(3){--abu-v78-order:2}
-#dashboard.view.active .stat:nth-child(4),#dashboard.view.active .chart-card:nth-child(4){--abu-v78-order:3}
-@keyframes abu-v78-card-in{from{opacity:.6;transform:translate3d(0,7px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 /* Modal and drawer animation remains controlled by existing open/close state. */
 .modal.show .modalbox{animation:abu-v78-modal-in 210ms var(--abu-motion-ease) both!important}
 @keyframes abu-v78-modal-in{from{opacity:.7;transform:translate3d(0,10px,0) scale(.99)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
@@ -2025,7 +2014,6 @@ html.mo-low-motion .housing-chart-fill::after,html.mo-low-motion .health-fill::a
 @media print{.view.active,#dashboard.view.active .stat,#dashboard.view.active .chart-card,.modal.show .modalbox{animation:none!important;transform:none!important}}
 </style>
 <script defer src="./scripts/10-moood-v80-motion.js?v=84"></script>
-<script defer src="./scripts/11-moood-v81-dashboard.js?v=84"></script>
 </body>
 </html>
 <style>.original-governorate-card .housing-chart-item{cursor:pointer}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-track{box-shadow:0 0 0 3px rgba(59,130,246,.18),0 4px 14px rgba(37,99,235,.13);transform:translateY(-1px)}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-fill{filter:brightness(1.16)}</style>

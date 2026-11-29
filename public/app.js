@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded',()=>setTimeout(initProgramLotties,5
 /* V38: unified interactive search spinner for all search inputs. */
 (function(){
   const SEARCH_WORDS=/بحث|ابحث|المستفيد|الاسم|رب الأسرة|العائلة|سجل|كلمة|هوية/i;
-  const MIN_SPIN=420;
+  const SEARCH_FEEDBACK_DELAY=180;
   const timers=new WeakMap();
   function shouldWatch(el){
     if(!el || el.disabled || el.type==='date' || el.type==='number' || el.type==='password') return false;
@@ -33,30 +33,34 @@ document.addEventListener('DOMContentLoaded',()=>setTimeout(initProgramLotties,5
     const begin=()=>{
       clearTimeout(timers.get(el));
       if(!el.value.trim()){wrap.classList.remove('is-searching');return;}
-      const started=performance.now();
-      wrap.classList.add('is-searching');
       timers.set(el,setTimeout(()=>{
-        const left=Math.max(0,MIN_SPIN-(performance.now()-started));
-        timers.set(el,setTimeout(()=>wrap.classList.remove('is-searching'),left));
-      },20));
+        wrap.classList.add('is-searching');
+        timers.set(el,setTimeout(finish,220));
+      },SEARCH_FEEDBACK_DELAY));
     };
     const finish=()=>{
-      const t=setTimeout(()=>wrap.classList.remove('is-searching'),MIN_SPIN);
-      clearTimeout(timers.get(el)); timers.set(el,t);
+      clearTimeout(timers.get(el));
+      wrap.classList.remove('is-searching');
     };
     el.addEventListener('input',begin,{passive:true});
     el.addEventListener('search',begin,{passive:true});
-    el.addEventListener('blur',()=>setTimeout(()=>wrap.classList.remove('is-searching'),160));
+    el.addEventListener('blur',finish);
     el.addEventListener('abu-search-finished',finish);
-    el.addEventListener('keydown',e=>{if(e.key==='Escape'){wrap.classList.remove('is-searching')}});
+    el.addEventListener('keydown',e=>{if(e.key==='Escape')finish();});
   }
   function scan(root=document){root.querySelectorAll('input').forEach(setup)}
   scan();
-  let searchScanPending=false;
-  new MutationObserver(muts=>{
-    if(searchScanPending||!muts.some(m=>m.addedNodes.length))return;
-    searchScanPending=true;
-    requestAnimationFrame(()=>{searchScanPending=false;scan(document)});
+  const pendingInputs=new Set();
+  new MutationObserver(records=>{
+    for(const record of records){
+      for(const node of record.addedNodes){
+        if(node.nodeType!==1)continue;
+        if(node.matches('input'))pendingInputs.add(node);
+        node.querySelectorAll('input:not([data-abu-search-spinner])').forEach(input=>pendingInputs.add(input));
+      }
+    }
+    for(const input of pendingInputs){if(input.isConnected)setup(input);}
+    pendingInputs.clear();
   }).observe(document.body,{childList:true,subtree:true});
   window.abuSearchDone=function(el){if(el) el.dispatchEvent(new Event('abu-search-finished'));else document.querySelectorAll('.search-loading-wrap').forEach(w=>w.classList.remove('is-searching'))};
 })();
@@ -117,18 +121,28 @@ function toast(msg){
  window.__toastTimer=setTimeout(()=>t.classList.remove("show"),duration);
 }
 
+let viewRenderFrame=0;
 function showView(id){
- const current=document.querySelector(".view.active"); if(current?.id===id)return;
- requestAnimationFrame(()=>{document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.view===id));const target=document.getElementById(id);if(target)target.classList.add("active");
-  if(id==="records")requestAnimationFrame(renderTable);
-  else if(id==="families")requestAnimationFrame(renderFamiliesFast);
-  else if(id==="sectors")requestAnimationFrame(renderCampSectors);
-  else if(id==="campMap")requestAnimationFrame(renderOfflineCampMap);
-  else if(id==="classified")requestAnimationFrame(renderClassified);
-  else if(id==="distributions")requestAnimationFrame(renderDistributions);
-  else if(id==="campFund")requestAnimationFrame(fundLoad);
-  else if(id==="familySearch")setTimeout(()=>document.getElementById("familySearchInput")?.focus(),50);
- });
+ const target=document.getElementById(id);
+ const current=document.querySelector(".view.active");
+ if(!target?.classList.contains("view")||target===current)return;
+ cancelAnimationFrame(viewRenderFrame);
+ current?.classList.remove("active");
+ document.querySelectorAll(".tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.view===id));
+ target.classList.add("active");
+ const render={
+  records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
+  campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
+  campFund:fundLoad,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+ }[id];
+ if(render){
+  // Let the navigation state paint before building the section.
+  viewRenderFrame=requestAnimationFrame(()=>{
+   viewRenderFrame=requestAnimationFrame(()=>{
+    if(target.classList.contains("active"))render();
+   });
+  });
+ }
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 
@@ -221,21 +235,27 @@ function rebuildFilters(){
  i.innerHTML='<option value="">الكل</option>'+ins.map(x=>`<option>${esc(x)}</option>`).join("");
  document.getElementById("headsList").innerHTML=familyNames().map(x=>`<option value="${esc(x)}">`).join("");
 }
+let recordFilterFrame=0;
+function scheduleRecordFilters(){
+ if(!recordFilterFrame)recordFilterFrame=requestAnimationFrame(applyFilters);
+}
 function applyFilters(){
+ cancelAnimationFrame(recordFilterFrame);
+ recordFilterFrame=0;
  const q=(document.getElementById("q").value||"").trim().toLowerCase();
  const rel=document.getElementById("rel").value, ins=document.getElementById("inside").value, health=document.getElementById("health").value;
  filtered=data.filter(r=>{
-   const blob=Object.values(r).join(" ").toLowerCase();
-   if(q && !blob.includes(q))return false;
    if(rel && r["صلة القرابة"]!==rel)return false;
    if(ins && r["داخل/خارج المخيم"]!==ins)return false;
    if(health==="مرض مزمن" && r["مرض مزمن؟"]!=="نعم")return false;
    if(health==="إصابة" && r["إصابة?"]!=="نعم" && r["إصابة؟"]!=="نعم")return false;
    if(health==="إعاقة" && r["إعاقة؟"]!=="نعم")return false;
    if(health==="يتيم" && r["يتيم/منفصل عن ذويه؟"]!=="نعم")return false;
-   return true;
+   return !q||Object.values(r).join(" ").toLowerCase().includes(q);
  });
- page=1;renderTable();
+ page=1;
+ if(document.getElementById("records").classList.contains("active"))renderTable();
+ window.abuSearchDone(document.getElementById("q"));
 }
 function renderTable(){
  if(!document.getElementById("tbody"))return;
@@ -380,7 +400,9 @@ function scheduleFamilyRender(){clearTimeout(__familySearchTimer);__familySearch
 function toggleFamilyAdvanced(){const el=document.getElementById("familyAdvancedFilters"),btn=document.getElementById("familyAdvancedToggle");if(!el)return;el.hidden=!el.hidden;btn?.setAttribute("aria-expanded",String(!el.hidden))}
 function resetFamilyFilters(){["fq","fsize","fstatus","finside","fhousing","fsort"].forEach(id=>{const el=document.getElementById(id);if(el)el.value=id==="fsort"?"original":""});renderFamiliesFast()}
 function familySearchNormalize(value){return String(value??"").normalize("NFKC").toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)).replace(/\s+/g," ").trim()}
-function renderFamiliesFast(){renderFamiliesCore()}
+function renderFamiliesFast(){
+ if(document.getElementById("families").classList.contains("active"))renderFamiliesCore();
+}
 
 function renderDashboard(){
  const fm=familyMap(), inside=new Set(), complete=new Set();
@@ -412,6 +434,7 @@ function chart(id,arr){
  bindChartHints(el);
 }
 function exportExcel(){
+ if(recordFilterFrame)applyFilters();
  const rows=filtered.length?filtered:data;
  const cols=COLUMNS;
  const matrix=[
@@ -1142,6 +1165,7 @@ function normalizeId(v){
 function qualityScan(){
   const issues=[];
   const fm=familyMap();
+  const rowIndex=new Map(data.map((record,index)=>[record,index]));
 
   // Family-level duplicate identity: repeated on members of the SAME family is normal.
   const familyIdHeads=new Map();
@@ -1161,18 +1185,18 @@ function qualityScan(){
         issues.push({
           type:"error",kind:"family",
           message:`بيانات الأسرة ناقصة — ${k} مفقود لعائلة ${head}`,
-          indexes:[data.indexOf(first)],
+          indexes:[rowIndex.get(first)],
           field:k
         });
       }
     });
 
     if(!rows.some(r=>norm(r["صلة القرابة"]) === "رب الأسرة"))
-      issues.push({type:"error",kind:"family",message:`ملف رب الأسرة مفقود: لا يوجد سجل فرد محدد بصفة «رب الأسرة» لعائلة ${head}. سيتم احتساب رب الأسرة ضمن العدد حتى يتم إصلاح السجل.`,indexes:[data.indexOf(first)],field:"صلة القرابة"});
+      issues.push({type:"error",kind:"family",message:`ملف رب الأسرة مفقود: لا يوجد سجل فرد محدد بصفة «رب الأسرة» لعائلة ${head}. سيتم احتساب رب الأسرة ضمن العدد حتى يتم إصلاح السجل.`,indexes:[rowIndex.get(first)],field:"صلة القرابة"});
 
     // Every actual person row is checked against its own fields.
     rows.forEach((r,i)=>{
-      const idx=data.indexOf(r);
+      const idx=rowIndex.get(r);
       const person=r["اسم الفرد"]||`فرد رقم ${i+1}`;
       const pid=normalizeId(r["رقم هوية الفرد"]);
 
@@ -1242,7 +1266,7 @@ function qualityScan(){
   for(const [fid,heads] of familyIdHeads){
     const unique=[...new Set(heads)];
     if(unique.length>1)
-      issues.push({type:"warning",kind:"duplicate",message:`تنبيه: رقم هوية الأسرة ${fid} مرتبط بأكثر من رب أسرة: ${unique.join("، ")}`,indexes:unique.map(h=>data.indexOf((fm.get(h)||[])[0])).filter(x=>x>=0)});
+      issues.push({type:"warning",kind:"duplicate",message:`تنبيه: رقم هوية الأسرة ${fid} مرتبط بأكثر من رب أسرة: ${unique.join("، ")}`,indexes:unique.map(h=>rowIndex.get(fm.get(h)?.[0])).filter(x=>x>=0)});
   }
 
   for(const [pid,people] of personIdPeople){
@@ -1310,25 +1334,24 @@ function filterFamiliesStatus(status){
   const el=document.getElementById("fstatus"); if(el){el.value=status;renderFamiliesFast()}
 }
 
-function updateFamilyOverview(){
+function updateFamilyOverview(families){
  const root=document.getElementById("familyStatTotal");if(!root)return;
  try{
-  const families=familyMap();let people=0,complete=0,partial=0,missing=0;
+  let people=0,complete=0,partial=0,missing=0;
   families.forEach(rows=>{people+=familyDisplayCount(rows);const state=familyStatus(rows).status;if(state==="مكتملة")complete++;else if(state==="جزئية")partial++;else missing++;});
   const values={familyStatTotal:families.size,familyStatPeople:people,familyStatComplete:complete,familyStatPartial:partial,familyStatMissing:missing};
   Object.entries(values).forEach(([id,n])=>{const el=document.getElementById(id);if(el)el.textContent=n.toLocaleString("ar-EG")});
  }catch(err){console.warn("Family overview unavailable",err)}
 }
 // Family-only filtered selection. Never mutates the underlying records or server state.
-function familyVisibleEntries(){
+function familyVisibleEntries(families=familyMap()){
  const val=id=>document.getElementById(id)?.value||"";
  const q=familySearchNormalize(val("fq")),fs=val("fsize"),st=val("fstatus"),inside=val("finside"),housing=val("fhousing"),sort=val("fsort");
- let arr=[...familyMap().entries()];
+ let arr=[...families.entries()];
  arr=arr.filter(([h,rows])=>{
   const r=rows[0]||{};
-  const searchable=[h,...rows.map(x=>x["اسم رب الأسرة"]),r["رقم هوية الأسرة"],r["رقم الجوال"],r["رقم جوال بديل"],r["العنوان"]].map(familySearchNormalize).join(" ");
-  if(q&&!searchable.includes(q))return false;
-  const n=familyDisplayCount(rows);
+  if(q&&![h,...rows.map(x=>x["اسم رب الأسرة"]),r["رقم هوية الأسرة"],r["رقم الجوال"],r["رقم جوال بديل"],r["العنوان"]].map(familySearchNormalize).join(" ").includes(q))return false;
+  const n=fs?familyDisplayCount(rows):0;
   if(fs==="1"&&n!==1)return false;if(fs==="2-4"&&(n<2||n>4))return false;if(fs==="5-7"&&(n<5||n>7))return false;if(fs==="8"&&n<8)return false;
   if(st&&familyStatus(rows).status!==st)return false;
   if(inside&&r["داخل/خارج المخيم"]!==inside)return false;
@@ -1351,25 +1374,68 @@ function exportFamilyScope(scope){
   toast(`تم تصدير ${entries.length} عائلة و${rows.length} سجل فرد بصيغة Excel`);
  }catch(error){console.error("Family export failed",error);toast("تعذر تصدير كشف العائلات. لم تتغير أي بيانات.");}
 }
+const familyListElement=document.getElementById("familyList");
+let renderedFamilyEntries=[];
+let finishFamilyRender=null;
+window.addEventListener("beforeprint",()=>{
+ if(document.getElementById("families").classList.contains("active")){
+  if(__familySearchTimer){clearTimeout(__familySearchTimer);renderFamiliesCore();}
+  finishFamilyRender?.();
+ }
+});
+familyListElement.addEventListener("toggle",event=>{
+ const details=event.target;
+ if(!details.open||!details.matches(".family-v2-details[data-family-index]"))return;
+ const list=details.querySelector(".memberlist");
+ if(list.dataset.loaded)return;
+ const rows=renderedFamilyEntries[Number(details.dataset.familyIndex)]?.[1];
+ if(!rows)return;
+ list.innerHTML=rows.map(row=>{
+  const index=data.indexOf(row);
+  const edit=index<0?"":`<span class="no-print"><button class="pagebtn" onclick="editPerson(${index})">تعديل</button></span>`;
+  return `<div class="member"><span>${esc(row["اسم الفرد"]||"")} — ${esc(row["صلة القرابة"]||"")} — ${esc(row["رقم هوية الفرد"]||"")}</span>${edit}</div>`;
+ }).join("");
+ list.dataset.loaded="1";
+},true);
+
 function renderFamiliesCore(){
- updateFamilyOverview();
- const arr=familyVisibleEntries();
- const rowIndex=new Map(data.map((record,index)=>[record,index]));
+ clearTimeout(__familySearchTimer);
+ __familySearchTimer=null;
+ const families=familyMap();
+ updateFamilyOverview(families);
+ const arr=familyVisibleEntries(families);
+ renderedFamilyEntries=arr;
  const housingSelect=document.getElementById("fhousing");
  if(housingSelect){const values=[...new Set(arr.map(([,rows])=>String((rows[0]||{})["نوع السكن الحالي"]||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));const current=housingSelect.value;const signature=values.join("\u0001");if(housingSelect.dataset.signature!==signature){housingSelect.innerHTML='<option value="">جميع الأنواع</option>'+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");housingSelect.dataset.signature=signature;housingSelect.value=values.includes(current)?current:""}}
- const countEl=document.getElementById("familyResultsCount");if(countEl)countEl.textContent=`عرض ${arr.length.toLocaleString("ar-EG")} من ${familyMap().size.toLocaleString("ar-EG")} عائلة`;
- document.getElementById("familyList").innerHTML=arr.map(([h,rows],i)=>{
+ const countEl=document.getElementById("familyResultsCount");if(countEl)countEl.textContent=`عرض ${arr.length.toLocaleString("ar-EG")} من ${families.size.toLocaleString("ar-EG")} عائلة`;
+ const card=([h,rows],i)=>{
   const r=rows[0]||{},key=encodeURIComponent(h),a=familyStatus(rows),cls=familyClass(a.status),missing=a.missing.slice(0,3).map(esc).join("، ");
-  const members=rows.map(x=>`<div class="member"><span>${esc(x["اسم الفرد"]||"")} — ${esc(x["صلة القرابة"]||"")} — ${esc(x["رقم هوية الفرد"]||"")}</span><span class="no-print"><button class="pagebtn" onclick="editPerson(${rowIndex.get(x)})">تعديل</button></span></div>`).join("");
   return `<article class="familybox family-v2 ${cls}">
     <div class="familytitle">${esc(h)} ${statusBadge(a.status)}</div>
     <div class="family-v2-meta muted"><span>الهوية: <b dir="ltr">${esc(r["رقم هوية الأسرة"]||"—")}</b></span><span>الجوال: <b dir="ltr">${esc(r["رقم الجوال"]||"—")}</b></span><span>الأفراد: <b>${familyDisplayCount(rows)}</b></span><span>الاكتمال: <b>${a.score}%</b></span></div>
     <div class="family-v2-progress" aria-label="اكتمال البيانات ${a.score}%"><i style="width:${Math.max(0,Math.min(100,a.score))}%"></i></div>
     ${a.status!=="مكتملة"?`<div class="family-v2-missing">أبرز النواقص: ${missing||"راجع بيانات الأسرة"}</div>`:""}
     <div class="family-v2-actions no-print"><button class="btn primary" onclick="editFamily(decodeURIComponent('${key}'))">تعديل الأسرة</button><button class="btn" onclick="addMemberToFamily(decodeURIComponent('${key}'))">＋ إضافة فرد</button></div>
-    <details class="family-v2-details"><summary>أفراد الأسرة (${rows.length}) والإجراءات الإضافية</summary><div class="memberlist">${members}</div><div class="no-print" style="margin-top:10px"><button class="btn danger" onclick="deleteFamily(decodeURIComponent('${key}'))">حذف العائلة</button></div></details>
+    <details class="family-v2-details" data-family-index="${i}"><summary>أفراد الأسرة (${rows.length}) والإجراءات الإضافية</summary><div class="memberlist"></div><div class="no-print" style="margin-top:10px"><button class="btn danger" onclick="deleteFamily(decodeURIComponent('${key}'))">حذف العائلة</button></div></details>
   </article>`;
- }).join("")||'<div class="empty">لا توجد عائلات مطابقة للبحث والفلاتر الحالية</div>';
+ };
+ familyListElement.innerHTML=arr.length?"":'<div class="empty">لا توجد عائلات مطابقة للبحث والفلاتر الحالية</div>';
+ let next=0;
+ const append=(limit)=>{
+  const end=Math.min(next+limit,arr.length);
+  const html=arr.slice(next,end).map((entry,index)=>card(entry,next+index)).join("");
+  if(html)familyListElement.insertAdjacentHTML("beforeend",html);
+  next=end;
+  if(next===arr.length)finishFamilyRender=null;
+ };
+ finishFamilyRender=()=>append(arr.length-next);
+ const appendFrame=()=>{
+  if(renderedFamilyEntries!==arr||!document.getElementById("families").classList.contains("active"))return;
+  append(48);
+  if(next<arr.length)requestAnimationFrame(appendFrame);
+ };
+ appendFrame();
+ window.abuSearchDone(document.getElementById("fq"));
 }
 
 function renderDashboard(){
@@ -2251,10 +2317,10 @@ async function syncInitialMerge(){
   // Legacy compatibility only. V51 uses the authoritative snapshot for secondary devices.
   return await syncAdoptAuthoritativeSnapshot(true);
 }
-async function syncPush(){
+async function syncPush({pendingRebuilt=false}={}){
   await syncFlushPending();
   let pending=syncLoadPending();
-  if(!pending.length)pending=syncRebuildPending();
+  if(!pending.length&&!pendingRebuilt)pending=syncRebuildPending();
   /* V72: حذف أسر إلى السحابة فقط إذا كان صريحاً (من زر الحذف) وبحد أقصى 30 في الإرسال الواحد.
      أي حذف غير صريح أو جماعي مشبوه لا يُرسل، وتُستعاد السجلات محلياً من آخر نسخة متزامنة. */
   const __expl=syncReadIdSet(SYNC_EXPL_DEL_KEY), __dedupRm=syncReadIdSet(SYNC_DEDUP_REMOVED_KEY);
@@ -2399,13 +2465,12 @@ async function syncPrimaryPullMissing(pulse){
   if(!syncRole.isPrimary)return {added:0};
   // D3: incoming cloud-only records may be merged while local edits remain queued.
   // Never overwrite existing rows or discard pending edits.
-  const pend=syncBuildChanges().length;
   const serverGen=Number(pulse?.authoritativeGeneration||0);
   const serverCount=Number(pulse?.actualRecordCount??-1);
   const local=data.filter(r=>String(r.__syncId||"").startsWith("r-")).length;
   const seen=Number(localStorage.getItem(AUTH_GEN_KEY)||0);
   const sig=serverGen+":"+serverCount+":"+local;
-  if(serverGen===seen && !(serverCount>local))return {added:0,skipped:"nochange",pend,serverGen,seen,serverCount,local};
+  if(serverGen===seen && !(serverCount>local))return {added:0,skipped:"nochange",serverGen,seen,serverCount,local};
   if(sig===__primaryPullSig)return {added:0,skipped:"samesig",serverCount,local};
   const snap=await syncFetchAuthoritativeSnapshot();
   const have=new Set(data.map(r=>r.__syncId).filter(Boolean));
@@ -2439,7 +2504,7 @@ async function syncPrimaryPullMissing(pulse){
     rebuildFilters();renderAll();
   }
   localStorage.setItem(AUTH_GEN_KEY,String(snap.generation));
-  return {added,skippedDup,pend,serverCount:snap.serverCount,local,serverGen};
+  return {added,skippedDup,serverCount:snap.serverCount,local,serverGen};
 }
 async function syncOnlineReconcile(reason="auto"){
   if(syncBusy||!navigator.onLine)return;syncBusy=true;
@@ -2458,7 +2523,7 @@ async function syncOnlineReconcile(reason="auto"){
       // D3: A failed/conflicted upload must not block receiving NEW cloud records.
       // Existing local records remain untouched; pending operations remain durable.
       let pushed=null, pushError=null;
-      try{pushed=await syncPush();}
+      try{pushed=await syncPush({pendingRebuilt:true});}
       catch(e){pushError=e;console.warn("D3 push failed; safe add-only pull still attempted",e);}
       if(pushed && pushed.total>0 && pushed.remaining===0){
         try{
@@ -3055,7 +3120,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=84', {scope: './'}).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=85', {scope: './'}).catch(() => {});
   });
 }
 
@@ -3251,6 +3316,12 @@ if ('serviceWorker' in navigator) {
     window.addEventListener('DOMContentLoaded',()=>applyTheme(document.documentElement.getAttribute('data-theme')||saved));
   })();
 
+  const dailyDateFormat=new Intl.DateTimeFormat('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const dailyClockFormat=new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+  function setHeaderText(element,value){
+    if(element&&element.textContent!==value)element.textContent=value;
+  }
+
   function updateDailyHeader(){
     const now=new Date();
     const hour=now.getHours();
@@ -3259,12 +3330,13 @@ if ('serviceWorker' in navigator) {
     const clockEl=document.getElementById('dailyClock');
     const online=document.getElementById('dailyOnline');
     const onlineText=document.getElementById('dailyOnlineText');
-    if(greeting)greeting.textContent=(hour>=5&&hour<12)?'صباح الخير':'مساء الخير';
-    if(dateEl)dateEl.textContent=new Intl.DateTimeFormat('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(now);
-    if(clockEl)clockEl.textContent=new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(now);
+    setHeaderText(greeting,(hour>=5&&hour<12)?'صباح الخير':'مساء الخير');
+    setHeaderText(dateEl,dailyDateFormat.format(now));
+    setHeaderText(clockEl,dailyClockFormat.format(now));
     const isOnline=navigator.onLine;
-    if(online){online.dataset.state=isOnline?'online':'offline';}
-    if(onlineText)onlineText.textContent=isOnline?'متصل بالإنترنت':'غير متصل بالإنترنت';
+    const state=isOnline?'online':'offline';
+    if(online&&online.dataset.state!==state)online.dataset.state=state;
+    setHeaderText(onlineText,isOnline?'متصل بالإنترنت':'غير متصل بالإنترنت');
   }
 
   // Secondary devices are strictly read-only. The Worker enforces this server-side too.
