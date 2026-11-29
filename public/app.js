@@ -304,9 +304,22 @@ function renderFamilies(){
 }
 /* Families phase 3: form safety and quick record access; no persistence schema changes. */
 const familyFormBaseline={};
-function familyFormSnapshot(id){const f=document.getElementById(id);return f?Array.from(f.elements).filter(x=>x.id&&x.type!=="hidden").map(x=>x.id+"="+x.value).join("\u001e"):""}
+function familyFormSnapshot(id){const f=document.getElementById(id);return f?Array.from(f.elements).filter(x=>x.id&&x.type!=="hidden"&&!x.readOnly).map(x=>x.id+"="+x.value).join("\u001e"):""}
 function familyFormRemember(id){familyFormBaseline[id]=familyFormSnapshot(id)}
-function familyFormCancel(modalId,formId){if(familyFormBaseline[formId]!==undefined&&familyFormSnapshot(formId)!==familyFormBaseline[formId]&&!confirm("هناك تعديلات غير محفوظة. هل تريد إغلاق النموذج دون حفظ؟"))return;closeModal(modalId)}
+async function familyFormCancel(modalId,formId){
+ const modal=document.getElementById(modalId);
+ if(!modal?.classList.contains("show")||document.getElementById("abConfirmBackdrop").classList.contains("show"))return;
+ if(familyFormBaseline[formId]!==undefined&&familyFormSnapshot(formId)!==familyFormBaseline[formId]){
+  const discard=await confirmUI("هناك تعديلات غير محفوظة. هل تريد إغلاق النموذج دون حفظ؟",{
+   title:"إغلاق النموذج",
+   okText:"إغلاق دون حفظ",
+   cancelText:"متابعة التعديل",
+   focusCancel:true
+  });
+  if(!discard)return;
+ }
+ closeModal(modalId);
+}
 function familyFormError(formId,message,fieldId){const box=document.getElementById(formId+"Error");if(box){box.textContent=message;box.hidden=false}const field=document.getElementById(fieldId);if(field){field.focus();field.setAttribute("aria-invalid","true")}}
 function familyFormClearError(formId){const box=document.getElementById(formId+"Error");if(box){box.hidden=true;box.textContent=""}document.querySelectorAll("#"+formId+" [aria-invalid]").forEach(x=>x.removeAttribute("aria-invalid"))}
 function familyNormalizedId(value){return String(value||"").replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)>=0?'٠١٢٣٤٥٦٧٨٩'.indexOf(c):'۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[^0-9]/g,"")}
@@ -358,7 +371,7 @@ function openPersonModal(idx=null){
  if(idx!=null){fillPerson(data[idx])}
  familyFormClearError("personForm");document.getElementById("personModal").classList.add("show");familyFormRemember("personForm");
 }
-function addMemberToFamily(name){openPersonModal();setv("p_head",name)}
+function addMemberToFamily(name){openPersonModal();setv("p_head",name);familyFormRemember("personForm")}
 function editPerson(idx){openPersonModal(idx)}
 function fillPerson(r){
  setv("p_name",r["اسم الفرد"]);setv("p_head",r["اسم رب الأسرة"]);setv("p_id",r["رقم هوية الفرد"]);setv("p_rel",r["صلة القرابة"]);setv("p_gender",r["الجنس"]);setv("p_marital",r["الحالة الاجتماعية"]);setv("p_birth",r["تاريخ الميلاد"]);setv("p_age",r["العمر التقريبي"]);setv("p_chronic",r["مرض مزمن؟"]);setv("p_disease",r["نوع المرض"]);setv("p_injury",r["إصابة؟"]||r["إصابة?"]);setv("p_injuryreason",r["سبب الإصابة"]);setv("p_injurydetails",r["تفاصيل الإصابة"]);setv("p_disability",r["إعاقة؟"]);setv("p_disabilitytype",r["نوع الإعاقة"]);setv("p_orphan",r["يتيم/منفصل عن ذويه؟"]);setv("p_preg",r["حامل؟"]);setv("p_lact",r["مرضعة؟"]);setv("p_notes",r["ملاحظات الفرد"]);
@@ -392,7 +405,12 @@ async function deletePerson(idx){
 function emptyRecord(){const r={};COLUMNS.forEach(k=>r[k]="");return r}
 function renumber(){data.forEach((r,i)=>r["#"]=String(i+1))}
 function closeModal(id){document.getElementById(id).classList.remove("show")}
-document.querySelectorAll(".modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m)m.classList.remove("show")}));
+document.querySelectorAll(".modal").forEach(modal=>modal.addEventListener("click",event=>{
+ if(event.target!==modal)return;
+ const form=modal.querySelector("#familyForm,#personForm");
+ if(form)familyFormCancel(modal.id,form.id);
+ else closeModal(modal.id);
+}));
 
 function renderAll(){applyFilters();renderFamiliesFast();renderDashboard()}
 let __familySearchTimer=null;
@@ -3013,6 +3031,8 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
     document.getElementById("personModalTitle").textContent=idx==null?"إضافة فرد":"تعديل فرد";
     if(idx!=null && data[idx]) restorePersonFormValues(data[idx]);
     else updatePersonAge();
+    familyFormClearError("personForm");
+    familyFormRemember("personForm");
     document.getElementById("personModal").classList.add("show");
   };
   window.fillPerson=function(r){
@@ -3128,7 +3148,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=87', {scope: './'}).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=88', {scope: './'}).catch(() => {});
   });
 }
 
@@ -3163,10 +3183,40 @@ if ('serviceWorker' in navigator) {
 
 (function(){
   const backdrop=document.getElementById('abConfirmBackdrop'), textEl=document.getElementById('abConfirmText'), titleEl=document.getElementById('abConfirmTitle'), iconEl=document.getElementById('abConfirmIcon'), ok=document.getElementById('abConfirmOk'), cancel=document.getElementById('abConfirmCancel');
-  let resolver=null;
-  window.confirmUI=function(message,opts={}){return new Promise(resolve=>{resolver=resolve;titleEl.textContent=opts.title||'تأكيد العملية';textEl.textContent=message||'هل تريد المتابعة؟';iconEl.textContent=opts.danger?'!':'?';iconEl.style.background=opts.danger?'#fff1f0':'#eef7f1';ok.textContent=opts.okText||'متابعة';cancel.textContent=opts.cancelText||'إلغاء';ok.className=opts.danger?'ab-danger':'ab-ok';backdrop.hidden=false;backdrop.classList.add('show');backdrop.setAttribute('aria-hidden','false');setTimeout(()=>ok.focus(),30)})};
-  function finish(v){if(!resolver)return;const r=resolver;resolver=null;backdrop.classList.remove('show');backdrop.setAttribute('aria-hidden','true');r(v)}
-  ok.onclick=()=>finish(true);cancel.onclick=()=>finish(false);backdrop.addEventListener('click',e=>{if(e.target===backdrop)finish(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&backdrop.classList.contains('show'))finish(false)});
+  let resolver=null,previousFocus=null;
+  window.confirmUI=function(message,opts={}){
+    if(resolver)finish(false);
+    previousFocus=document.activeElement;
+    titleEl.textContent=opts.title||'تأكيد العملية';
+    textEl.textContent=message||'هل تريد المتابعة؟';
+    iconEl.textContent=opts.danger?'!':'✓';
+    iconEl.style.background=opts.danger?'#fff1f0':'#eef7f1';
+    ok.textContent=opts.okText||'متابعة';
+    cancel.textContent=opts.cancelText||'إلغاء';
+    ok.className=opts.danger?'ab-danger':'ab-ok';
+    backdrop.hidden=false;
+    backdrop.classList.add('show');
+    backdrop.setAttribute('aria-hidden','false');
+    return new Promise(resolve=>{
+      resolver=resolve;
+      (opts.focusCancel?cancel:ok).focus({preventScroll:true});
+    });
+  };
+  function finish(value){
+    if(!resolver)return;
+    const resolve=resolver;
+    resolver=null;
+    backdrop.hidden=true;
+    backdrop.classList.remove('show');
+    backdrop.setAttribute('aria-hidden','true');
+    previousFocus?.focus({preventScroll:true});
+    previousFocus=null;
+    resolve(value);
+  }
+  ok.onclick=()=>finish(true);
+  cancel.onclick=()=>finish(false);
+  backdrop.addEventListener('click',event=>{if(event.target===backdrop)finish(false)});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&resolver)finish(false)});
   window.playSaveSound=function(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const a=window.__abAudio||(window.__abAudio=new AC());if(a.state==='suspended')a.resume();const t=a.currentTime;const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.exponentialRampToValueAtTime(1320,t+.09);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.055,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+.22);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.23)}catch(e){}}
   window.playErrorSound=function(){try{const AC=window.AudioContext||window.webkitAudioContext;const a=window.__abAudio||(window.__abAudio=new AC());if(a.state==='suspended')a.resume();[420,300].forEach((f,i)=>{const t=a.currentTime+i*.1,o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.035,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.09);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.1)})}catch(e){}}
   const oldToast=window.toast;window.toast=function(msg){oldToast(msg);if(/^تم|^نجح|^اكتمل|^تمت|^✓/.test(String(msg||'')))setTimeout(()=>playSaveSound(),20)};
