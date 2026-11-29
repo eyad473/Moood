@@ -1642,7 +1642,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <div class="modal" id="displayAccountsModal"><div class="modalbox" style="max-width:760px"><div class="modalhead"><div><b>إدارة أجهزة العرض</b><div class="muted" style="font-size:10px;margin-top:2px">الحسابات تُدار من الجهاز الرئيسي فقط.</div></div><button class="btn" onclick="closeDisplayAccountsManager()">إغلاق</button></div><div class="modalbody"><div class="familybox"><b>إضافة جهاز عرض</b><div class="formgrid"><div class="field span3"><label>اسم الشخص رباعي</label><input id="daFullName" placeholder="مثال: محمد أحمد عبد الله علي"></div><div class="field"><label>اسم المستخدم</label><input id="daUsername" autocomplete="off" placeholder="mohammad01"></div><div class="field"><label>كلمة المرور</label><input id="daPassword" type="password" autocomplete="new-password" placeholder="6 أحرف على الأقل"></div><div class="field"><label>تأكيد كلمة المرور</label><input id="daPassword2" type="password" autocomplete="new-password"></div></div><div class="actions"><button class="btn primary" onclick="createDisplayAccount()">إنشاء الحساب</button></div><div id="daCreateResult" class="notice" hidden></div></div><div class="familybox"><b>الأجهزة والحسابات الحالية</b><div id="displayAccountsList" class="display-accounts-list"><div class="empty">جاري التحميل...</div></div></div></div></div></div>
 <div class="modal" id="familyModal">
 <div class="modalbox">
-<div class="modalhead"><b id="familyModalTitle">إضافة عائلة</b><button class="btn" onclick="familyFormCancel('familyModal','familyForm')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button></div>
+<div class="modalhead"><b id="familyModalTitle">إضافة عائلة</b><button class="btn" type="button" aria-label="إغلاق" onclick="familyFormCancel('familyModal','familyForm')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button></div>
 <div class="modalbody">
 <form id="familyForm" onsubmit="saveFamily(event)"><div class="family-form-error" id="familyFormError" role="alert" hidden></div>
 <div class="formgrid">
@@ -1666,7 +1666,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 </div>
 <div class="modal" id="personModal">
 <div class="modalbox">
-<div class="modalhead"><b id="personModalTitle">إضافة فرد</b><button class="btn" onclick="familyFormCancel('personModal','personForm')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button></div>
+<div class="modalhead"><b id="personModalTitle">إضافة فرد</b><button class="btn" type="button" aria-label="إغلاق" onclick="familyFormCancel('personModal','personForm')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button></div>
 <div class="modalbody">
 <form id="personForm" onsubmit="savePerson(event)"><div class="family-form-error" id="personFormError" role="alert" hidden></div>
 <div class="formgrid">
@@ -1706,7 +1706,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <div class="modalbox" style="max-width:1050px">
 <div class="modalhead">
 <b><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-printer"></use></svg> طباعة كشف العائلات</b>
-<button class="btn" onclick="closeModal('familyPrintModal')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button>
+<button class="btn" type="button" aria-label="إغلاق" onclick="closeModal('familyPrintModal')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button>
 </div>
 <div class="modalbody">
 <p class="muted">كل معلومة أساسية خاصة بالعائلة تظهر كعمود مستقل. اختر الأعمدة التي تريد طباعتها فقط.</p>
@@ -1754,7 +1754,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <div class="modalbox" style="max-width:950px">
 <div class="modalhead">
 <b>فحص جودة البيانات والأخطاء والتنبيهات</b>
-<button class="btn" onclick="closeModal('qualityModal')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button>
+<button class="btn" type="button" aria-label="إغلاق" onclick="closeModal('qualityModal')"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-x"></use></svg></button>
 </div>
 <div class="modalbody">
 <div class="notice" id="qualitySummary"></div>
@@ -1875,7 +1875,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=87"></script>
+<script src="./app.js?v=88"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
