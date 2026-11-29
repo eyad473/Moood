@@ -264,7 +264,7 @@ function renderTable(){
  const rowIndex=new Map(data.map((record,index)=>[record,index]));
  document.getElementById("tbody").innerHTML=rows.map((r,i)=>{
   const idx=rowIndex.get(r), health=healthBadge(r);
-  return `<tr><td>${start+i+1}</td><td><b>${esc(r["اسم الفرد"]||"")}</b><br><span class="muted">${esc(r["اسم رب الأسرة"]||"")}</span></td><td>${esc(r["رقم هوية الفرد"]||r["رقم هوية الأسرة"]||"")}</td><td>${esc(r["رقم الجوال"]||"")}</td><td>${esc(r["صلة القرابة"]||"")}</td><td>${esc(r["الجنس"]||"")}</td><td>${esc(r["العمر التقريبي"]||"")}</td><td>${esc(r["داخل/خارج المخيم"]||"")}</td><td>${health}</td><td class="no-print"><button class="btn" onclick="editPerson(${idx})">تعديل</button> <button class="btn danger" onclick="deletePerson(${idx})">حذف</button></td></tr>`
+  return `<tr><td>${start+i+1}</td><td><b>${esc(r["اسم الفرد"]||"")}</b><br><span class="muted">${esc(r["اسم رب الأسرة"]||"")}</span></td><td>${esc(r["رقم هوية الفرد"]||r["رقم هوية الأسرة"]||"")}</td><td>${esc(r["رقم الجوال"]||"")}</td><td>${esc(r["صلة القرابة"]||"")}</td><td>${esc(r["الجنس"]||"")}</td><td>${esc(personAgeDisplay(r))}</td><td>${esc(r["داخل/خارج المخيم"]||"")}</td><td>${health}</td><td class="no-print"><button class="btn" onclick="editPerson(${idx})">تعديل</button> <button class="btn danger" onclick="deletePerson(${idx})">حذف</button></td></tr>`
  }).join("") || `<tr><td colspan="10" class="empty">لا توجد نتائج</td></tr>`;
  document.getElementById("countLabel").textContent=`عرض ${rows.length} من ${filtered.length} سجل`;
  renderPages(Math.ceil(filtered.length/ps));
@@ -422,7 +422,7 @@ function bindDashboardChartTouch(){document.querySelectorAll(".housing-chart-ite
 document.addEventListener("DOMContentLoaded",bindDashboardChartTouch);
 function renderGenderChart(arr){const el=document.getElementById("genderChart");if(!el)return;const total=Math.max(arr.reduce((a,x)=>a+x[1],0),1),a=arr[0][1],b=arr[1][1],p=a/total,deg=p*360;el.innerHTML=`<svg viewBox="0 0 520 225" role="img" aria-label="توزيع حسب الجنس"><defs><linearGradient id="gMale" x1="0" x2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#60a5fa"/></linearGradient><linearGradient id="gFemale" x1="0" x2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs><g transform="translate(110 112)"><circle r="72" fill="none" stroke="#eef2f7" stroke-width="26"/><path class="chart-segment" tabindex="0" role="img" aria-label="ذكر: ${a} فرد، ${Math.round(p*100)} بالمئة" title="ذكر: ${a.toLocaleString('ar-EG')} فرد (${Math.round(p*100)}%)" d="${donutArc(72,26,0,deg)}" fill="url(#gMale)"/><path class="chart-segment" tabindex="0" role="img" aria-label="أنثى: ${b} فرد، ${Math.round((1-p)*100)} بالمئة" title="أنثى: ${b.toLocaleString('ar-EG')} فرد (${Math.round((1-p)*100)}%)" d="${donutArc(72,26,deg,360)}" fill="url(#gFemale)"/></g><text x="110" y="105" text-anchor="middle" class="chart-label" font-size="24" font-weight="800" fill="#172033">${total.toLocaleString('ar-EG')}</text><text x="110" y="124" text-anchor="middle" class="chart-label" font-size="10" fill="#64748b">إجمالي الأفراد</text><g transform="translate(250 62)"><circle cx="0" cy="0" r="6" fill="#2563eb"/><text x="14" y="4" class="chart-label" font-size="12" fill="#334155">ذكر</text><text x="135" y="4" class="chart-label" font-size="13" font-weight="800" fill="#172033">${a.toLocaleString('ar-EG')}</text><circle cx="0" cy="48" r="6" fill="#7c3aed"/><text x="14" y="52" class="chart-label" font-size="12" fill="#334155">أنثى</text><text x="135" y="52" class="chart-label" font-size="13" font-weight="800" fill="#172033">${b.toLocaleString('ar-EG')}</text><text x="0" y="92" class="chart-label" font-size="10" fill="#64748b">نسبة الذكور ${Math.round(p*100)}% · الإناث ${Math.round((1-p)*100)}%</text></g></svg>`;bindChartHints(el)}
 function donutArc(r,w,start,end){const c=(r*2);const rad=Math.PI/180;const x1=r*Math.cos((start-90)*rad),y1=r*Math.sin((start-90)*rad),x2=r*Math.cos((end-90)*rad),y2=r*Math.sin((end-90)*rad);const large=end-start>180?1:0;return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${x2*(1-w/r)} ${y2*(1-w/r)} A ${r-w} ${r-w} 0 ${large} 0 ${x1*(1-w/r)} ${y1*(1-w/r)} Z`}
-function renderAgeChart(){const groups=[["0–5",0],["6–17",0],["18–35",0],["36–59",0],["60+",0]];data.forEach(r=>{const a=Number(ageOf(r));if(!Number.isFinite(a)||a<0)return;if(a<=5)groups[0][1]++;else if(a<=17)groups[1][1]++;else if(a<=35)groups[2][1]++;else if(a<=59)groups[3][1]++;else groups[4][1]++;});const el=document.getElementById("ageChart");if(!el)return;const max=Math.max(...groups.map(x=>x[1]),1);const bw=76,gap=18,base=190;let bars=groups.map((g,i)=>{const h=Math.max(4,g[1]/max*135),x=24+i*(bw+gap),y=base-h;return `<rect class="chart-bar" tabindex="0" role="img" aria-label="الفئة العمرية ${g[0]}: ${g[1]} فرد" title="الفئة ${g[0]}: ${g[1].toLocaleString('ar-EG')} فرد" style="animation-delay:${i*75}ms" x="${x}" y="${y}" width="${bw}" height="${h}" rx="10" fill="url(#ageGrad)"/><text class="chart-label chart-bar-label" x="${x+bw/2}" y="${y-7}" text-anchor="middle" font-size="11" font-weight="800" fill="#172033">${g[1].toLocaleString('ar-EG')}</text><text x="${x+bw/2}" y="${base+20}" text-anchor="middle" class="chart-label" font-size="10" fill="#64748b">${g[0]}</text>`}).join("");el.innerHTML=`<svg viewBox="0 0 500 225" role="img" aria-label="توزيع الأفراد حسب الفئات العمرية"><defs><linearGradient id="ageGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><text x="20" y="22" class="chart-label" font-size="12" font-weight="800" fill="#334155">الفئات العمرية</text><line x1="20" y1="190" x2="480" y2="190" stroke="#e5e7eb"/>${bars}</svg>`;bindChartHints(el)}
+function renderAgeChart(){const groups=[["0–5",0],["6–17",0],["18–35",0],["36–59",0],["60+",0]];data.forEach(r=>{const a=ageOf(r);if(a===null||a<0)return;if(a<=5)groups[0][1]++;else if(a<=17)groups[1][1]++;else if(a<=35)groups[2][1]++;else if(a<=59)groups[3][1]++;else groups[4][1]++;});const el=document.getElementById("ageChart");if(!el)return;const max=Math.max(...groups.map(x=>x[1]),1);const bw=76,gap=18,base=190;let bars=groups.map((g,i)=>{const h=Math.max(4,g[1]/max*135),x=24+i*(bw+gap),y=base-h;return `<rect class="chart-bar" tabindex="0" role="img" aria-label="الفئة العمرية ${g[0]}: ${g[1]} فرد" title="الفئة ${g[0]}: ${g[1].toLocaleString('ar-EG')} فرد" style="animation-delay:${i*75}ms" x="${x}" y="${y}" width="${bw}" height="${h}" rx="10" fill="url(#ageGrad)"/><text class="chart-label chart-bar-label" x="${x+bw/2}" y="${y-7}" text-anchor="middle" font-size="11" font-weight="800" fill="#172033">${g[1].toLocaleString('ar-EG')}</text><text x="${x+bw/2}" y="${base+20}" text-anchor="middle" class="chart-label" font-size="10" fill="#64748b">${g[0]}</text>`}).join("");el.innerHTML=`<svg viewBox="0 0 500 225" role="img" aria-label="توزيع الأفراد حسب الفئات العمرية"><defs><linearGradient id="ageGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><text x="20" y="22" class="chart-label" font-size="12" font-weight="800" fill="#334155">الفئات العمرية</text><line x1="20" y1="190" x2="480" y2="190" stroke="#e5e7eb"/>${bars}</svg>`;bindChartHints(el)}
 function renderHealthBars(arr){const el=document.getElementById("healthChart");if(!el)return;const max=Math.max(...arr.map(x=>x[1]),1);el.innerHTML=arr.map(([k,n],i)=>`<div class="health-item" tabindex="0" style="--chart-i:${i}" title="${svgEsc(k)}: ${n.toLocaleString('ar-EG')} حالة"><div class="health-top"><span>${svgEsc(k)}</span><b>${n.toLocaleString('ar-EG')}</b></div><div class="health-track" role="img" aria-label="${svgEsc(k)}: ${n} حالة"><div class="health-fill" style="width:${Math.max(n/max*100,n?4:0)}%"></div></div></div>`).join("")}
 function renderFamilyStatusChart(counts,total){const el=document.getElementById("familyStatusChart");if(!el)return;const a=counts["مكتملة"]||0,b=counts["جزئية"]||0,c=counts["غير مكتملة"]||0,t=Math.max(total,1),p1=a/t*100,p2=b/t*100;el.innerHTML=`<div class="donut" style="background:conic-gradient(#16a34a 0 ${p1}%,#f59e0b ${p1}% ${p1+p2}%,#ef4444 ${p1+p2}% 100%)"><div class="donut-center"><b>${total.toLocaleString('ar-EG')}</b><span>إجمالي العائلات</span></div></div><div class="legend"><div class="legend-row"><span class="legend-name"><i class="legend-dot" style="background:#16a34a"></i>مكتملة</span><b>${a.toLocaleString('ar-EG')}</b></div><div class="legend-row"><span class="legend-name"><i class="legend-dot" style="background:#f59e0b"></i>جزئية</span><b>${b.toLocaleString('ar-EG')}</b></div><div class="legend-row"><span class="legend-name"><i class="legend-dot" style="background:#ef4444"></i>غير مكتملة</span><b>${c.toLocaleString('ar-EG')}</b></div></div>`}
 function chart(id,arr){
@@ -542,21 +542,44 @@ const REPORT_COLUMNS = [
  ["الزوجة — الاسم","اسم الزوجة"],["الزوجة — رقم الهوية","رقم هوية الزوجة"],["الزوجة — العمر","عمر الزوجة"],["الزوجة — تاريخ الميلاد","تاريخ ميلاد الزوجة"],["الزوجة — الجنس","جنس الزوجة"],["الزوجة — الحالة الاجتماعية","الحالة الاجتماعية للزوجة"],["الزوجة — مرض مزمن","مرض مزمن للزوجة"],["الزوجة — نوع المرض","نوع مرض الزوجة"],["الزوجة — إصابة","إصابة الزوجة"],["الزوجة — سبب الإصابة","سبب إصابة الزوجة"],["الزوجة — تفاصيل الإصابة","تفاصيل إصابة الزوجة"],["الزوجة — إعاقة","إعاقة الزوجة"],["الزوجة — نوع الإعاقة","نوع إعاقة الزوجة"],["الزوجة — يتيم/منفصل","حالة اليتم/الانفصال للزوجة"],["الزوجة — حامل","حمل الزوجة"],["الزوجة — مرضعة","رضاعة الزوجة"],["الزوجة — ملاحظات","ملاحظات الزوجة"]
 ];
 
+function birthDateOnly(value){
+  const match=String(value??"").trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].+)?$/);
+  if(!match||Number(match[1])<100)return "";
+  const date=[match[1],match[2].padStart(2,"0"),match[3].padStart(2,"0")].join("-");
+  const parsed=new Date(date+"T00:00:00Z");
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date?date:"";
+}
+
+function ageParts(value,today=new Date()){
+  const birth=birthDateOnly(value);
+  if(!birth)return null;
+  const [year,month,day]=birth.split("-").map(Number);
+  // Compare calendar dates. UTC here keeps the day count independent of DST.
+  const todayDate=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
+  const anniversary=offset=>{
+    const monthEnd=new Date(Date.UTC(year,month+offset,0)).getUTCDate();
+    return Date.UTC(year,month-1+offset,Math.min(day,monthEnd));
+  };
+  if(todayDate<anniversary(0))return null;
+  let months=(today.getFullYear()-year)*12+today.getMonth()-month+1;
+  if(todayDate<anniversary(months))months--;
+  return {
+    years:Math.floor(months/12),
+    months:months%12,
+    days:(todayDate-anniversary(months))/86400000
+  };
+}
+
 function ageOf(r){
-  let n = parseFloat(String(r["العمر التقريبي"]||"").replace(/[^\d.]/g,""));
-  if(!Number.isNaN(n)) return n;
-  const d = r["تاريخ الميلاد"];
-  if(d){
-    const dt = new Date(d);
-    if(!Number.isNaN(dt.getTime())){
-      const now = new Date();
-      let age = now.getFullYear()-dt.getFullYear();
-      const m = now.getMonth()-dt.getMonth();
-      if(m<0 || (m===0 && now.getDate()<dt.getDate())) age--;
-      return age;
-    }
-  }
-  return null;
+  const calculated=ageParts(r["تاريخ الميلاد"]);
+  if(calculated)return calculated.years;
+  if(birthDateOnly(r["تاريخ الميلاد"]))return null;
+  const stored=String(r["العمر التقريبي"]??"").replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776));
+  const age=parseFloat(stored.replace(/[^\d.]/g,""));
+  return Number.isFinite(age)?age:null;
+}
+function personAgeDisplay(record){
+  return ageOf(record)??(birthDateOnly(record["تاريخ الميلاد"])?"":record["العمر التقريبي"]??"");
 }
 function hasSpecial(r,type){
   if(type==="injured") return (r["إصابة؟"]||r["إصابة?"])==="نعم";
@@ -2853,7 +2876,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
         <td><b>${esc(p["اسم الفرد"]||"")}</b></td>
         <td>${esc(p["صلة القرابة"]||"")}</td>
         <td>${esc(p["الجنس"]||"")}</td>
-        <td>${esc(p["العمر التقريبي"]||"")}</td>
+        <td>${esc(personAgeDisplay(p))}</td>
         <td>
           <div class="family-health-badges">
             ${flags.length ? flags.map(x=>`<span class="family-health-badge">${esc(x)}</span>`).join("") : "—"}
@@ -2925,29 +2948,21 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
   const REL_OPTIONS=["","رب الأسرة","زوج","زوجة","ابن","ابنة","أب","أم","أخ","أخت","جد","جدة","حفيد","حفيدة","حما","حماة","قريب","أخرى"];
   const MARITAL_OPTIONS=["","أعزب/عزباء","متزوج/متزوجة","مطلق/مطلقة","أرمل/أرملة","منفصل/منفصلة"];
 
-  function ageParts(dateStr){
-    if(!dateStr)return null;
-    const d=new Date(dateStr+"T00:00:00");
-    if(Number.isNaN(d.getTime()))return null;
-    const now=new Date();
-    if(d>now)return null;
-    let y=now.getFullYear()-d.getFullYear();
-    let m=now.getMonth()-d.getMonth();
-    let day=now.getDate()-d.getDate();
-    if(day<0){m--; const prev=new Date(now.getFullYear(),now.getMonth(),0); day+=prev.getDate();}
-    if(m<0){y--;m+=12;}
-    return {years:y,months:m,days:day};
-  }
-  function ageLabel(dateStr){const a=ageParts(dateStr);if(!a)return "";return `${a.years} سنة${a.months?` و ${a.months} شهر`:""}${a.days?` و ${a.days} يوم`:""}`;}
-  function ageYears(dateStr){const a=ageParts(dateStr);return a?a.years:null;}
+  function ageYears(dateStr){return ageParts(dateStr)?.years??null;}
   function updatePersonAge(){
     const birth=document.getElementById("p_birth"), age=document.getElementById("p_age"), hint=document.getElementById("p_age_hint");
     if(!birth||!age)return;
-    if(birth.value){
-      const a=ageParts(birth.value);
-      if(a){age.value=String(a.years);if(hint)hint.textContent=`العمر الحالي: ${ageLabel(birth.value)} — يُحدّث تلقائياً.`;return;}
+    const original=data[document.getElementById("p_index").value];
+    const calculated=ageParts(birth.value);
+    birth.setCustomValidity(birth.value&&!calculated?"أدخل تاريخ ميلاد صحيحًا لا يتجاوز تاريخ اليوم.":"");
+    age.value=calculated?String(calculated.years):!birth.value&&!birthDateOnly(original?.["تاريخ الميلاد"])?String(original?personAgeDisplay(original):""):"";
+    if(!hint)return;
+    if(calculated){
+      const {years,months,days}=calculated;
+      hint.textContent=`العمر الحالي: ${years} سنة و${months} شهر و${days} يوم.`;
+    }else{
+      hint.textContent=birth.validationMessage||"أدخل تاريخ الميلاد ليتم حساب العمر تلقائياً.";
     }
-    if(hint)hint.textContent="أدخل تاريخ الميلاد ليتم حساب العمر تلقائياً.";
   }
   function ensureSelectValue(id,value,options){
     const el=document.getElementById(id);if(!el)return;
@@ -2975,8 +2990,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
     ensureSelectValue("p_rel",r["صلة القرابة"]||"",REL_OPTIONS);
     setv("p_gender",r["الجنس"]||"");
     ensureSelectValue("p_marital",r["الحالة الاجتماعية"]||"",MARITAL_OPTIONS);
-    setv("p_birth",r["تاريخ الميلاد"]||"");
-    setv("p_age",r["العمر التقريبي"]||"");
+    setv("p_birth",birthDateOnly(r["تاريخ الميلاد"]));
     setv("p_chronic",r["مرض مزمن؟"]||r["مرض مزمن?"]||"");
     setv("p_disease",r["نوع المرض"]||"");
     setv("p_injury",r["إصابة؟"]||r["إصابة?"]||"");
@@ -3008,9 +3022,12 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
   window.savePerson=function(e){
     e.preventDefault();const idx=document.getElementById("p_index").value,r=idx===""?emptyRecord():data[+idx];
     const head=v("p_head").trim(),name=v("p_name").trim();if(!name||!head){alert("اسم الفرد واسم رب الأسرة مطلوبان");return;}
-    r["اسم الفرد"]=name;r["اسم رب الأسرة"]=head;r["رقم هوية الفرد"]=v("p_id");r["صلة القرابة"]=v("p_rel");r["الجنس"]=v("p_gender");r["الحالة الاجتماعية"]=v("p_marital");r["تاريخ الميلاد"]=v("p_birth");
+    updatePersonAge();
+    if(!document.getElementById("p_birth").reportValidity())return;
+    const hadBirth=Boolean(birthDateOnly(r["تاريخ الميلاد"]));
+    r["اسم الفرد"]=name;r["اسم رب الأسرة"]=head;r["رقم هوية الفرد"]=v("p_id");r["صلة القرابة"]=v("p_rel");r["الجنس"]=v("p_gender");r["الحالة الاجتماعية"]=v("p_marital");r["تاريخ الميلاد"]=v("p_birth")||(hadBirth?"":r["تاريخ الميلاد"]||"");
     const calculated=ageYears(v("p_birth"));if(calculated!==null)r["العمر التقريبي"]=String(calculated); // لا نكتب العمر يدوياً؛ نحسبه من تاريخ الميلاد
-    else if(!filled(r["العمر التقريبي"]))r["العمر التقريبي"]="";
+    else if(hadBirth||!filled(r["العمر التقريبي"]))r["العمر التقريبي"]="";
     r["مرض مزمن?"]=r["مرض مزمن؟"]=v("p_chronic");r["نوع المرض"]=v("p_disease");r["إصابة؟"]=v("p_injury");r["سبب الإصابة"]=v("p_injuryreason");r["تفاصيل الإصابة"]=v("p_injurydetails");r["إعاقة؟"]=v("p_disability");r["نوع الإعاقة"]=v("p_disabilitytype");r["يتيم/منفصل عن ذويه?"]=r["يتيم/منفصل عن ذويه؟"]=v("p_orphan");r["حامل؟"]=v("p_preg");r["مرضعة؟"]=v("p_lact");r["ملاحظات الفرد"]=v("p_notes");
     const fm=familyMap().get(head)?.[0];if(fm){["رقم هوية الأسرة","رقم الجوال","رقم جوال بديل","العنوان","داخل/خارج المخيم","حالة اكتمال بيانات الأسرة","المحافظة الأصلية","حالة المسكن الأصلي","نوع السكن الحالي","ملاحظات الأسرة"].forEach(k=>r[k]=fm[k]||"");}
     if(idx===""){r["#"]=String(data.length+1);syncRecordId(r,data.length);data.push(r);}else{syncRecordId(r,+idx);}
@@ -3100,7 +3117,6 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
 
   function init(){
     patchPersonForm();refreshReportTemplates();setTimeout(()=>{try{renderDashboard()}catch(e){}},80);setTimeout(()=>refreshSyncCenter(false),300);
-    const birth=document.getElementById("p_birth");if(birth)birth.addEventListener("change",updatePersonAge);
   }
   init();
   try{distInit()}catch(e){}
@@ -3112,7 +3128,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=86', {scope: './'}).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=87', {scope: './'}).catch(() => {});
   });
 }
 
