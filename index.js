@@ -2002,7 +2002,8 @@ const lookupStatus=r=>String(r.workflowStatus||r.statusLabel||'').toLowerCase();
 const lookupInactive=r=>/ملغ|معلق|معلّق|مرشح|مرشّح|قيد المراجعة|cancel|pending|nominat|review/.test(lookupStatus(r));
 const lookupFuzzy=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;if(a===b)return true;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(a.length<b.length)j++;else{i++;j++}}return d+Math.max(a.length-i,b.length-j)<=1};
 const lookupNameMatch=(name,q)=>{const words=lookupNormalize(name).split(/\s+/),terms=lookupNormalize(q).split(/\s+/).filter(Boolean);return terms.every(t=>words.some(w=>w.includes(t)||(t.length>=4&&lookupFuzzy(w,t))))};
-async function staffDistributionLookup(request,env){
+const lookupRecord=(r,p)=>({type:String(r.type||''),date:String(r.date||''),quantity:r.quantity,unit:String(r.unit||''),reference:String(r.reference||''),campaign:String(r.campaign||''),distributedBy:String(r.distributedBy||''),details:String(r.details||'').slice(0,5000),beneficiaryName:String(r.beneficiaryName||'').slice(0,160),beneficiaryType:String(r.beneficiaryType||'').slice(0,40),status:String(r.statusLabel||r.workflowStatus||'تم التسليم'),inactive:lookupInactive(r),deliveredAt:r.deliveredAt||null,...(p.notes?{notes:r.notes||''}:{})});
+async function staffDistributionLookup(request,env,offline=false){
  const origin=request.headers.get('Origin')||'';const allowed=String(env.STAFF_LOOKUP_ORIGIN||'');
  const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','vary':'Origin'};
  if(origin&&origin===allowed)headers['access-control-allow-origin']=origin;
@@ -2016,20 +2017,30 @@ async function staffDistributionLookup(request,env){
  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM display_activity WHERE account_id=? AND action='dist_lookup' AND created_at>?").bind(auth.accountId,minute).first();
  if(Number(recent?.n||0)>=30)return respond({ok:false,code:'RATE_LIMIT',error:'تجاوزت 30 عملية بحث خلال دقيقة، حاول لاحقاً'},429);
  let body;try{body=await request.json()}catch{return respond({ok:false,error:'طلب غير صالح'},400)}
+ if(offline&&!p.search&&!p.ids)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED',error:'لا تملك صلاحية تنزيل بيانات البحث'},403);
  const mode=['id','name','size'].includes(body.mode)?body.mode:null,q=String(body.q||'').trim().slice(0,100),selected=String(body.familyId||'').slice(0,64),includeInactive=body.includeInactive===true;
- if(!mode||(!q&&!selected))return respond({ok:false,error:'أدخل الاسم أو رقم الهوية أو عدد الأفراد'},400);
+ if(!offline&&(!mode||(!q&&!selected)))return respond({ok:false,error:'أدخل الاسم أو رقم الهوية أو عدد الأفراد'},400);
  if(mode==='size'&&!p.search)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED',error:'لا تملك صلاحية تصنيف العائلات'},403);
  if(mode==='size'&&(!/^[0-9]{1,3}$/.test(q)||Number(q)<1||Number(q)>100))return respond({ok:false,error:'عدد الأفراد يجب أن يكون بين 1 و100'},400);
  if(mode==='id'&&!p.ids)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED',error:'لا تملك صلاحية البحث بالهوية'},403);
  if(mode==='name'&&!p.search)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED',error:'لا تملك صلاحية البحث بالاسم'},403);
  if(selected&&mode==='name'&&!p.search)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED'},403);
  if(mode==='id'&&!selected&&lookupDigits(q).length!==9)return respond({ok:false,error:'رقم الهوية يجب أن يتكون من 9 أرقام'},400);
- await logDisplayActivity(env,auth.accountId,auth.username,'dist_lookup','mode='+mode+' last3='+(selected||lookupDigits(q)).slice(-3),request.headers.get('X-Device-Id')||'');
- const rows=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' ORDER BY record_id LIMIT 10000").all();
- const distributionRows=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'dist:%' ORDER BY record_id LIMIT 10000").all();
+ await logDisplayActivity(env,auth.accountId,auth.username,'dist_lookup',offline?'offline download':'mode='+mode+' last3='+(selected||lookupDigits(q)).slice(-3),request.headers.get('X-Device-Id')||'');
+ let rows,distributionRows;
+ if(offline){
+  // Read both record types in one D1 statement so the download reflects one database view.
+  const snapshot=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND (record_id LIKE 'r-%' OR record_id LIKE 'dist:%') ORDER BY record_id").all();
+  rows={results:[]};distributionRows={results:[]};
+  for(const row of snapshot.results||[])(row.record_id.startsWith('dist:')?distributionRows:rows).results.push(row);
+ }else{
+  rows=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' ORDER BY record_id LIMIT 10000").all();
+  distributionRows=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'dist:%' ORDER BY record_id LIMIT 10000").all();
+ }
  const families=new Map(),dists=[];
- for(const row of distributionRows.results||[]){try{dists.push(JSON.parse(row.data_json))}catch{}}
+ for(const row of distributionRows.results||[]){try{const r=JSON.parse(row.data_json);if(r&&typeof r==='object')dists.push(r)}catch{}}
  for(const row of rows.results||[]){let r;try{r=JSON.parse(row.data_json)}catch{continue}
+  if(!r||typeof r!=='object')continue;
   const id=lookupDigits(r['رقم هوية الأسرة']);if(!id)continue;
   let f=families.get(id);if(!f){f={id,name:String(r['اسم رب الأسرة']||r['اسم رب العائلة']||r['اسم رب الاسرة']||r['الاسم رباعي']||r['الاسم']||'أسرة'),count:0,residence:''};families.set(id,f)}
   const residence=String(r['داخل/خارج المخيم']||'').trim();if(residence==='داخل المخيم'||residence==='خارج المخيم'){if(f.residence&&f.residence!==residence)f.residence='غير محدد';else if(!f.residence)f.residence=residence;}
@@ -2041,10 +2052,21 @@ async function staffDistributionLookup(request,env){
  const candidates=allowedFamilies.filter(f=>mode==='id'?f.id===lookupDigits(q):mode==='size'?f.count===Number(q):lookupNameMatch(f.name,q)).slice(0,500);
  const deliveredIds=new Set(dists.filter(r=>!lookupInactive(r)&&/تم التسليم|delivered|مستلم|مسلم/i.test(String(r.statusLabel||r.workflowStatus||'تم التسليم'))).map(r=>lookupDigits(r.familyId)));
  const serialize=async f=>({selectionKey:await lookupKey(f.id,env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY),name:f.name,maskedId:lookupMask(f.id),count:f.count,residence:f.residence,benefited:deliveredIds.has(f.id)});
+ if(offline){
+  const histories=new Map(allowedFamilies.map(f=>[f.id,[]]));
+  for(const r of dists)histories.get(lookupDigits(r.familyId))?.push(lookupRecord(r,p));
+  const token=bearerToken(request);
+  const families=await Promise.all(allowedFamilies.map(async f=>({
+   family:await serialize(f),
+   records:histories.get(f.id),
+   ...(p.ids?{idKey:await lookupKey(f.id,token)}:{})
+  })));
+  return respond({ok:true,version:1,downloadedAt:t,expiresAt:auth.expiresAt,permissions:{search:!!p.search,ids:!!p.ids},families});
+ }
  if(!selected&&(mode==='name'||mode==='size'))return respond({ok:true,kind:'candidates',items:await Promise.all(candidates.map(serialize)),permissions:{ids:!!p.ids,notes:!!p.notes,lookupInside:scope.inside,lookupOutside:scope.outside}});
  const id=selected?((await Promise.all(allowedFamilies.map(async f=>({id:f.id,key:await lookupKey(f.id,env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY)})))).find(x=>x.key===selected)?.id||''):(mode==='id'?lookupDigits(q):'');
  const f=allowedFamilies.find(x=>x.id===id);if(!f||(mode==='name'||mode==='size')&&!candidates.some(x=>x.id===id))return respond({ok:true,kind:'history',family:null,items:[]});
- const items=dists.filter(r=>lookupDigits(r.familyId)===id&&(includeInactive||!lookupInactive(r))).map(r=>({type:String(r.type||''),date:String(r.date||''),quantity:r.quantity,unit:String(r.unit||''),reference:String(r.reference||''),campaign:String(r.campaign||''),distributedBy:String(r.distributedBy||''),details:String(r.details||'').slice(0,5000),beneficiaryName:String(r.beneficiaryName||'').slice(0,160),beneficiaryType:String(r.beneficiaryType||'').slice(0,40),status:String(r.statusLabel||r.workflowStatus||'تم التسليم'),inactive:lookupInactive(r),deliveredAt:r.deliveredAt||null,...(p.notes?{notes:r.notes||''}:{})})).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const items=dists.filter(r=>lookupDigits(r.familyId)===id&&(includeInactive||!lookupInactive(r))).map(r=>lookupRecord(r,p)).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return respond({ok:true,kind:'history',family:await serialize(f),items,permissions:{ids:!!p.ids,notes:!!p.notes,lookupInside:scope.inside,lookupOutside:scope.outside}});
 }
 
@@ -2102,6 +2124,7 @@ export default {
       if (url.pathname === "/support/whatsapp/admin" && request.method === "GET") return await listFamilyWhatsapp(request, env);
       if (url.pathname === "/support/lookup" && request.method === "POST") return await supportLookup(request, env);
       if (url.pathname === "/staff/distributions/lookup" && request.method === "POST") return await staffDistributionLookup(request, env);
+      if (url.pathname === "/staff/distributions/offline" && request.method === "POST") return await staffDistributionLookup(request, env, true);
       if (url.pathname === "/support/distributions" && request.method === "POST") return await supportDistributionHistory(request, env);
       if (url.pathname === "/support/submit" && request.method === "POST") return await supportSubmit(request, env);
       if (url.pathname === "/support/notifications" && request.method === "GET") return await supportNotifications(request, env);
