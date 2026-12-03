@@ -4848,27 +4848,49 @@ async function renderFamilyIntake(){
  const refresh=document.getElementById("familyIntakeRefresh");refresh.onclick=renderFamilyIntake;
  const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
  try{
-  const {render}=await import("./scripts/family-intake.js?v=92");
+  const {render}=await import("./scripts/family-intake.js?v=93");
   if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
  }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
 }
 
-async function refreshApprovedIntake(payload){
+async function refreshApprovedIntake(payload, requestId){
  const token=authSessionToken();
- const ids=(payload.people||[]).map(p=>String(p.identity||'').trim()).filter(Boolean);
- if(!ids.length)throw Error('لا توجد هويات للتحقق');
- for(let i=0;syncBusy&&i<40;i++)await new Promise(r=>setTimeout(r,250));
- if(syncBusy)throw Error('المزامنة مشغولة؛ حدّث البيانات لاحقاً');
+ const ids=(payload.people||[]).map(p=>String(p.identity||'').trim());
+ if(!ids.length||ids.some(id=>!id))throw Error('هويات الطلب غير مكتملة');
+ for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));
+ if(syncBusy)throw Error('المزامنة مشغولة؛ أعد محاولة تحديث الأسرة');
  if(token!==authSessionToken())throw Error('تغيرت الجلسة');
  syncBusy=true;
  try{
- await syncInitPending();await fetchSyncRole(true);
- const pulse=await syncFetch('/sync/pulse');
- if(token!==authSessionToken())throw Error('تغيرت الجلسة');
- if(syncRole.isPrimary){__primaryPullSig='';await syncPrimaryPullMissing({...pulse,authoritativeGeneration:-1});}
- else await syncAdoptAuthoritativeSnapshot(true);
- const present=new Set(data.map(r=>String(r['رقم هوية الفرد']||'').trim()));
- if(!ids.every(id=>present.has(id)))throw Error('لم تظهر جميع هويات أفراد الأسرة في البيانات المحلية بعد');
- rebuildFilters();renderAll();toast('تم تحديث بيانات الأسرة والإحصائيات');
+  await syncInitPending();await fetchSyncRole(true);
+  for(let attempt=0;attempt<3;attempt++){
+   if(attempt)await new Promise(r=>setTimeout(r,1000*attempt));
+   const snap=await syncFetchAuthoritativeSnapshot();
+   if(token!==authSessionToken())throw Error('تغيرت الجلسة');
+   const prefix='r-intake-'+requestId+'-';
+   const rows=snap.records.filter(x=>String(x.recordId).startsWith(prefix));
+   const confirmed=new Set(rows.map(x=>String(x.data?.['رقم هوية الفرد']||'').trim()));
+   if(rows.length!==ids.length||!ids.every(id=>confirmed.has(id)))continue;
+   if(!syncRole.isPrimary){await syncAdoptAuthoritativeSnapshot(true);}
+   else {
+    const pendingIds=new Set(syncLoadPending().map(x=>x.recordId));
+    const removed=syncDeletionProtectedIds();
+    for(const x of rows){
+     if(removed.has(x.recordId)||pendingIds.has(x.recordId))throw Error('يوجد حذف أو تعديل محلي معلق على سجل الطلب');
+     const pid=String(x.data['رقم هوية الفرد']).trim();
+     if(data.some(r=>String(r['رقم هوية الفرد']||'').trim()===pid&&r.__syncId!==x.recordId))throw Error('تعارض مع هوية محلية موجودة');
+    }
+    for(const x of rows){
+     const r=structuredClone(x.data);r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);
+     const i=data.findIndex(y=>y.__syncId===x.recordId);if(i<0)data.push(r);
+     if(!syncShadow.some(y=>y.__syncId===x.recordId))syncShadow.push(structuredClone(r));
+    }
+    renumber();localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+    localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));
+   }
+   if(!rows.every(x=>data.some(r=>r.__syncId===x.recordId)))throw Error('لم تظهر جميع سجلات الطلب محلياً');
+   rebuildFilters();renderAll();toast('تم تسجيل الأسرة وتحديث الإحصائيات');return;
+  }
+  throw Error('لم تظهر جميع سجلات الطلب في السحابة؛ أعد محاولة تحديث الأسرة دون إعادة الاعتماد');
  }finally{syncBusy=false;}
 }
