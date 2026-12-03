@@ -1,5 +1,6 @@
 const API = "/api/employment-survey/";
 const ADMIN = new URLSearchParams(location.search).has("admin");
+if (ADMIN) document.body.classList.add("admin");
 const CONTACT = "aboreiban-employment-link";
 const root = document.getElementById("content");
 const message = document.getElementById("message");
@@ -86,19 +87,28 @@ function paint() {
   const saved = Object.keys(state.reviews).length;
   const pending = Object.values(state.reviews).filter(item => item.pending).length;
   const panel = element("section");
-  panel.append(element("p", state.reviewer.name), element("h2", family.name),
-    element("p", "الأسرة " + family.seq + " من " + state.families.length + " · " + saved + " تقييماً محفوظاً"));
+  panel.className = "review-panel";
+  const heading = element("div");
+  heading.className = "family-heading";
+  const reviewer = element("p",state.reviewer.name);
+  reviewer.className = "muted";
+  const count = element("p","الأسرة " + family.seq + " من " + state.families.length + " · " + saved + " تقييماً محفوظاً");
+  count.className = "muted";
   const progress = element("progress");
+  progress.setAttribute("aria-label","التقييمات المحفوظة");
   progress.max = state.families.length;
   progress.value = saved;
-  panel.append(progress,select("الحالة الوظيفية",statusLabels,current.status,async status => {
+  heading.append(reviewer,element("h2",family.name),count,progress);
+  const body = element("div");
+  body.className = "review-body";
+  body.append(select("الحالة الوظيفية",statusLabels,current.status,async status => {
     if (!status) return paint();
     await edit(family.id,{status,income:incomeStatuses.has(status) && incomeStatuses.has(current.status) ? current.income : "",detail:status === "other" ? current.detail : ""},true);
   }));
   if (incomeStatuses.has(current.status)) {
     const income = select("انتظام الدخل (اختياري)",incomeLabels,current.income,
       value => edit(family.id,{...current,income:value},false));
-    panel.append(income);
+    body.append(income);
   }
   if (current.status === "other") {
     const label = element("label","طبيعة العمل");
@@ -107,7 +117,7 @@ function paint() {
     input.maxLength = 160;
     input.oninput = () => edit(family.id,{...current,detail:input.value},false);
     label.append(input);
-    panel.append(label);
+    body.append(label);
   }
   const actions = element("div");
   actions.className = "actions";
@@ -116,10 +126,12 @@ function paint() {
   const next = button("التالية",() => move(1));
   next.disabled = state.position === state.families.length - 1;
   actions.append(prior,next);
-  panel.append(actions);
+  body.append(actions);
   if (r?.conflict) {
-    panel.append(element("p","تم تعديل هذه الأسرة من جهاز آخر. الحالة هناك: " + statusLabels[r.conflict.status]));
-    panel.append(button("اعتماد نسخة الجهاز الآخر",async () => {
+    const conflict = element("div");
+    conflict.className = "conflict";
+    conflict.append(element("p","تم تعديل هذه الأسرة من جهاز آخر. الحالة هناك: " + statusLabels[r.conflict.status]));
+    conflict.append(button("اعتماد نسخة الجهاز الآخر",async () => {
       await change(s => {s.reviews[family.id] = s.reviews[family.id].conflict;delete s.drafts[family.id];});
       paint();
     },true),button("إرسال تقييمي الحالي",async () => {
@@ -127,10 +139,16 @@ function paint() {
       paint();
       synchronize();
     },true));
+    body.append(conflict);
   }
   const connection = element("p", pending ? pending + " بانتظار المزامنة" : "لا توجد تعديلات بانتظار المزامنة");
   connection.id = "survey-sync-count";
-  panel.append(connection,button("مزامنة الآن",synchronize,true));
+  connection.className = "sync-caption";
+  const sync = element("div");
+  sync.className = "sync-strip";
+  sync.append(connection,button("مزامنة الآن",synchronize,true));
+  body.append(sync);
+  panel.append(heading,body);
   root.replaceChildren(panel);
 }
 async function edit(family, input, redraw) {
@@ -234,13 +252,15 @@ async function showRosterSetup(overview, session) {
     return;
   }
   const selected = new Set(candidates.length === target ? candidates.map(r => r.selection) : []);
+  const nameGrid = element("div");
+  nameGrid.className = "name-grid";
   const names = Array.from({length:6},(_,i) => {
     const label = element("label","اسم العضو " + (i + 1));
     const input = element("input");
     input.autocomplete = "off";
     input.maxLength = 180;
     label.append(input);
-    overview.append(label);
+    nameGrid.append(label);
     return input;
   });
   const total = element("p");
@@ -295,7 +315,7 @@ async function showRosterSetup(overview, session) {
   const details = element("details");
   details.append(element("summary","مراجعة أسماء الأسر واختيارها"),search,list);
   details.open = candidates.length !== target;
-  overview.append(total,details,activate);
+  overview.append(nameGrid,total,details,activate);
   renderList();
   updateCount();
 }
@@ -310,20 +330,42 @@ async function runAdmin() {
   const dashboard = await api("admin",session);
   notice("");
   const overview = element("section");
-  overview.append(element("h2","متابعة تقييمات الفريق"));
+  const title = element("h2","متابعة تقييمات الفريق");
+  overview.append(title);
   if (!dashboard.families.length) {
     await showRosterSetup(overview,session);
     return;
   }
-  overview.append(element("p",dashboard.reviews.length + " من " + (dashboard.families.length * dashboard.reviewers.length) + " تقييماً مستلماً"),
-    button("تحديث النتائج",() => runAdmin().catch(showError),true));
+  overview.className = "team";
+  title.remove();
+  const heading = element("div");
+  heading.className = "section-heading";
+  heading.append(title,button("تحديث النتائج",() => runAdmin().catch(showError),true));
+  const metrics = element("div");
+  metrics.className = "metrics";
+  for (const [label,value] of [["الأسر",dashboard.families.length],["الأعضاء",dashboard.reviewers.length],["التقييمات المستلمة",dashboard.reviews.length]]) {
+    const metric = element("div");
+    metric.className = "metric";
+    metric.append(element("strong",value),element("span",label));
+    metrics.append(metric);
+  }
+  const total = element("p",dashboard.reviews.length + " من " + (dashboard.families.length * dashboard.reviewers.length) + " تقييماً مستلماً");
+  total.className = "muted";
+  overview.append(heading,metrics,total);
   const reviewers = Object.fromEntries(dashboard.reviewers.map(r => [r.id,r.name]));
   const families = Object.fromEntries(dashboard.families.map(f => [f.id,f.name]));
   for (const r of dashboard.reviewers) {
     const line = element("div");
     line.className = "reviewer";
     const count = dashboard.reviews.filter(item => item.reviewer === r.id).length;
-    line.append(element("p",r.name + " · " + count + "/" + dashboard.families.length));
+    const progress = element("progress");
+    progress.max = dashboard.families.length;
+    progress.value = count;
+    progress.setAttribute("aria-label","تقييمات " + r.name);
+    const summary = element("div");
+    summary.className = "reviewer-progress";
+    summary.append(element("p",r.name + " · " + count + "/" + dashboard.families.length),progress);
+    line.append(summary);
     let linked = !!r.linked;
     const generate = button(linked ? "إصدار رابط بديل" : "إصدار رابط العضو",async () => {
       if (linked && !confirm("إصدار رابط جديد يوقف الرابط القديم. متابعة؟")) return;
@@ -356,6 +398,7 @@ async function runAdmin() {
   const activity = element("section");
   activity.append(element("h2","آخر التقييمات والتعديلات المستلمة"));
   const list = element("ul");
+  list.className = "result-list";
   for (const r of dashboard.reviews.slice(0,20)) {
     const updated = new Date(r.updated).toLocaleString("ar-PS");
     list.append(element("li",updated + " · " + reviewers[r.reviewer] + " · " + families[r.family] + " · " + statusLabels[r.status] + (r.income ? " · " + incomeLabels[r.income] : "")));
@@ -363,6 +406,7 @@ async function runAdmin() {
   activity.append(list.childNodes.length ? list : element("p","لا توجد تقييمات مستلمة"));
   const compare = element("section");
   const table = element("ul");
+  table.className = "result-list";
   const workByFamily = new Map();
   for (const r of dashboard.reviews) {
     if (!workByFamily.has(r.family)) workByFamily.set(r.family, []);
@@ -379,10 +423,16 @@ async function runAdmin() {
   compare.append(element("h2","مقارنة تقييمات الأسرة"),
     select("رب الأسرة",families,dashboard.families[0].id,showFamily),table);
   showFamily(dashboard.families[0].id);
-  root.replaceChildren(overview,activity,compare);
+  const grid = element("div");
+  grid.className = "admin-grid";
+  const secondary = element("div");
+  secondary.className = "admin-secondary";
+  secondary.append(activity,compare);
+  grid.append(overview,secondary);
+  root.replaceChildren(grid);
 }
 function showError(error) {
   notice(error.status === 403 ? "افتح MOOD وسجّل الدخول بحساب المدير ثم ارجع إلى هذه الصفحة." : error.message || "تعذّر فتح المسح",true);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=96").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=97").catch(() => {});
 (ADMIN ? runAdmin() : runReviewer()).catch(showError);
