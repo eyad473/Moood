@@ -4,45 +4,48 @@ const familyLabels={phone:'الهاتف',alternatePhone:'الهاتف البدي
 const personLabels={name:'الاسم',identity:'الهوية',relation:'صلة القرابة',gender:'الجنس',social:'الحالة الاجتماعية',birthDate:'تاريخ الميلاد',age:'العمر',chronic:'مرض مزمن',health:'نوع المرض',injured:'إصابة',injuryCause:'سبب الإصابة',injuryDetails:'تفاصيل الإصابة',disabled:'إعاقة',disabilityType:'نوع الإعاقة',orphan:'يتيم أو منفصل عن ذويه',pregnant:'حامل',nursing:'مرضعة',personNotes:'ملاحظات الفرد'};
 function node(tag,text,style){
  const element=document.createElement(tag);
- if(text)element.textContent=text;
+ if(text!==null&&text!==undefined)element.textContent=text;
  if(style)element.className=style;
  return element;
 }
 function details(title,data,fields){
- const group=node('section',null,'notice');group.append(node('h4',title));
- const values=node('dl',null,'filters');
+ const group=node('section',null,'fi-group');group.append(node('h4',title));
+ const values=node('dl',null,'fi-grid');
  for(const [key,label] of Object.entries(fields)){
-  if(!data[key])continue;
-  const field=node('div',null,'field');field.append(node('dt',label,'muted'),node('dd',data[key]));values.append(field);
+  if(data[key]===undefined||data[key]===null||data[key]==='')continue;
+  const field=node('div',null,'fi-field');field.append(node('dt',label,'muted'),node('dd',typeof data[key]==='boolean'?(data[key]?'نعم':'لا'):String(data[key])));values.append(field);
  }
  group.append(values);return group;
 }
-export async function render(root,api,active,reload){
+export async function render(root,api,active,reload,afterApprove){
  const {requests}=await api(base);
  if(!active())return;
- const list=node('div');
+ const list=node('div',null,'fi-list');
+ list.append(node('p',`الطلبات قيد المراجعة: ${requests.length}`,'fi-count'));
  if(!requests.length)list.append(node('p','لا توجد طلبات معلّقة للمراجعة.','notice'));
  for(const request of requests){
-  const card=node('article',null,'card');
+  const card=node('article',null,'fi-card');
   const ref=request.id.replaceAll('-','').slice(0,12).toUpperCase().match(/.{1,4}/g).join('-');
-  const header=node('div',null,'cardhead');
-  const intro=node('div');intro.append(node('h3','طلب تسجيل · '+request.member_count+' أفراد'),node('p',labels[request.status]+' · '+ref,'muted'));
+  const header=node('div',null,'fi-header');
+  const intro=node('div');intro.append(node('h3',request.head_name||request.headName||'طلب تسجيل أسرة'),node('p',(labels[request.status]||request.status)+' · '+request.member_count+' أفراد','fi-status'));
   const open=node('button','عرض الطلب','btn');open.type='button';
-  const content=node('section');header.append(intro,open);card.append(header,content);list.append(card);
+  intro.append(node('small',ref,'fi-ref'));
+  const content=node('section',null,'fi-content');header.append(intro,open);card.append(header,content);list.append(card);
   const path=base+'?id='+encodeURIComponent(request.id);
   open.onclick=async()=>{
-   if(content.childNodes.length){content.replaceChildren();open.textContent='عرض الطلب';return;}
+   if(open.getAttribute('aria-expanded')==='true'){content.replaceChildren();open.textContent='عرض الطلب';open.setAttribute('aria-expanded','false');return;}
    open.disabled=true;
    try{
     const {data,status}=await api(path);
     if(!card.isConnected)return;
     if(!data){content.textContent='سبق اتخاذ قرار بشأن الطلب.';return;}
-    open.textContent='طيّ الطلب';
+    content.replaceChildren();open.textContent='طيّ الطلب';open.setAttribute('aria-expanded','true');
+    if(data.people?.[0]?.name)intro.querySelector('h3').textContent=data.people[0].name;
     content.append(details('بيانات الأسرة',data.family,familyLabels));
     data.people.forEach((person,i)=>content.append(details(i?'الفرد '+(i+1):'رب الأسرة',person,personLabels)));
     const classification=node('select');classification.setAttribute('aria-label','تصنيف الأسرة');
     for(const key of ['','داخل المخيم','خارج المخيم'])classification.add(new Option(key||'اختر تصنيف الأسرة',key));
-    const actions=node('div',null,'actions'),message=node('p',null,'muted');message.setAttribute('role','status');
+    const actions=node('div',null,'fi-actions'),message=node('p',null,'muted');message.setAttribute('role','status');
     if(status!=='conflict')actions.append(classification);
     for(const [decision,label] of [['approve','اعتماد وتسجيل الأسرة'],['reject','رفض الطلب']]){
      if(status==='conflict'&&decision==='approve'||status==='applying'&&decision==='reject')continue;
@@ -53,6 +56,8 @@ export async function render(root,api,active,reload){
       const buttons=actions.querySelectorAll('button');buttons.forEach(button=>button.disabled=true);
       try{
        await api(path,{method:'POST',body:JSON.stringify({decision,classification:classification.value})});
+       message.textContent=decision==='approve'?'تم قبول عملية الاعتماد؛ جارٍ التحقق من ظهور السجلات…':'تم رفض الطلب.';
+       if(decision==='approve'){try{await afterApprove(data);}catch(error){message.textContent='تم إرسال الاعتماد، لكن لم يتأكد ظهور السجلات: '+error.message;return;}}
        if(card.isConnected)await reload();
       }catch(error){message.textContent=error.message;buttons.forEach(button=>button.disabled=false);}
      };
