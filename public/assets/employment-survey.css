@@ -10,3 +10,5 @@ button{background:#065f46;color:#fff;cursor:pointer;border:0;padding-inline:14px
 .actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}.muted{color:#465e58}progress{width:100%;accent-color:#0d9488}
 ul{padding-inline-start:20px;margin:0}li{margin-bottom:5px}.reviewer{border-top:1px solid #d1e2dd;padding-top:9px}
 input[readonly]{width:100%;direction:ltr}a{color:#065f46}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #0d9488;outline-offset:2px}
+
+.roster-options{max-height:300px;overflow:auto;border:1px solid #d1e2dd;padding:6px;margin-top:6px}.roster-options label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px}.roster-options input{min-height:0;width:18px;height:18px;accent-color:#065f46}details>summary{cursor:pointer;margin-bottom:8px}

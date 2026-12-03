@@ -44,27 +44,66 @@ const isId = (id) => /^ABO\d{4}$/.test(id);
 const isSlot = (id) => /^r[1-6]$/.test(id);
 const tokenOf = (request) => request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
 
-async function initialize(db, payload) {
-  const { families, reviewers } = payload;
-  if (!Array.isArray(families) || families.length !== 145 || !Array.isArray(reviewers) || reviewers.length !== 6) {
-    throw new SurveyError(400, "الكشف يحتاج إلى 145 أسرة وستة أعضاء");
-  }
-  for (const [i, f] of families.entries()) {
-    if (!f || !isId(f.id) || f.seq !== i + 1 || !clean(f.name) || clean(f.name).length > 180) {
-      throw new SurveyError(400, "تحقق من معرفات الأسر والتسلسل والأسماء");
+const TARGET = 145;
+
+async function moodFamilies(db, request) {
+  const source = await rows(db.prepare(`SELECT
+    json_extract(data_json, '$."رقم هوية الأسرة"') AS household,
+    COALESCE(NULLIF(TRIM(json_extract(data_json, '$."اسم رب الأسرة"')), ''),
+      NULLIF(TRIM(json_extract(data_json, '$."اسم رب الاسرة"')), ''),
+      NULLIF(TRIM(json_extract(data_json, '$."اسم رب العائلة"')), '')) AS name,
+    json_extract(data_json, '$."داخل/خارج المخيم"') AS residence
+    FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json)
+    ORDER BY updated_at DESC, record_id`));
+  const grouped = new Map();
+  for (const record of source) {
+    const id = String(record.household ?? '').trim()
+      .replace(/[٠-٩]/g, n => String(n.charCodeAt(0) - 1632))
+      .replace(/[۰-۹]/g, n => String(n.charCodeAt(0) - 1776));
+    if (!/^\d{9}$/.test(id)) continue;
+    const family = grouped.get(id) || { name: '', inside: false, outside: false };
+    const residence = clean(record.residence);
+    if (residence === 'داخل المخيم') family.inside = true;
+    if (residence === 'خارج المخيم') family.outside = true;
+    const name = clean(record.name);
+    if (name && name.length <= 180 && (!family.name || residence === 'داخل المخيم' && !family.namedInside)) {
+      family.name = name;
+      family.namedInside = residence === 'داخل المخيم';
     }
+    grouped.set(id, family);
+  }
+  const secret = request.headers.get('Authorization');
+  const candidates = await Promise.all([...grouped.entries()]
+    .filter(([,family]) => family.inside && !family.outside && family.name)
+    .map(async ([id,family]) => ({
+      selection: await digest(secret + ':employment-roster:' + id),
+      name: family.name,
+    })));
+  return candidates.sort((a,b) => a.name.localeCompare(b.name,'ar') || a.selection.localeCompare(b.selection));
+}
+
+async function initialize(db, request, payload) {
+  const { selected, reviewers } = payload;
+  if (!Array.isArray(selected) || selected.length !== TARGET || new Set(selected).size !== TARGET ||
+      selected.some(value => typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) ||
+      !Array.isArray(reviewers) || reviewers.length !== 6) {
+    throw new SurveyError(400, "اختر 145 أسرة وأدخل أسماء الأعضاء الستة");
   }
   for (const [i, r] of reviewers.entries()) {
     if (!r || r.id !== 'r' + (i + 1) || !clean(r.name) || clean(r.name).length > 180) {
       throw new SurveyError(400, "تحقق من خانات أعضاء الإدارة وأسمائهم");
     }
   }
-  if (new Set(families.map(f => f.id)).size !== 145 || new Set(reviewers.map(r => clean(r.name))).size !== 6) {
-    throw new SurveyError(400, "توجد معرفات أسر أو أسماء أعضاء مكررة");
+  if (new Set(reviewers.map(r => clean(r.name))).size !== 6) {
+    throw new SurveyError(400, "توجد أسماء أعضاء مكررة");
   }
   if (await db.prepare("SELECT id FROM employment_roster LIMIT 1").first()) {
     throw new SurveyError(409, "الكشف مفعّل بالفعل");
   }
+  const requested = new Set(selected);
+  const chosen = (await moodFamilies(db, request)).filter(f => requested.has(f.selection));
+  if (chosen.length !== TARGET) throw new SurveyError(409, "تغيّر كشف المقيمين. حدّث الصفحة وراجع الاختيار.");
+  const families = chosen.map((family, i) => ({ id: "ABO" + String(i + 1).padStart(4,"0"), seq: i + 1, name: family.name }));
   const statements = [];
   for (let i = 0; i < families.length; i += 25) {
     const chunk = families.slice(i, i + 25);
@@ -78,8 +117,14 @@ async function initialize(db, payload) {
   await db.batch(statements);
 }
 async function admin(request, db, action) {
+  if (action === "roster" && request.method === "GET") {
+    if (await db.prepare("SELECT id FROM employment_roster LIMIT 1").first()) {
+      throw new SurveyError(409, "الكشف مفعّل بالفعل");
+    }
+    return response({ candidates: await moodFamilies(db, request), target: TARGET });
+  }
   if (action === "initialize" && request.method === "POST") {
-    await initialize(db, await body(request, 64_000));
+    await initialize(db, request, await body(request, 24_000));
     return response({ ok: true }, 201);
   }
   if (action === "link" && request.method === "POST") {
