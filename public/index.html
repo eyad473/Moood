@@ -1088,6 +1088,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="tab active" data-view="dashboard"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-house"></use></svg> لوحة القيادة</button>
 <button class="tab" data-view="familySearch"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-search"></use></svg> بحث العائلات</button>
 <button class="tab" data-view="families"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> إدارة العائلات</button>
+<button class="tab" data-view="familyIntake"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> طلبات تسجيل الأسر</button>
 <button class="tab" data-view="sectors"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-compass"></use></svg> قواطع المخيم</button>
 <button class="tab" data-view="campMap"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map"></use></svg> خريطة المخيم</button>
 <button class="tab" data-view="campFund"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> صندوق المخيم</button>
@@ -1277,6 +1278,15 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <div class="notice no-print" style="margin-top:10px">الأخضر = مكتملة، الأصفر = جزئية، الأحمر = ناقصة. الحالة تُحسب تلقائياً من البيانات الفعلية ويمكن أن تتغير فور التعديل.</div>
 <div id="familyList"></div>
 </div>
+</section>
+<section class="view" id="familyIntake" dir="rtl">
+ <div class="card">
+  <div class="cardhead"><div><h2>طلبات تسجيل الأسر</h2><p class="muted">راجع الطلب قبل تسجيل الأسرة وأفرادها في MOOD.</p></div>
+   <div class="actions no-print"><button class="btn" type="button" id="familyIntakeRefresh">تحديث الطلبات</button>
+   <a class="btn primary" href="https://abu-oreiban-admin.eyad2000515.workers.dev/register-family" target="_blank" rel="noopener">رابط نموذج التسجيل</a></div>
+  </div>
+  <div id="familyIntakeResults" aria-live="polite"></div>
+ </div>
 </section>
 <section class="view" id="sectors">
   <div class="card sector-page">
@@ -1875,7 +1885,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=88"></script>
+<script src="./app.js?v=89"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">

@@ -126,6 +126,7 @@ function showView(id){
  const target=document.getElementById(id);
  const current=document.querySelector(".view.active");
  if(!target?.classList.contains("view")||target===current)return;
+ if(current?.id==="familyIntake")document.getElementById("familyIntakeResults")?.replaceChildren();
  cancelAnimationFrame(viewRenderFrame);
  current?.classList.remove("active");
  document.querySelectorAll(".tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.view===id));
@@ -133,7 +134,7 @@ function showView(id){
  const render={
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
-  campFund:fundLoad,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+  campFund:fundLoad,familyIntake:renderFamilyIntake,familySearch:()=>document.getElementById("familySearchInput")?.focus()
  }[id];
  if(render){
   // Let the navigation state paint before building the section.
@@ -2062,6 +2063,7 @@ async function displayLoginSubmit(e){
   }finally{loginUiLoading(false)}
 }
 async function displayAuthLogout(){
+ document.getElementById("familyIntakeResults")?.replaceChildren();
   const tok=authSessionToken();
   try{if(tok)await fetch(SYNC_API_URL+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+tok,"X-Device-Id":syncDeviceId()},cache:"no-store"})}catch(_e){}
   displaySessionSave(null);
@@ -4835,3 +4837,18 @@ else fundInstallDiagnostics();
 })();
 
 /* V84: top-level script evaluation completed; authentication and sync are independent. */
+
+
+async function renderFamilyIntake(){
+ const view=document.getElementById("familyIntake"),root=document.getElementById("familyIntakeResults");
+ if(!view?.classList.contains("active")||!root)return;
+ const session=authSessionToken();
+ const marker=document.createElement("p");marker.className="muted";marker.textContent="جارٍ جلب الطلبات…";
+ root.replaceChildren(marker);
+ const refresh=document.getElementById("familyIntakeRefresh");refresh.onclick=renderFamilyIntake;
+ const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
+ try{
+  const {render}=await import("./scripts/family-intake.js?v=89");
+  if(active())await render(root,authFetch,active,renderFamilyIntake);
+ }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
+}

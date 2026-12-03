@@ -17,3 +17,7 @@ binding = "AI"
 [vars]
 AI_ENABLED = "true"
 AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+
+[[services]]
+binding = "ABU_OREIBAN_ADMIN"
+service = "abu-oreiban-admin"

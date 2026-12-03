@@ -2085,6 +2085,17 @@ export default {
 
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/admin/family-intake" && ["GET","POST"].includes(request.method)) {
+        if(!env.ABU_OREIBAN_ADMIN)return json({ok:false,error:"ربط طلبات الأسر غير متاح حالياً"},503);
+        const authorization=request.headers.get("Authorization");
+        if(!authorization?.startsWith("Bearer "))return json({ok:false,error:"سجّل الدخول إلى MOOD"},401);
+        const destination=new URL("https://abu-oreiban-admin.internal/api/family-intake/mood-review");
+        const id=url.searchParams.get("id");
+        if(id)destination.searchParams.set("id",id);
+        return await env.ABU_OREIBAN_ADMIN.fetch(destination,{method:request.method,
+          headers:{Authorization:authorization,"Content-Type":"application/json",Origin:destination.origin},
+          body:request.method==="POST"?request.body:undefined});
+      }
       if (url.pathname === "/institutions/public-totals") return publicOverview(request,env);
       if (url.pathname === "/institutions/classifications") return institutionClassifications(request, env);
       if (url.pathname.startsWith("/winter/bridge/")) return await winterBridge(request,env);
