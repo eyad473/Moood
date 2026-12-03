@@ -222,6 +222,83 @@ function adminToken() {
   try { return JSON.parse(localStorage.getItem("aboreiban_display_session_v52"))?.token; }
   catch { return null; }
 }
+async function showRosterSetup(overview, session) {
+  root.replaceChildren(overview);
+  notice("جارٍ قراءة سجل MOOD...");
+  const { candidates, target } = await api("admin/roster",session);
+  notice("");
+  overview.append(element("p", "الأسر المسجلة داخل المخيم في MOOD: " + candidates.length));
+  if (candidates.length < target) {
+    overview.append(element("p","المسح يحتاج إلى " + target + " أسرة. راجع أسماء أرباب الأسر وتصنيف «داخل المخيم» في سجل MOOD."),
+      button("إعادة قراءة سجل MOOD",() => runAdmin().catch(showError),true));
+    return;
+  }
+  const selected = new Set(candidates.length === target ? candidates.map(r => r.selection) : []);
+  const names = Array.from({length:6},(_,i) => {
+    const label = element("label","اسم العضو " + (i + 1));
+    const input = element("input");
+    input.autocomplete = "off";
+    input.maxLength = 180;
+    label.append(input);
+    overview.append(label);
+    return input;
+  });
+  const total = element("p");
+  const list = element("div");
+  list.className = "roster-options";
+  const search = element("input");
+  search.placeholder = "ابحث باسم رب الأسرة";
+  search.setAttribute("aria-label",search.placeholder);
+  const activate = button("اعتماد كشف MOOD",async () => {
+    const reviewers = names.map((input,i) => ({ id:"r"+(i+1), name:input.value.trim() }));
+    if (reviewers.some(r => !r.name) || new Set(reviewers.map(r => r.name)).size !== 6) {
+      notice("أدخل أسماء الأعضاء الستة دون تكرار",true);
+      return;
+    }
+    activate.disabled = true;
+    try {
+      await api("admin/initialize",session,{selected:[...selected],reviewers});
+      await runAdmin();
+    } catch (error) {
+      notice(error.message,true);
+      activate.disabled = selected.size !== target;
+    }
+  });
+  const updateCount = () => {
+    total.textContent = "المختار: " + selected.size + " من " + target;
+    activate.disabled = selected.size !== target;
+  };
+  const normalize = (value) => value.replace(/[أإآٱ]/g,"ا").replace(/[ً-ْـ]/g,"").trim();
+  function renderList() {
+    list.replaceChildren();
+    for (const r of candidates.filter(item => normalize(item.name).includes(normalize(search.value)))) {
+      const label = element("label",r.name);
+      const input = element("input");
+      input.type = "checkbox";
+      input.checked = selected.has(r.selection);
+      input.onchange = () => {
+        if (input.checked && selected.size >= target) {
+          input.checked = false;
+          notice("وصلت إلى " + target + " أسرة. ألغِ اختيار أسرة أولاً إذا أردت استبدالها.",true);
+          return;
+        }
+        if (input.checked) selected.add(r.selection);
+        else selected.delete(r.selection);
+        notice("");
+        updateCount();
+      };
+      label.prepend(input);
+      list.append(label);
+    }
+  }
+  search.oninput = renderList;
+  const details = element("details");
+  details.append(element("summary","مراجعة أسماء الأسر واختيارها"),search,list);
+  details.open = candidates.length !== target;
+  overview.append(total,details,activate);
+  renderList();
+  updateCount();
+}
 async function runAdmin() {
   const session = adminToken();
   if (!session) {
@@ -235,22 +312,7 @@ async function runAdmin() {
   const overview = element("section");
   overview.append(element("h2","متابعة تقييمات الفريق"));
   if (!dashboard.families.length) {
-    const label = element("label","ملف التهيئة الخاص بكشف الأسر والأعضاء");
-    const input = element("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    label.append(input);
-    const upload = button("تهيئة المسح",async () => {
-      if (!input.files[0]) {notice("اختر ملف التهيئة",true);return;}
-      upload.disabled = true;
-      try {
-        await api("admin/initialize",session,JSON.parse(await input.files[0].text()));
-        await runAdmin();
-      } catch (error) { notice(error.message,true); }
-      finally { upload.disabled = false; }
-    });
-    overview.append(label,upload);
-    root.replaceChildren(overview);
+    await showRosterSetup(overview,session);
     return;
   }
   overview.append(element("p",dashboard.reviews.length + " من " + (dashboard.families.length * dashboard.reviewers.length) + " تقييماً مستلماً"),
@@ -322,5 +384,5 @@ async function runAdmin() {
 function showError(error) {
   notice(error.status === 403 ? "افتح MOOD وسجّل الدخول بحساب المدير ثم ارجع إلى هذه الصفحة." : error.message || "تعذّر فتح المسح",true);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=95").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=96").catch(() => {});
 (ADMIN ? runAdmin() : runReviewer()).catch(showError);
