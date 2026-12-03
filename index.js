@@ -1,3 +1,4 @@
+import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
 import { handleAiChat } from "./ai-assistant.js";
@@ -2085,6 +2086,7 @@ export default {
 
     const url = new URL(request.url);
     try {
+      if (url.pathname.startsWith("/api/employment-survey/")) return await employmentSurvey(request, env, displaySession);
       if (url.pathname === "/admin/family-intake" && ["GET","POST"].includes(request.method)) {
         if(!env.ABU_OREIBAN_ADMIN)return json({ok:false,error:"ربط طلبات الأسر غير متاح حالياً"},503);
         const authorization=request.headers.get("Authorization");
