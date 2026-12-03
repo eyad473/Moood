@@ -40,6 +40,10 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 :root{--type-family:'IBM Plex Sans Arabic',sans-serif!important;--font-body:'IBM Plex Sans Arabic',sans-serif!important;--font-heading:'IBM Plex Sans Arabic',sans-serif!important;--font-numbers:'IBM Plex Sans Arabic',sans-serif!important}
 html,body,body *,body *::before,body *::after,button,input,select,textarea,option,svg text{font-family:'IBM Plex Sans Arabic',sans-serif!important}
 </style>
+<style>
+#familyIntake{--fi-accent:#2563eb;--fi-soft:#eff6ff;--fi-status:#92400e;--fi-status-bg:#fef3c7}html[data-theme=dark] #familyIntake{--fi-soft:#17263c;--fi-status:#fde68a;--fi-status-bg:#422e15}
+#familyIntake .cardhead{display:flex;flex-direction:column;align-items:stretch;gap:12px}#familyIntake .cardhead .actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .cardhead .actions>*{flex:1;white-space:normal;text-align:center}#familyIntake .fi-list{display:grid;gap:12px}#familyIntake .fi-count{font-size:13px;color:var(--muted);margin:0}#familyIntake .fi-card{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:12px;min-width:0}#familyIntake .fi-header{display:flex;align-items:center;justify-content:space-between;gap:8px}#familyIntake .fi-header h3{font-size:16px;margin:0 0 6px;overflow-wrap:anywhere}#familyIntake .fi-status{display:inline-block;background:var(--fi-status-bg);color:var(--fi-status);border-radius:8px;padding:3px 8px;font-size:12px;margin:0}#familyIntake .fi-ref{display:block;direction:ltr;text-align:right;color:var(--muted);font-size:11px;margin-top:5px}#familyIntake .fi-header button{flex-shrink:0;font-size:13px;padding:8px 12px}#familyIntake .fi-content:not(:empty){display:grid;gap:10px;margin-top:12px}#familyIntake .fi-group{background:var(--fi-soft);border-radius:12px;padding:12px;min-width:0}#familyIntake .fi-group h4{font-size:15px;margin:0 0 8px;color:var(--text);border-inline-start:3px solid var(--fi-accent);padding-inline-start:8px}#familyIntake .fi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}#familyIntake .fi-field{min-width:0;padding:6px 0;border-bottom:1px solid var(--line)}#familyIntake .fi-field dt{font-size:12px;line-height:1.5;margin:0}#familyIntake .fi-field dd{font-size:14px;font-weight:600;line-height:1.6;margin:3px 0 0;color:var(--text);overflow-wrap:anywhere}#familyIntake .fi-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#familyIntake .fi-actions select{grid-column:1/-1;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;padding:8px}#familyIntake .fi-actions button{white-space:normal;min-height:44px;font-size:14px}#familyIntake .fi-actions button:not(.primary){color:#b91c1c}html[data-theme=dark] #familyIntake .fi-actions button:not(.primary){color:#fca5a5}
+</style>
 </head>
 <body>
 <div id="abu-startup">
@@ -1886,7 +1890,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=90"></script>
+<script src="./app.js?v=91"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">

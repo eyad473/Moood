@@ -4848,7 +4848,27 @@ async function renderFamilyIntake(){
  const refresh=document.getElementById("familyIntakeRefresh");refresh.onclick=renderFamilyIntake;
  const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
  try{
-  const {render}=await import("./scripts/family-intake.js?v=89");
-  if(active())await render(root,authFetch,active,renderFamilyIntake);
+  const {render}=await import("./scripts/family-intake.js?v=91");
+  if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
  }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
+}
+
+async function refreshApprovedIntake(payload){
+ const token=authSessionToken();
+ const ids=(payload.people||[]).map(p=>String(p.identity||'').trim()).filter(Boolean);
+ if(!ids.length)throw Error('لا توجد هويات للتحقق');
+ for(let i=0;syncBusy&&i<40;i++)await new Promise(r=>setTimeout(r,250));
+ if(syncBusy)throw Error('المزامنة مشغولة؛ حدّث البيانات لاحقاً');
+ if(token!==authSessionToken())throw Error('تغيرت الجلسة');
+ syncBusy=true;
+ try{
+ await syncInitPending();await fetchSyncRole(true);
+ const pulse=await syncFetch('/sync/pulse');
+ if(token!==authSessionToken())throw Error('تغيرت الجلسة');
+ if(syncRole.isPrimary){__primaryPullSig='';await syncPrimaryPullMissing({...pulse,authoritativeGeneration:-1});}
+ else await syncAdoptAuthoritativeSnapshot(true);
+ const present=new Set(data.map(r=>String(r['رقم هوية الفرد']||'').trim()));
+ if(!ids.every(id=>present.has(id)))throw Error('لم تظهر جميع هويات أفراد الأسرة في البيانات المحلية بعد');
+ rebuildFilters();renderAll();toast('تم تحديث بيانات الأسرة والإحصائيات');
+ }finally{syncBusy=false;}
 }
