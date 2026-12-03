@@ -340,7 +340,27 @@ async function runAdmin() {
   title.remove();
   const heading = element("div");
   heading.className = "section-heading";
-  heading.append(title,button("تحديث النتائج",() => runAdmin().catch(showError),true));
+  const tools = element("div");
+  tools.className = "report-tools";
+  const exportButton = button("تنزيل Excel للطباعة",async () => {
+    exportButton.disabled = true;
+    exportButton.textContent = "جارٍ تجهيز Excel…";
+    try {
+      const [{ downloadExcel }, latest] = await Promise.all([
+        import("./employment-survey-excel.js?v=1"),
+        api("admin",session),
+      ]);
+      await downloadExcel(latest,statusLabels,incomeLabels);
+      notice("تم تجهيز ملف Excel لأحدث التقييمات المستلمة.");
+    } catch (error) {
+      notice(error.message || "تعذّر تنزيل ملف Excel.",true);
+    } finally {
+      exportButton.disabled = false;
+      exportButton.textContent = "تنزيل Excel للطباعة";
+    }
+  });
+  tools.append(exportButton,button("تحديث النتائج",() => runAdmin().catch(showError),true));
+  heading.append(title,tools);
   const metrics = element("div");
   metrics.className = "metrics";
   for (const [label,value] of [["الأسر",dashboard.families.length],["الأعضاء",dashboard.reviewers.length],["التقييمات المستلمة",dashboard.reviews.length]]) {
@@ -434,5 +454,5 @@ async function runAdmin() {
 function showError(error) {
   notice(error.status === 403 ? "افتح MOOD وسجّل الدخول بحساب المدير ثم ارجع إلى هذه الصفحة." : error.message || "تعذّر فتح المسح",true);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=97").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=98").catch(() => {});
 (ADMIN ? runAdmin() : runReviewer()).catch(showError);
