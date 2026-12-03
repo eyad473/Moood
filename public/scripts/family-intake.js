@@ -47,7 +47,12 @@ export async function render(root,api,active,reload,afterApprove){
     if(data.people?.[0]?.name)intro.querySelector('h3').textContent=data.people[0].name;
     content.append(details('بيانات الأسرة',data.family,familyLabels));
     data.people.forEach((person,i)=>content.append(details(i?'الفرد '+(i+1):'رب الأسرة',person,personLabels)));
-    if(terminal(status||request.status))return;
+    if(terminal(status||request.status)){
+     if(tone(status||request.status)==='approved'){
+      const retry=node('button','تحديث الأسرة في المنظومة','btn');const msg=node('p',null,'muted');
+      retry.onclick=async()=>{retry.disabled=true;try{await afterApprove(data,request.id);msg.textContent='تم تحديث الأسرة والإحصائيات.';}catch(e){msg.textContent=e.message;}finally{retry.disabled=false;}};content.append(retry,msg);
+     }return;
+    }
     const classification=node('select');classification.setAttribute('aria-label','تصنيف الأسرة');
     for(const key of ['','داخل المخيم','خارج المخيم'])classification.add(new Option(key||'اختر تصنيف الأسرة',key));
     const actions=node('div',null,'fi-actions'),message=node('p',null,'muted');message.setAttribute('role','status');
@@ -62,7 +67,7 @@ export async function render(root,api,active,reload,afterApprove){
       try{
        await api(path,{method:'POST',body:JSON.stringify({decision,classification:classification.value})});
        message.textContent=decision==='approve'?'تم قبول عملية الاعتماد؛ جارٍ التحقق من ظهور السجلات…':'تم رفض الطلب.';
-       if(decision==='approve'){try{await afterApprove(data);}catch(error){message.textContent='تم إرسال الاعتماد، لكن لم يتأكد ظهور السجلات: '+error.message;return;}}
+       if(decision==='approve'){try{await afterApprove(data,request.id);}catch(error){message.textContent='تم إرسال الاعتماد، لكن لم يتأكد ظهور السجلات: '+error.message;const retry=node('button','إعادة محاولة تحديث الأسرة','btn');retry.onclick=async()=>{retry.disabled=true;try{await afterApprove(data,request.id);await reload();}catch(e){message.textContent=e.message;retry.disabled=false;}};content.append(retry);return;}}
        if(card.isConnected)await reload();
       }catch(error){message.textContent=error.message;buttons.forEach(button=>button.disabled=false);}
      };
