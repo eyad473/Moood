@@ -132,3 +132,6 @@ details > summary { cursor:pointer; margin-bottom:8px; font-weight:600; }
   .team .metrics { gap:5px; }
   .name-grid { grid-template-columns:1fr; gap:8px; }
 }
+
+.report-tools { display:flex; gap:8px; flex-wrap:wrap; }
+@media(max-width:460px){.report-tools{width:100%}.report-tools button{flex:1}}
