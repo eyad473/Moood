@@ -1,7 +1,9 @@
 const base='/admin/family-intake';
-const labels={pending:'بانتظار المراجعة',applying:'جارٍ الاعتماد',conflict:'تعارض هوية'};
+const labels={pending:'بانتظار المراجعة',applying:'جارٍ الاعتماد',conflict:'تعارض هوية',approved:'مقبول',accepted:'مقبول',applied:'مقبول',rejected:'مرفوض'};
 const familyLabels={phone:'الهاتف',alternatePhone:'الهاتف البديل',address:'العنوان',completeness:'اكتمال البيانات',governorate:'المحافظة الأصلية',originalHousing:'حالة المسكن الأصلي',currentHousing:'السكن الحالي',familyNotes:'ملاحظات الأسرة'};
 const personLabels={name:'الاسم',identity:'الهوية',relation:'صلة القرابة',gender:'الجنس',social:'الحالة الاجتماعية',birthDate:'تاريخ الميلاد',age:'العمر',chronic:'مرض مزمن',health:'نوع المرض',injured:'إصابة',injuryCause:'سبب الإصابة',injuryDetails:'تفاصيل الإصابة',disabled:'إعاقة',disabilityType:'نوع الإعاقة',orphan:'يتيم أو منفصل عن ذويه',pregnant:'حامل',nursing:'مرضعة',personNotes:'ملاحظات الفرد'};
+const terminal=s=>['approved','accepted','applied','rejected'].includes(s);
+const tone=s=>s==='rejected'?'rejected':terminal(s)?'approved':'pending';
 function node(tag,text,style){
  const element=document.createElement(tag);
  if(text!==null&&text!==undefined)element.textContent=text;
@@ -18,13 +20,15 @@ function details(title,data,fields){
  group.append(values);return group;
 }
 export async function render(root,api,active,reload,afterApprove){
- const {requests}=await api(base);
+ const {requests}=await api(base+'?status=all');
  if(!active())return;
  const list=node('div',null,'fi-list');
- list.append(node('p',`الطلبات قيد المراجعة: ${requests.length}`,'fi-count'));
- if(!requests.length)list.append(node('p','لا توجد طلبات معلّقة للمراجعة.','notice'));
+ const filters=node('div',null,'fi-filters');list.append(filters);
+ const counts={all:requests.length,pending:requests.filter(r=>!terminal(r.status)).length,approved:requests.filter(r=>tone(r.status)==='approved').length,rejected:requests.filter(r=>tone(r.status)==='rejected').length};
+ for(const [key,label] of Object.entries({all:'الكل',pending:'قيد المراجعة',approved:'مقبول',rejected:'مرفوض'})){const b=node('button',label+' ('+counts[key]+')','btn');b.type='button';b.setAttribute('aria-pressed',String(key==='all'));b.onclick=()=>{for(const x of filters.children)x.setAttribute('aria-pressed',String(x===b));for(const c of list.querySelectorAll('.fi-card'))c.hidden=key!=='all'&&c.dataset.status!==key;};filters.append(b);}
+ if(!requests.length)list.append(node('p','لا توجد طلبات تسجيل.','notice'));
  for(const request of requests){
-  const card=node('article',null,'fi-card');
+  const card=node('article',null,'fi-card');card.dataset.status=tone(request.status);
   const ref=request.id.replaceAll('-','').slice(0,12).toUpperCase().match(/.{1,4}/g).join('-');
   const header=node('div',null,'fi-header');
   const intro=node('div');intro.append(node('h3',request.head_name||request.headName||'طلب تسجيل أسرة'),node('p',(labels[request.status]||request.status)+' · '+request.member_count+' أفراد','fi-status'));
@@ -38,11 +42,12 @@ export async function render(root,api,active,reload,afterApprove){
    try{
     const {data,status}=await api(path);
     if(!card.isConnected)return;
-    if(!data){content.textContent='سبق اتخاذ قرار بشأن الطلب.';return;}
+    if(!data){content.textContent='تفاصيل الطلب غير متاحة من الخادم.';return;}
     content.replaceChildren();open.textContent='طيّ الطلب';open.setAttribute('aria-expanded','true');
     if(data.people?.[0]?.name)intro.querySelector('h3').textContent=data.people[0].name;
     content.append(details('بيانات الأسرة',data.family,familyLabels));
     data.people.forEach((person,i)=>content.append(details(i?'الفرد '+(i+1):'رب الأسرة',person,personLabels)));
+    if(terminal(status||request.status))return;
     const classification=node('select');classification.setAttribute('aria-label','تصنيف الأسرة');
     for(const key of ['','داخل المخيم','خارج المخيم'])classification.add(new Option(key||'اختر تصنيف الأسرة',key));
     const actions=node('div',null,'fi-actions'),message=node('p',null,'muted');message.setAttribute('role','status');
