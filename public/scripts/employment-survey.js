@@ -322,5 +322,5 @@ async function runAdmin() {
 function showError(error) {
   notice(error.status === 403 ? "افتح MOOD وسجّل الدخول بحساب المدير ثم ارجع إلى هذه الصفحة." : error.message || "تعذّر فتح المسح",true);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=94").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=95").catch(() => {});
 (ADMIN ? runAdmin() : runReviewer()).catch(showError);
