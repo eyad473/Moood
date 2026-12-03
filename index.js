@@ -2092,6 +2092,7 @@ export default {
         const destination=new URL("https://abu-oreiban-admin.internal/api/family-intake/mood-review");
         const id=url.searchParams.get("id");
         if(id)destination.searchParams.set("id",id);
+        if(request.method==="GET" && url.searchParams.get("status")==="all")destination.searchParams.set("status","all");
         return await env.ABU_OREIBAN_ADMIN.fetch(destination,{method:request.method,
           headers:{Authorization:authorization,"Content-Type":"application/json",Origin:destination.origin},
           body:request.method==="POST"?request.body:undefined});
