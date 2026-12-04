@@ -31,7 +31,7 @@ export class FundLive {
     return new Response(null, { status: 404 });
   }
 
-  webSocketClose(socket, code) {
-    socket.close(code === 1006 ? 1000 : code);
+  webSocketClose(socket) {
+    if (socket.readyState !== WebSocket.CLOSED) socket.close(1000);
   }
 }
