@@ -4716,17 +4716,22 @@ async function fundPay(id,full){
  fundRender();
  const note=document.getElementById('fundNote').value;
  try{
-  await authFetch('/fund/admin/payment',{method:'POST',body:JSON.stringify({
+  const result=await authFetch('/fund/admin/payment',{method:'POST',body:JSON.stringify({
    familyId:id,familyName:f.name,month,amountAgorot:agorot,full,expectedAgorot:remaining,note
   })});
+  if(fundLoadedMonth===month&&result.payment&&!fundPayments.some(p=>p.id===result.payment.id)){
+   fundPayments.unshift(result.payment);
+   fundTotals.set(id,(fundTotals.get(id)||0)+agorot);
+  }
   input.value='';
   document.getElementById('fundNote').value='';
   toast('تم تسجيل الدفعة');
  }catch(e){
   alert('تعذر تأكيد الدفعة: '+e.message);
+  if(fundMonthValue()===month)await fundLoad();
  }finally{
   fundSaving=false;
-  await fundLoad();
+  fundRender();
  }
 }
 
@@ -4739,7 +4744,15 @@ async function fundShowPayments(id){
  if(!chosen)return;const p=rows.find(x=>String(x.id)===chosen.trim());if(!p){alert('رقم الدفعة غير موجود');return;}
  const reason=prompt('سبب إلغاء الدفعة #'+p.id+' (مطلوب، 5 أحرف على الأقل):');if(!reason||reason.trim().length<5)return;
  if(!confirm('تأكيد إبطال الدفعة '+(p.amount_agorot/100)+' ₪؟ ستبقى العملية في سجل التدقيق.'))return;
- try{await authFetch('/fund/admin/void',{method:'POST',body:JSON.stringify({id:p.id,reason:reason.trim()})});await fundLoad();toast('تم إبطال الدفعة الخاطئة')}catch(e){alert('فشل الإلغاء: '+e.message)}
+ try{
+  await authFetch('/fund/admin/void',{method:'POST',body:JSON.stringify({id:p.id,reason:reason.trim()})});
+  if(fundLoadedMonth===p.month&&fundPayments.some(row=>row.id===p.id)){
+   fundPayments=fundPayments.filter(row=>row.id!==p.id);
+   fundTotals.set(id,(fundTotals.get(id)||0)-Number(p.amount_agorot));
+   fundRender();
+  }
+  toast('تم إبطال الدفعة الخاطئة');
+ }catch(e){alert('فشل الإلغاء: '+e.message)}
 }
 function fundExport(){
  if(fundLoadedMonth!==fundMonthValue()){alert('حمّل كشف الشهر أولاً');return;}
