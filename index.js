@@ -1604,11 +1604,12 @@ async function fundVoid(request,env){
  return json({ok:true,id});
 }
 function fundMonth(v) { return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(v||"")) && String(v)>="2026-11"; }
-const fundRosterSql=`WITH people AS (
+const fundRosterSql=(single=false)=>`WITH people AS (
       SELECT TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)) AS id,
         TRIM(json_extract(data_json, '$."اسم رب الأسرة"')) AS name,
         TRIM(json_extract(data_json, '$."داخل/خارج المخيم"')) AS residence
       FROM sync_records WHERE record_id LIKE 'r-%' AND deleted=0 AND json_valid(data_json)
+      ${single ? `AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=?` : ''}
     )
     SELECT id, MAX(NULLIF(name,'')) AS name,
       COUNT(DISTINCT CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS rates,
@@ -1620,7 +1621,7 @@ async function fundList(request,env) {
   if(!fundMonth(month))return json({ok:false,error:"شهر غير صالح"},400);
   await fundSchema(env);
   const [roster, rows] = await env.DB.batch([
-    env.DB.prepare(fundRosterSql),
+    env.DB.prepare(fundRosterSql()),
     env.DB.prepare(`SELECT id,family_id,family_name,month,amount_agorot,note,created_at,created_by FROM camp_fund_payments WHERE month=? AND voided_at IS NULL ORDER BY created_at DESC,id DESC`).bind(month)
   ]);
   const payments = rows.results || [];
@@ -1654,6 +1655,7 @@ async function fundSave(request,env) {
 }
 
 async function fundRecordPayment(env,{familyId,familyName,month,payment,note,required,expected,actor,eventId=null}){
+  const createdAt=Date.now();
   const result=await env.DB.prepare(`WITH due AS (
     SELECT ? - COALESCE(SUM(amount_agorot),0) AS remaining FROM camp_fund_payments
     WHERE family_id=? AND month=? AND voided_at IS NULL
@@ -1668,13 +1670,17 @@ async function fundRecordPayment(env,{familyId,familyName,month,payment,note,req
     AND (SELECT COUNT(*) FROM residence)=1
     AND (SELECT CASE value WHEN 'داخل المخيم' THEN 300 ELSE 200 END FROM residence)=?
     AND NOT EXISTS(SELECT 1 FROM camp_fund_payments WHERE source_event_id=?)`)
-    .bind(required,familyId,month,familyId,familyId,familyName,month,payment,note,Date.now(),actor,eventId,payment,expected,expected,required,eventId).run();
-  if(result.meta?.changes===1)return json({ok:true,id:result.meta.last_row_id});
+    .bind(required,familyId,month,familyId,familyId,familyName,month,payment,note,createdAt,actor,eventId,payment,expected,expected,required,eventId).run();
+  if(result.meta?.changes===1)return json({ok:true,id:result.meta.last_row_id,
+    ...(eventId ? fundPaymentStatus(required,required-expected+payment) : {
+      payment:{id:result.meta.last_row_id,family_id:familyId,family_name:familyName,month,amount_agorot:payment,note,created_at:createdAt,created_by:actor}
+    })
+  });
   if(eventId){
     const prior=await env.DB.prepare(`SELECT id FROM camp_fund_payments
       WHERE source_event_id=? AND family_id=? AND month=? AND amount_agorot=? AND created_by=? AND voided_at IS NULL`)
       .bind(eventId,familyId,month,payment,actor).first();
-    if(prior)return json({ok:true,id:prior.id});
+    if(prior)return json({ok:true,id:prior.id,...await fundPaidStatus(env,familyId,month,required)});
   }
   return json({ok:false,error:'تغيّرت بيانات الأسرة أو المبلغ المتبقي. حدّث الكشف وراجع الدفعات'},409);
 }
@@ -1764,16 +1770,22 @@ async function fundResidentSearch(request, env) {
   return json({ok:true,month,results});
 }
 
+const fundFamilyIndexTasks=new WeakMap();
+async function ensureFundFamilyIndex(env){
+  let task=fundFamilyIndexTasks.get(env.DB);
+  if(task)return task;
+  task=env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_fund_family
+    ON sync_records(TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)))
+    WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%'`).run();
+  fundFamilyIndexTasks.set(env.DB,task);
+  try{await task;}catch(error){fundFamilyIndexTasks.delete(env.DB);throw error;}
+}
+
 const fundResidentSchemaTasks=new WeakMap();
 async function fundResidentSchema(env){
   let task=fundResidentSchemaTasks.get(env.DB);
   if(task)return task;
-  task=(async()=>{
-    await ensureSupportSchema(env);
-    await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_fund_family
-      ON sync_records(TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)))
-      WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%'`).run();
-  })();
+  task=ensureSupportSchema(env).then(()=>ensureFundFamilyIndex(env));
   fundResidentSchemaTasks.set(env.DB,task);
   try{await task;}catch(error){fundResidentSchemaTasks.delete(env.DB);throw error;}
 }
@@ -1788,9 +1800,14 @@ async function fundResidentStatus(request,env) {
   if(!fundMonth(month))return json({ok:false,error:'شهر غير صالح'},400);
   await fundSchema(env);
   const familyId=String(session.family_id);
-  const row=await env.DB.prepare(`SELECT COALESCE(SUM(amount_agorot),0) AS paid FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL`).bind(familyId,month).first();
-  const paid=Math.max(0,Number(row?.paid||0)),required=await fundFamilyRate(env,familyId);
-  return json({ok:true,month,...fundPaymentStatus(required,paid)});
+  const required=await fundFamilyRate(env,familyId);
+  return json({ok:true,month,...await fundPaidStatus(env,familyId,month,required)});
+}
+
+async function fundPaidStatus(env,familyId,month,required){
+  const row=await env.DB.prepare(`SELECT COALESCE(SUM(amount_agorot),0) AS paid
+    FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL`).bind(familyId,month).first();
+  return fundPaymentStatus(required,Math.max(0,Number(row?.paid||0)));
 }
 
 function fundPaymentStatus(required,paid){
@@ -2073,6 +2090,32 @@ function fundCurrentMonth(){
   return parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
 }
 
+async function fundFamilyKey(env,request){
+  const secret=env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY;
+  if(!secret)return null;
+  const material=new TextEncoder().encode(JSON.stringify(['fund-family-v1',secret,bearerToken(request)]));
+  const digest=await crypto.subtle.digest('SHA-256',material);
+  return crypto.subtle.importKey('raw',digest,'AES-GCM',false,['encrypt','decrypt']);
+}
+
+async function encodeFundFamily(key,id,month){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(month)},
+    key,new TextEncoder().encode(id));
+  return btoa(String.fromCharCode(...iv,...new Uint8Array(ciphertext)));
+}
+
+async function decodeFundFamily(key,reference,month){
+  if(typeof reference!=='string'||!/^[A-Za-z0-9+/]{50}==$/.test(reference))return null;
+  try{
+    const bytes=Uint8Array.from(atob(reference),char=>char.charCodeAt(0));
+    const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:new TextEncoder().encode(month)},
+      key,bytes.slice(12));
+    const id=new TextDecoder().decode(clear);
+    return /^\d{9}$/.test(id)?id:null;
+  }catch{return null;}
+}
+
 async function staffContributions(request,env){
   const origin=request.headers.get('Origin');
   if(origin&&origin!==env.STAFF_LOOKUP_ORIGIN)return json({ok:false,error:'المصدر غير مصرح'},403);
@@ -2086,37 +2129,45 @@ async function staffContributions(request,env){
   const action=body?.action;
   if(action==='access')return json({ok:true,allowed});
   if(!allowed)return json({ok:false,error:'لا تملك صلاحية تسجيل المساهمات'},403);
-  if(action!=='list'&&action!=='record')return json({ok:false,error:'طلب غير صالح'},400);
+  if(!['list','record','family'].includes(action))return json({ok:false,error:'طلب غير صالح'},400);
 
   const month=fundCurrentMonth();
   if(!fundMonth(month))return json({ok:false,error:'شهر المساهمات غير متاح'},409);
-  if(action==='record'&&body.month!==month)return json({ok:false,error:'تغيّر الشهر. حدّث الكشف قبل التسجيل'},409);
+  if(action!=='list'&&body.month!==month)return json({ok:false,error:'تغيّر الشهر. حدّث الكشف قبل التسجيل'},409);
+  const key=await fundFamilyKey(env,request);
+  if(!key)return json({ok:false,error:'ربط كشف المساهمات غير مهيأ'},503);
   await fundSchema(env);
-  const roster=await env.DB.prepare(`SELECT * FROM (${fundRosterSql})
-    WHERE (rates=1 AND ((residence='داخل المخيم' AND ?=1) OR (residence='خارج المخيم' AND ?=1)))
-    OR (?=1 AND rates<>1)`).bind(Number(inside),Number(outside),Number(admin)).all();
-  const token=bearerToken(request);
-  const key=f=>lookupKey(f.id,token);
   if(action==='list'){
-    const payments=await env.DB.prepare(`SELECT family_id,SUM(amount_agorot) AS paid FROM camp_fund_payments
-      WHERE month=? AND voided_at IS NULL GROUP BY family_id`).bind(month).all();
+    const [roster,payments]=await env.DB.batch([
+      env.DB.prepare(`SELECT * FROM (${fundRosterSql()})
+        WHERE (rates=1 AND ((residence='داخل المخيم' AND ?=1) OR (residence='خارج المخيم' AND ?=1)))
+        OR (?=1 AND rates<>1)`).bind(Number(inside),Number(outside),Number(admin)),
+      env.DB.prepare(`SELECT family_id,SUM(amount_agorot) AS paid FROM camp_fund_payments
+        WHERE month=? AND voided_at IS NULL GROUP BY family_id`).bind(month),
+    ]);
     const paidByFamily=new Map((payments.results||[]).map(p=>[p.family_id,Number(p.paid)]));
     const families=await Promise.all((roster.results||[]).map(async f=>({
-      key:await key(f), name:f.name, maskedId:lookupMask(f.id), residence:f.rates===1?f.residence:null,
+      key:await encodeFundFamily(key,f.id,month), name:f.name, maskedId:lookupMask(f.id), residence:f.rates===1?f.residence:null,
       ...fundPaymentStatus(f.rates===1?fundRateForResidence(f.residence):null,paidByFamily.get(f.id)||0)
     })));
     return json({ok:true,month,families});
   }
 
   const {familyKey,amountAgorot,expectedAgorot,operationId}=body;
-  if(!/^[a-f0-9]{32}$/.test(familyKey)||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(operationId)
-    ||!Number.isSafeInteger(amountAgorot)||amountAgorot<1||!Number.isSafeInteger(expectedAgorot)||amountAgorot>expectedAgorot||expectedAgorot>300){
+  const familyId=await decodeFundFamily(key,familyKey,month);
+  if(!familyId)return json({ok:false,error:'مرجع الأسرة غير صالح. حدّث الكشف من جديد'},409);
+  if(action==='record'&&(!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(operationId)
+    ||!Number.isSafeInteger(amountAgorot)||amountAgorot<1||!Number.isSafeInteger(expectedAgorot)||amountAgorot>expectedAgorot||expectedAgorot>300)){
     return json({ok:false,error:'تحقق من الأسرة ومبلغ الدفعة'},400);
   }
-  const keys=await Promise.all((roster.results||[]).map(async f=>({family:f,key:await key(f)})));
-  const family=keys.find(entry=>entry.key===familyKey)?.family;
-  if(!family)return json({ok:false,error:'الأسرة غير متاحة ضمن صلاحياتك'},403);
-  const required=family.rates===1?fundRateForResidence(family.residence):null;
+  await ensureFundFamilyIndex(env);
+  const family=await env.DB.prepare(fundRosterSql(true)).bind(familyId).first();
+  const residence=family?.rates===1?family.residence:null;
+  if(!family||!(residence==='داخل المخيم'?inside:residence==='خارج المخيم'?outside:admin)){
+    return json({ok:false,error:'الأسرة غير متاحة ضمن صلاحياتك'},403);
+  }
+  const required=fundRateForResidence(residence);
+  if(action==='family')return json({ok:true,month,residence,...await fundPaidStatus(env,familyId,month,required)});
   if(required===null)return json({ok:false,error:'مكان إقامة الأسرة بحاجة للمراجعة'},409);
   const actor='kashf:'+auth.accountId+':'+auth.username;
   return fundRecordPayment(env,{
