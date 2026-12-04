@@ -363,7 +363,8 @@ async function deleteFamily(name){
 لن يتم تنفيذ الحذف إلا بعد تأكيدك.`,{title:"حذف العائلة",okText:"حذف العائلة",danger:true})){
   data=syncNormalizeRows(data);
   syncMarkExplicitDelete(data.filter(r=>r["اسم رب الأسرة"]===name));
-  data=data.filter(r=>r["اسم رب الأسرة"]!==name);renumber();autoSave();rebuildFilters();renderAll();toast("تم حذف العائلة وجميع أفرادها");
+  data=data.filter(r=>r["اسم رب الأسرة"]!==name);renumber();autoSave();rebuildFilters();renderAll();
+  toast("حُذفت العائلة من الجهاز. تختفي من الكاشف بعد تأكيد المزامنة مع السحابة.");
  }
 }
 function openPersonModal(idx=null){
@@ -1747,7 +1748,7 @@ savePerson=function(e){
   if(qualityIssues.some(x=>x.type==="error"))toast("تم الحفظ، لكن يوجد خطأ يحتاج مراجعة — راجع فحص الجودة");
 };
 const _deleteFamilyV5=deleteFamily;
-deleteFamily=function(name){_deleteFamilyV5(name);syncComputedStatuses(true);renderDashboard();qualityIssues=qualityScan()};
+deleteFamily=async function(name){await _deleteFamilyV5(name);syncComputedStatuses(true);renderDashboard();qualityIssues=qualityScan()};
 const _deletePersonV5=deletePerson;
 deletePerson=function(idx){_deletePersonV5(idx);syncComputedStatuses(true);renderDashboard();qualityIssues=qualityScan()};
 
