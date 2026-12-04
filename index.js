@@ -1606,17 +1606,30 @@ async function fundVoid(request,env){
  return json({ok:true,id});
 }
 function fundMonth(v) { return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(v||"")) && String(v)>="2026-11"; }
-const fundRosterSql=(single=false)=>`WITH people AS (
+const fundRosterSql=(single=false,includeUnlinked=false)=>`WITH people AS (
       SELECT TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)) AS id,
         TRIM(json_extract(data_json, '$."اسم رب الأسرة"')) AS name,
         TRIM(json_extract(data_json, '$."داخل/خارج المخيم"')) AS residence
       FROM sync_records WHERE record_id LIKE 'r-%' AND deleted=0 AND json_valid(data_json)
       ${single ? `AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=?` : ''}
+    ), linked AS (
+      SELECT id, MAX(NULLIF(name,'')) AS name,
+        COUNT(DISTINCT CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS rates,
+        MAX(CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS residence
+      FROM people WHERE LENGTH(id)=9 AND id NOT GLOB '*[^0-9]*'
+      GROUP BY id HAVING MAX(NULLIF(name,'')) IS NOT NULL
     )
-    SELECT id, MAX(NULLIF(name,'')) AS name,
-      COUNT(DISTINCT CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS rates,
-      MAX(CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS residence
-    FROM people WHERE LENGTH(id)=9 AND id NOT GLOB '*[^0-9]*' GROUP BY id HAVING MAX(NULLIF(name,'')) IS NOT NULL`;
+    SELECT * FROM linked
+    ${includeUnlinked ? `UNION ALL
+      SELECT NULL, p.name,
+        COUNT(DISTINCT CASE WHEN p.residence IN ('داخل المخيم','خارج المخيم') THEN p.residence END),
+        MAX(CASE WHEN p.residence IN ('داخل المخيم','خارج المخيم') THEN p.residence END)
+      FROM people p
+      LEFT JOIN (SELECT DISTINCT name FROM people WHERE LENGTH(id)=9 AND id NOT GLOB '*[^0-9]*') known
+        ON known.name=p.name
+      WHERE NULLIF(p.name,'') IS NOT NULL AND known.name IS NULL
+        AND (p.id IS NULL OR LENGTH(p.id)<>9 OR p.id GLOB '*[^0-9]*')
+      GROUP BY p.name` : ''}`;
 async function fundList(request,env) {
   const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
   const month=new URL(request.url).searchParams.get('month');
@@ -2180,20 +2193,30 @@ async function staffContributions(request,env){
   const key=await fundFamilyKey(env,request);
   if(!key)return json({ok:false,error:'ربط كشف المساهمات غير مهيأ'},503);
   await fundSchema(env);
+  const canReviewResidence=inside&&outside;
   if(action==='list'){
+    const generation=await getMeta(env,'authoritative_generation');
+    const rosterVersion=generation ? [month,generation,Number(inside),Number(outside)].join(':') : null;
+    if(rosterVersion&&body.rosterVersion===rosterVersion)return json({ok:true,month,rosterVersion,unchanged:true});
     const [roster,payments]=await env.DB.batch([
-      env.DB.prepare(`SELECT * FROM (${fundRosterSql()})
+      env.DB.prepare(`SELECT * FROM (${fundRosterSql(false,true)})
         WHERE (rates=1 AND ((residence='داخل المخيم' AND ?=1) OR (residence='خارج المخيم' AND ?=1)))
-        OR (?=1 AND rates<>1)`).bind(Number(inside),Number(outside),Number(admin)),
+        OR (?=1 AND rates<>1)`).bind(Number(inside),Number(outside),Number(canReviewResidence)),
       env.DB.prepare(`SELECT family_id,SUM(amount_agorot) AS paid FROM camp_fund_payments
         WHERE month=? AND voided_at IS NULL GROUP BY family_id`).bind(month),
     ]);
     const paidByFamily=new Map((payments.results||[]).map(p=>[p.family_id,Number(p.paid)]));
-    const families=await Promise.all((roster.results||[]).map(async f=>({
-      key:await encodeFundFamily(key,f.id,month), name:f.name, maskedId:lookupMask(f.id), residence:f.rates===1?f.residence:null,
-      ...fundPaymentStatus(f.rates===1?fundRateForResidence(f.residence):null,paidByFamily.get(f.id)||0)
-    })));
-    return json({ok:true,month,families});
+    const families=await Promise.all((roster.results||[]).map(async f=>{
+      const residence=f.rates===1?f.residence:null;
+      const paid=paidByFamily.get(f.id)||0;
+      const state=fundPaymentStatus(f.id?fundRateForResidence(residence):null,paid);
+      return {
+        key:f.id?await encodeFundFamily(key,f.id,month):null,
+        name:f.name, maskedId:lookupMask(f.id), residence, missingId:!f.id,
+        ...state, status:paid===0?'unpaid':state.status,
+      };
+    }));
+    return json({ok:true,month,rosterVersion,families});
   }
 
   const {familyKey,amountAgorot,expectedAgorot,operationId}=body;
@@ -2206,7 +2229,7 @@ async function staffContributions(request,env){
   await ensureFundFamilyIndex(env);
   const family=await env.DB.prepare(fundRosterSql(true)).bind(familyId).first();
   const residence=family?.rates===1?family.residence:null;
-  if(!family||!(residence==='داخل المخيم'?inside:residence==='خارج المخيم'?outside:admin)){
+  if(!family||!(residence==='داخل المخيم'?inside:residence==='خارج المخيم'?outside:canReviewResidence)){
     return json({ok:false,error:'الأسرة غير متاحة ضمن صلاحياتك'},403);
   }
   const required=fundRateForResidence(residence);
