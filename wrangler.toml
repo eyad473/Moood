@@ -21,3 +21,11 @@ AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 [[services]]
 binding = "ABU_OREIBAN_ADMIN"
 service = "abu-oreiban-admin"
+
+[[durable_objects.bindings]]
+name = "FUND_LIVE"
+class_name = "FundLive"
+
+[[migrations]]
+tag = "fund-live-v1"
+new_sqlite_classes = ["FundLive"]

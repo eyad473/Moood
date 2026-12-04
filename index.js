@@ -1,3 +1,4 @@
+export { FundLive } from "./fund-live.js";
 import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
@@ -1597,10 +1598,11 @@ async function fundVoid(request,env){
  const id=Number(b.id),reason=String(b.reason||'').trim();
  if(!Number.isSafeInteger(id)||id<1||reason.length<5||reason.length>500)return json({ok:false,error:'حدد الدفعة واكتب سبب إلغاء واضحاً (5 أحرف على الأقل)'},400);
  await fundSchema(env);
- const row=await env.DB.prepare('SELECT id,source_event_id FROM camp_fund_payments WHERE id=? AND voided_at IS NULL').bind(id).first();
+ const row=await env.DB.prepare('SELECT id,family_id,source_event_id FROM camp_fund_payments WHERE id=? AND voided_at IS NULL').bind(id).first();
  if(!row)return json({ok:false,error:'الدفعة غير موجودة أو ملغاة مسبقاً'},409);
  const result=await env.DB.prepare('UPDATE camp_fund_payments SET voided_at=?,voided_by=?,void_reason=? WHERE id=? AND voided_at IS NULL').bind(Date.now(),auth.session.username||'admin',reason,id).run();
  if(result.meta?.changes!==1)return json({ok:false,error:'تغيرت الدفعة أثناء العملية؛ حدّث الكشف'},409);
+ await notifyFundChange(env,row.family_id);
  return json({ok:true,id});
 }
 function fundMonth(v) { return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(v||"")) && String(v)>="2026-11"; }
@@ -1671,11 +1673,14 @@ async function fundRecordPayment(env,{familyId,familyName,month,payment,note,req
     AND (SELECT CASE value WHEN 'داخل المخيم' THEN 300 ELSE 200 END FROM residence)=?
     AND NOT EXISTS(SELECT 1 FROM camp_fund_payments WHERE source_event_id=?)`)
     .bind(required,familyId,month,familyId,familyId,familyName,month,payment,note,createdAt,actor,eventId,payment,expected,expected,required,eventId).run();
-  if(result.meta?.changes===1)return json({ok:true,id:result.meta.last_row_id,
+  if(result.meta?.changes===1){
+    await notifyFundChange(env,familyId);
+    return json({ok:true,id:result.meta.last_row_id,
     ...(eventId ? fundPaymentStatus(required,required-expected+payment) : {
       payment:{id:result.meta.last_row_id,family_id:familyId,family_name:familyName,month,amount_agorot:payment,note,created_at:createdAt,created_by:actor}
     })
-  });
+    });
+  }
   if(eventId){
     const prior=await env.DB.prepare(`SELECT id FROM camp_fund_payments
       WHERE source_event_id=? AND family_id=? AND month=? AND amount_agorot=? AND created_by=? AND voided_at IS NULL`)
@@ -2090,8 +2095,46 @@ function fundCurrentMonth(){
   return parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
 }
 
+const fundKeys=new WeakMap();
+function fundHub(env,familyId){
+  return env.FUND_LIVE.get(env.FUND_LIVE.idFromName('family:'+familyId));
+}
+
+async function notifyFundChange(env,familyId){
+  if(!env.FUND_LIVE)return;
+  try{
+    await fundHub(env,familyId).fetch('https://fund.internal/changed',{method:'POST'});
+  }catch(error){
+    console.error('fund notification failed',error.message);
+  }
+}
+
+async function watchFund(request,env){
+  if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({ok:false},426);
+  const protocols=request.headers.get('Sec-WebSocket-Protocol')?.split(',').map(value=>value.trim())||[];
+  const token=protocols.find(value=>value.startsWith('session.'))?.slice(8)||'';
+  if(!protocols.includes('fund-live')||!token||token.length>200)return json({ok:false},401);
+  const session=await supportSession(env,token,false);
+  if(!session)return json({ok:false},401);
+  return fundHub(env,session.family_id).fetch('https://fund.internal/watch',{
+    headers:{Upgrade:'websocket'},
+  });
+}
+
 async function fundFamilyKey(env,request){
-  const secret=env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY;
+  let secret=env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY;
+  if(!secret&&env.FUND_LIVE){
+    let pending=fundKeys.get(env.FUND_LIVE);
+    if(!pending){
+      const store=env.FUND_LIVE.get(env.FUND_LIVE.idFromName('staff-key-v1'));
+      pending=store.fetch('https://fund.internal/key').then(response=>{
+        if(!response.ok)throw Error('Unable to load contribution key');
+        return response.text();
+      });
+      fundKeys.set(env.FUND_LIVE,pending);
+    }
+    try{secret=await pending;}catch(error){fundKeys.delete(env.FUND_LIVE);throw error;}
+  }
   if(!secret)return null;
   const material=new TextEncoder().encode(JSON.stringify(['fund-family-v1',secret,bearerToken(request)]));
   const digest=await crypto.subtle.digest('SHA-256',material);
@@ -2129,7 +2172,7 @@ async function staffContributions(request,env){
   const action=body?.action;
   if(action==='access')return json({ok:true,allowed});
   if(!allowed)return json({ok:false,error:'لا تملك صلاحية تسجيل المساهمات'},403);
-  if(!['list','record','family'].includes(action))return json({ok:false,error:'طلب غير صالح'},400);
+  if(!['list','record','family','receipts','void'].includes(action))return json({ok:false,error:'طلب غير صالح'},400);
 
   const month=fundCurrentMonth();
   if(!fundMonth(month))return json({ok:false,error:'شهر المساهمات غير متاح'},409);
@@ -2167,9 +2210,26 @@ async function staffContributions(request,env){
     return json({ok:false,error:'الأسرة غير متاحة ضمن صلاحياتك'},403);
   }
   const required=fundRateForResidence(residence);
-  if(action==='family')return json({ok:true,month,residence,...await fundPaidStatus(env,familyId,month,required)});
-  if(required===null)return json({ok:false,error:'مكان إقامة الأسرة بحاجة للمراجعة'},409);
   const actor='kashf:'+auth.accountId+':'+auth.username;
+  if(action==='family')return json({ok:true,month,residence,...await fundPaidStatus(env,familyId,month,required)});
+  if(action==='receipts'){
+    const rows=await env.DB.prepare(`SELECT id,amount_agorot,created_at FROM camp_fund_payments
+      WHERE family_id=? AND month=? AND voided_at IS NULL AND source_event_id LIKE 'kashf:%'
+      AND (created_by=? OR ?=1) ORDER BY id DESC`).bind(familyId,month,actor,Number(admin)).all();
+    return json({ok:true,receipts:rows.results||[]});
+  }
+  if(action==='void'){
+    const id=Number(body.id),reason=String(body.reason||'').trim();
+    if(!Number.isSafeInteger(id)||id<1||reason.length<5||reason.length>500)
+      return json({ok:false,error:'اختر الدفعة واكتب سبب الإلغاء (٥ أحرف على الأقل)'},400);
+    const result=await env.DB.prepare(`UPDATE camp_fund_payments SET voided_at=?,voided_by=?,void_reason=?
+      WHERE id=? AND family_id=? AND month=? AND voided_at IS NULL AND source_event_id LIKE 'kashf:%'
+      AND (created_by=? OR ?=1)`).bind(Date.now(),actor,reason,id,familyId,month,actor,Number(admin)).run();
+    if(result.meta?.changes!==1)return json({ok:false,error:'الدفعة غير متاحة للإلغاء أو ملغاة مسبقاً'},409);
+    await notifyFundChange(env,familyId);
+    return json({ok:true,month,residence,...await fundPaidStatus(env,familyId,month,required)});
+  }
+  if(required===null)return json({ok:false,error:'مكان إقامة الأسرة بحاجة للمراجعة'},409);
   return fundRecordPayment(env,{
     familyId:family.id,familyName:family.name,month,required,actor,
     payment:amountAgorot,expected:expectedAgorot,note:'تحصيل من كاشف التوزيعات',eventId:'kashf:'+operationId
@@ -2225,6 +2285,7 @@ export default {
       if (url.pathname === "/palpay/admin/inbox" && request.method === "GET") return await palpayInbox(request,env,fundAdmin);
       if (url.pathname === "/palpay/admin/candidates" && request.method === "GET") return await palpayCandidates(request,env,fundAdmin);
       if (url.pathname === "/fund/resident/search" && request.method === "GET") return await fundResidentSearch(request,env);
+      if (url.pathname === "/fund/resident/live" && request.method === "GET") return await watchFund(request,env);
       if (url.pathname === "/fund/resident/status" && request.method === "GET") return await fundResidentStatus(request,env);
       if (url.pathname === "/winter/admin/clothing" && ["GET","POST"].includes(request.method)) return await winterClothingAdmin(request,env);
       if (url.pathname === "/winter/admin/requests" && ["GET","POST"].includes(request.method)) return await winterAdminQueue(request,env);
