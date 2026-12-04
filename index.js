@@ -156,7 +156,7 @@ async function ensureAuthSchema(env){
   ]);
   displayAuthSchemaReady=true;
 }
-const DEFAULT_DISPLAY_PERMISSIONS={dashboard:true,families:true,people:true,search:true,reports:true,distributions:true,ids:false,phones:false,health:false,notes:false,lookupAllResidences:false,lookupInside:true,lookupOutside:false};
+const DEFAULT_DISPLAY_PERMISSIONS={dashboard:true,families:true,people:true,search:true,reports:true,distributions:true,ids:false,phones:false,health:false,notes:false,lookupAllResidences:false,lookupInside:true,lookupOutside:false,lookupContributions:false};
 function normalizeDisplayPermissions(x){let p={...DEFAULT_DISPLAY_PERMISSIONS};if(x&&typeof x==='object'){for(const k of Object.keys(p))p[k]=x[k]===true}if(x&&typeof x==='object'&&Object.prototype.hasOwnProperty.call(x,'lookupAllResidences')&&!Object.prototype.hasOwnProperty.call(x,'lookupOutside')){p.lookupInside=true;p.lookupOutside=x.lookupAllResidences===true;}return p}
 function parseDisplayPermissions(v){try{return normalizeDisplayPermissions(JSON.parse(v||'{}'))}catch{return {...DEFAULT_DISPLAY_PERMISSIONS}}}
 async function logDisplayActivity(env,accountId,username,action,details='',deviceId=''){try{await env.DB.prepare(`INSERT INTO display_activity(account_id,username,action,details,device_id,created_at) VALUES(?,?,?,?,?,?)`).bind(accountId||null,cleanString(username,120),cleanString(action,120),cleanString(details,500),cleanString(deviceId,120),now()).run()}catch(e){}}
@@ -1184,10 +1184,11 @@ async function supportVerify(request, env) {
   await logSupportLogin(env,request,row.family_id,'login',loginName);
   return json({ok:true,sessionToken:token,expiresInSeconds:30*24*60*60,message:'تم التحقق بنجاح.'});
 }
-async function supportSession(env, token) {
+async function supportSession(env, token, refresh=true) {
   if(!token) return null;
   const row=await env.DB.prepare('SELECT family_id,expires_at FROM support_sessions WHERE token=? LIMIT 1').bind(token).first();
   if(!row || Number(row.expires_at)<now()) { if(row) await env.DB.prepare('DELETE FROM support_sessions WHERE token=?').bind(token).run(); return null; }
+  if(!refresh)return row;
   // Sliding 30-day expiry: refreshing the portal does not require a new identity check.
   const expiresAt=now()+30*24*60*60*1000;
   await env.DB.prepare('UPDATE support_sessions SET expires_at=? WHERE token=?').bind(expiresAt,token).run();
@@ -1603,13 +1604,7 @@ async function fundVoid(request,env){
  return json({ok:true,id});
 }
 function fundMonth(v) { return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(v||"")) && String(v)>="2026-11"; }
-async function fundList(request,env) {
-  const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
-  const month=new URL(request.url).searchParams.get('month');
-  if(!fundMonth(month))return json({ok:false,error:"شهر غير صالح"},400);
-  await fundSchema(env);
-  const [roster, rows] = await env.DB.batch([
-    env.DB.prepare(`WITH people AS (
+const fundRosterSql=`WITH people AS (
       SELECT TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)) AS id,
         TRIM(json_extract(data_json, '$."اسم رب الأسرة"')) AS name,
         TRIM(json_extract(data_json, '$."داخل/خارج المخيم"')) AS residence
@@ -1618,7 +1613,14 @@ async function fundList(request,env) {
     SELECT id, MAX(NULLIF(name,'')) AS name,
       COUNT(DISTINCT CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS rates,
       MAX(CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS residence
-    FROM people WHERE LENGTH(id)=9 AND id NOT GLOB '*[^0-9]*' GROUP BY id HAVING MAX(NULLIF(name,'')) IS NOT NULL`),
+    FROM people WHERE LENGTH(id)=9 AND id NOT GLOB '*[^0-9]*' GROUP BY id HAVING MAX(NULLIF(name,'')) IS NOT NULL`;
+async function fundList(request,env) {
+  const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
+  const month=new URL(request.url).searchParams.get('month');
+  if(!fundMonth(month))return json({ok:false,error:"شهر غير صالح"},400);
+  await fundSchema(env);
+  const [roster, rows] = await env.DB.batch([
+    env.DB.prepare(fundRosterSql),
     env.DB.prepare(`SELECT id,family_id,family_name,month,amount_agorot,note,created_at,created_by FROM camp_fund_payments WHERE month=? AND voided_at IS NULL ORDER BY created_at DESC,id DESC`).bind(month)
   ]);
   const payments = rows.results || [];
@@ -1648,15 +1650,33 @@ async function fundSave(request,env) {
   const expected = b.expectedAgorot === undefined ? null : Number(b.expectedAgorot);
   const payment = full ? expected : amount;
   if(!Number.isSafeInteger(payment)||payment<1||payment>required)return json({ok:false,error:'راجع المبلغ المتبقي للأسرة'},409);
+  return fundRecordPayment(env,{familyId,familyName,month,payment,note,required,expected,actor:auth.session.username||'admin'});
+}
+
+async function fundRecordPayment(env,{familyId,familyName,month,payment,note,required,expected,actor,eventId=null}){
   const result=await env.DB.prepare(`WITH due AS (
     SELECT ? - COALESCE(SUM(amount_agorot),0) AS remaining FROM camp_fund_payments
     WHERE family_id=? AND month=? AND voided_at IS NULL
+  ), residence AS (
+    SELECT DISTINCT TRIM(json_extract(data_json, '$."داخل/خارج المخيم"')) AS value
+    FROM sync_records WHERE record_id LIKE 'r-%' AND deleted=0 AND json_valid(data_json)
+      AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=?
+      AND TRIM(json_extract(data_json, '$."داخل/خارج المخيم"')) IN ('داخل المخيم','خارج المخيم')
   )
-  INSERT INTO camp_fund_payments(family_id,family_name,month,amount_agorot,note,created_at,created_by)
-  SELECT ?,?,?,?,?,?,? FROM due WHERE remaining>=? AND (? IS NULL OR remaining=?)`)
-    .bind(required,familyId,month,familyId,familyName,month,payment,note,Date.now(),auth.session.username||'admin',payment,expected,expected).run();
-  if(result.meta?.changes!==1)return json({ok:false,error:'تغيّر المتبقي أو المبلغ يتجاوزه. حدّث الكشف وراجع الدفعات'},409);
-  return json({ok:true,id:result.meta?.last_row_id||null});
+  INSERT INTO camp_fund_payments(family_id,family_name,month,amount_agorot,note,created_at,created_by,source_event_id)
+  SELECT ?,?,?,?,?,?,?,? FROM due WHERE remaining>=? AND (? IS NULL OR remaining=?)
+    AND (SELECT COUNT(*) FROM residence)=1
+    AND (SELECT CASE value WHEN 'داخل المخيم' THEN 300 ELSE 200 END FROM residence)=?
+    AND NOT EXISTS(SELECT 1 FROM camp_fund_payments WHERE source_event_id=?)`)
+    .bind(required,familyId,month,familyId,familyId,familyName,month,payment,note,Date.now(),actor,eventId,payment,expected,expected,required,eventId).run();
+  if(result.meta?.changes===1)return json({ok:true,id:result.meta.last_row_id});
+  if(eventId){
+    const prior=await env.DB.prepare(`SELECT id FROM camp_fund_payments
+      WHERE source_event_id=? AND family_id=? AND month=? AND amount_agorot=? AND created_by=? AND voided_at IS NULL`)
+      .bind(eventId,familyId,month,payment,actor).first();
+    if(prior)return json({ok:true,id:prior.id});
+  }
+  return json({ok:false,error:'تغيّرت بيانات الأسرة أو المبلغ المتبقي. حدّث الكشف وراجع الدفعات'},409);
 }
 
 
@@ -1744,11 +1764,25 @@ async function fundResidentSearch(request, env) {
   return json({ok:true,month,results});
 }
 
+const fundResidentSchemaTasks=new WeakMap();
+async function fundResidentSchema(env){
+  let task=fundResidentSchemaTasks.get(env.DB);
+  if(task)return task;
+  task=(async()=>{
+    await ensureSupportSchema(env);
+    await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_fund_family
+      ON sync_records(TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)))
+      WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%'`).run();
+  })();
+  fundResidentSchemaTasks.set(env.DB,task);
+  try{await task;}catch(error){fundResidentSchemaTasks.delete(env.DB);throw error;}
+}
+
 // Read-only resident fund status. Family identity is taken only from the verified support session.
 async function fundResidentStatus(request,env) {
-  await ensureSupportSchema(env);
+  await fundResidentSchema(env);
   const token=cleanString(request.headers.get('X-Support-Session')||'',200);
-  const session=await supportSession(env,token);
+  const session=await supportSession(env,token,false);
   if(!session)return json({ok:false,error:'انتهت جلسة الأسرة. يرجى تسجيل الدخول مجدداً.'},401);
   const month=new URL(request.url).searchParams.get('month');
   if(!fundMonth(month))return json({ok:false,error:'شهر غير صالح'},400);
@@ -1756,7 +1790,16 @@ async function fundResidentStatus(request,env) {
   const familyId=String(session.family_id);
   const row=await env.DB.prepare(`SELECT COALESCE(SUM(amount_agorot),0) AS paid FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL`).bind(familyId,month).first();
   const paid=Math.max(0,Number(row?.paid||0)),required=await fundFamilyRate(env,familyId);
-  return json({ok:true,month,requiredAgorot:required,paidAgorot:paid,remainingAgorot:required===null?null:Math.max(0,required-paid),status:required===null?'unknown':paid>=required?'paid':paid>0?'partial':'unpaid'});
+  return json({ok:true,month,...fundPaymentStatus(required,paid)});
+}
+
+function fundPaymentStatus(required,paid){
+  return {
+    requiredAgorot:required,
+    paidAgorot:paid,
+    remainingAgorot:required===null?null:Math.max(0,required-paid),
+    status:required===null?'unknown':paid>=required?'paid':paid>0?'partial':'unpaid'
+  };
 }
 
 
@@ -2025,6 +2068,63 @@ async function staffDistributionLookup(request,env,offline=false){
  return respond({ok:true,kind:'history',family:await serialize(f),items,permissions:{ids:!!p.ids,notes:!!p.notes,lookupInside:scope.inside,lookupOutside:scope.outside}});
 }
 
+function fundCurrentMonth(){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Gaza',year:'numeric',month:'2-digit'}).formatToParts();
+  return parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
+}
+
+async function staffContributions(request,env){
+  const origin=request.headers.get('Origin');
+  if(origin&&origin!==env.STAFF_LOOKUP_ORIGIN)return json({ok:false,error:'المصدر غير مصرح'},403);
+  const auth=await displaySession(request,env);
+  if(!auth.ok)return json({ok:false,code:auth.code,error:auth.error},401);
+  const admin=auth.role==='admin';
+  const p=auth.permissions||{};
+  const inside=admin||p.lookupInside===true,outside=admin||p.lookupOutside===true;
+  const allowed=admin||(p.distributions===true&&p.lookupContributions===true&&(inside||outside));
+  let body;try{body=await request.json()}catch{return json({ok:false,error:'طلب غير صالح'},400)}
+  const action=body?.action;
+  if(action==='access')return json({ok:true,allowed});
+  if(!allowed)return json({ok:false,error:'لا تملك صلاحية تسجيل المساهمات'},403);
+  if(action!=='list'&&action!=='record')return json({ok:false,error:'طلب غير صالح'},400);
+
+  const month=fundCurrentMonth();
+  if(!fundMonth(month))return json({ok:false,error:'شهر المساهمات غير متاح'},409);
+  if(action==='record'&&body.month!==month)return json({ok:false,error:'تغيّر الشهر. حدّث الكشف قبل التسجيل'},409);
+  await fundSchema(env);
+  const roster=await env.DB.prepare(`SELECT * FROM (${fundRosterSql})
+    WHERE (rates=1 AND ((residence='داخل المخيم' AND ?=1) OR (residence='خارج المخيم' AND ?=1)))
+    OR (?=1 AND rates<>1)`).bind(Number(inside),Number(outside),Number(admin)).all();
+  const token=bearerToken(request);
+  const key=f=>lookupKey(f.id,token);
+  if(action==='list'){
+    const payments=await env.DB.prepare(`SELECT family_id,SUM(amount_agorot) AS paid FROM camp_fund_payments
+      WHERE month=? AND voided_at IS NULL GROUP BY family_id`).bind(month).all();
+    const paidByFamily=new Map((payments.results||[]).map(p=>[p.family_id,Number(p.paid)]));
+    const families=await Promise.all((roster.results||[]).map(async f=>({
+      key:await key(f), name:f.name, maskedId:lookupMask(f.id), residence:f.rates===1?f.residence:null,
+      ...fundPaymentStatus(f.rates===1?fundRateForResidence(f.residence):null,paidByFamily.get(f.id)||0)
+    })));
+    return json({ok:true,month,families});
+  }
+
+  const {familyKey,amountAgorot,expectedAgorot,operationId}=body;
+  if(!/^[a-f0-9]{32}$/.test(familyKey)||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(operationId)
+    ||!Number.isSafeInteger(amountAgorot)||amountAgorot<1||!Number.isSafeInteger(expectedAgorot)||amountAgorot>expectedAgorot||expectedAgorot>300){
+    return json({ok:false,error:'تحقق من الأسرة ومبلغ الدفعة'},400);
+  }
+  const keys=await Promise.all((roster.results||[]).map(async f=>({family:f,key:await key(f)})));
+  const family=keys.find(entry=>entry.key===familyKey)?.family;
+  if(!family)return json({ok:false,error:'الأسرة غير متاحة ضمن صلاحياتك'},403);
+  const required=family.rates===1?fundRateForResidence(family.residence):null;
+  if(required===null)return json({ok:false,error:'مكان إقامة الأسرة بحاجة للمراجعة'},409);
+  const actor='kashf:'+auth.accountId+':'+auth.username;
+  return fundRecordPayment(env,{
+    familyId:family.id,familyName:family.name,month,required,actor,
+    payment:amountAgorot,expected:expectedAgorot,note:'تحصيل من كاشف التوزيعات',eventId:'kashf:'+operationId
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -2088,6 +2188,7 @@ export default {
       if (url.pathname === "/support/contact" && request.method === "POST") return await supportSaveWhatsapp(request, env);
       if (url.pathname === "/support/whatsapp/admin" && request.method === "GET") return await listFamilyWhatsapp(request, env);
       if (url.pathname === "/support/lookup" && request.method === "POST") return await supportLookup(request, env);
+      if (url.pathname === "/staff/contributions" && request.method === "POST") return await staffContributions(request,env);
       if (url.pathname === "/staff/distributions/lookup" && request.method === "POST") return await staffDistributionLookup(request, env);
       if (url.pathname === "/staff/distributions/offline" && request.method === "POST") return await staffDistributionLookup(request, env, true);
       if (url.pathname === "/support/distributions" && request.method === "POST") return await supportDistributionHistory(request, env);
