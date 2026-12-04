@@ -2116,7 +2116,8 @@ function fundHub(env,familyId){
 async function notifyFundChange(env,familyId){
   if(!env.FUND_LIVE)return;
   try{
-    await fundHub(env,familyId).fetch('https://fund.internal/changed',{method:'POST'});
+    const response=await fundHub(env,familyId).fetch('https://fund.internal/changed',{method:'POST'});
+    if(!response.ok)throw Error('HTTP '+response.status);
   }catch(error){
     console.error('fund notification failed',error.message);
   }
@@ -2132,6 +2133,57 @@ async function watchFund(request,env){
   return fundHub(env,session.family_id).fetch('https://fund.internal/watch',{
     headers:{Upgrade:'websocket'},
   });
+}
+
+async function streamFund(request,env){
+  const token=cleanString(request.headers.get('X-Support-Session')||'',200);
+  const session=await supportSession(env,token,false);
+  if(!session)return json({ok:false,error:'انتهت جلسة الأسرة'},401);
+  if(!env.FUND_LIVE)return json({ok:false,error:'التحديث المباشر غير متاح'},503);
+  const upstream=await fundHub(env,session.family_id).fetch('https://fund.internal/watch',{
+    headers:{Upgrade:'websocket','Sec-WebSocket-Protocol':'fund-live'},
+  });
+  const socket=upstream.webSocket;
+  if(!socket)return json({ok:false,error:'تعذر فتح الاتصال المباشر'},502);
+
+  const encoder=new TextEncoder();
+  let heartbeat,expiration,controller,closed=false;
+  const stop=(closeStream=true)=>{
+    if(closed)return;
+    closed=true;
+    clearInterval(heartbeat);
+    clearTimeout(expiration);
+    socket.removeEventListener('message',onMessage);
+    socket.removeEventListener('close',onClose);
+    socket.removeEventListener('error',onClose);
+    if(socket.readyState!==WebSocket.CLOSED)socket.close(1000);
+    if(closeStream)controller.close();
+  };
+  const send=value=>{
+    if(!closed)controller.enqueue(encoder.encode('data: '+value+'\n\n'));
+  };
+  const onMessage=event=>{if(event.data==='changed')send('changed');};
+  const onClose=()=>stop();
+  const body=new ReadableStream({
+    start(stream){
+      controller=stream;
+      socket.addEventListener('message',onMessage);
+      socket.addEventListener('close',onClose);
+      socket.addEventListener('error',onClose);
+      socket.accept();
+      send('ready');
+      heartbeat=setInterval(()=>send('ping'),25000);
+      const lifetime=Number(session.expires_at)-Date.now();
+      expiration=setTimeout(stop,Math.max(0,Math.min(lifetime,2147483647)));
+    },
+    cancel(){stop(false);},
+  });
+  return new Response(body,{headers:{
+    'content-type':'text/event-stream; charset=utf-8',
+    'cache-control':'no-store, no-transform',
+    'access-control-allow-origin':ALLOWED_ORIGIN,
+    'x-content-type-options':'nosniff',
+  }});
 }
 
 async function fundFamilyKey(env,request){
@@ -2308,6 +2360,7 @@ export default {
       if (url.pathname === "/palpay/admin/inbox" && request.method === "GET") return await palpayInbox(request,env,fundAdmin);
       if (url.pathname === "/palpay/admin/candidates" && request.method === "GET") return await palpayCandidates(request,env,fundAdmin);
       if (url.pathname === "/fund/resident/search" && request.method === "GET") return await fundResidentSearch(request,env);
+      if (url.pathname === "/fund/resident/stream" && request.method === "GET") return await streamFund(request,env);
       if (url.pathname === "/fund/resident/live" && request.method === "GET") return await watchFund(request,env);
       if (url.pathname === "/fund/resident/status" && request.method === "GET") return await fundResidentStatus(request,env);
       if (url.pathname === "/winter/admin/clothing" && ["GET","POST"].includes(request.method)) return await winterClothingAdmin(request,env);
