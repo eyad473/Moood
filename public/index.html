@@ -1355,38 +1355,23 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
  </div>
 </section>
 <section class="view" id="campFund" dir="rtl">
- <div class="fund-head"><div><h2><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> صندوق مخيم أبو عريبان</h2><p>إدارة المساهمات الشهرية للأسر — ابتداءً من نوفمبر 2026</p></div><span class="fund-rate">3 ₪ لكل أسرة</span></div>
+ <div class="fund-head"><div><h2><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> المساهمات الشهرية</h2></div><span class="fund-rate">داخل المخيم 3 ₪ · خارجه 2 ₪</span></div>
  <div class="card fund-panel">
-  <div class="fund-toolbar"><div class="fund-field"><label for="fundMonth">الشهر المستحق</label><input id="fundMonth" type="month" min="2026-11" value="2026-11" onchange="fundLoad()"></div><button class="btn" type="button" onclick="fundLoad()">↻ تحديث الكشف</button></div>
+  <div class="fund-toolbar"><div class="fund-field"><label for="fundMonth">الشهر المستحق</label><input id="fundMonth" type="month" min="2026-11" onchange="fundLoad()"></div><button class="btn" type="button" onclick="fundLoad()">↻ تحديث الكشف</button></div>
   <div id="fundSummary" class="fund-stats" aria-live="polite">لم يتم تحميل البيانات بعد</div>
   <div class="fund-progress"><div class="fund-progress-head"><strong>نسبة السداد للشهر</strong><span id="fundProgressLabel">—</span></div><div class="fund-progress-track"><div id="fundProgressBar"></div></div></div>
-  <section class="fund-export-panel" id="fundLedgerPanel" aria-label="حركة صندوق المخيم">
-    <div class="fund-section-title"><span>حركة صندوق المخيم والرصيد المتاح</span><button type="button" class="btn" onclick="fundLoadLedger()">تحديث الرصيد</button></div>
-    <div id="fundLedger" role="status" aria-live="polite" style="line-height:2;overflow-wrap:anywhere">جارٍ تحميل حركة الصندوق…</div>
-    <div class="fund-section-title"><span>تسجيل مصروف أو سداد دين للمخيم</span><small>المصروفات تخص أعمال المخيم فقط</small></div>
-    <div class="fund-form">
-      <div class="fund-field"><label for="fundExpenseKind">نوع العملية</label><select id="fundExpenseKind"><option value="expense">مصروف تشغيل</option><option value="debt">سداد دين على إدارة المخيم</option></select></div>
-      <div class="fund-field"><label for="fundExpenseAmount">المبلغ (شيكل)</label><input id="fundExpenseAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></div>
-      <div class="fund-field"><label for="fundExpensePayee">الجهة المستفيدة</label><input id="fundExpensePayee" maxlength="150" placeholder="اسم الجهة أو المورد"></div>
-      <div class="fund-field"><label for="fundExpenseReference">المرجع (اختياري)</label><input id="fundExpenseReference" maxlength="150" placeholder="رقم إيصال أو مرجع"></div>
-      <div class="fund-field" style="grid-column:1/-1"><label for="fundExpenseDescription">سبب الصرف</label><input id="fundExpenseDescription" maxlength="500" placeholder="وصف واضح للمصروف أو الدين"></div>
-      <button type="button" class="btn primary" onclick="fundAddExpense()">تسجيل المصروف وخصمه من الرصيد</button>
-    </div>
-    <div class="fund-section-title"><span>آخر المصروفات وسداد الديون</span></div>
-    <div id="fundExpenses" style="display:grid;gap:8px;line-height:1.8" aria-live="polite"></div>
-  </section>
   <div class="fund-export-panel" id="palpayPanel" style="margin-top:16px">
-   <div class="fund-section-title"><span><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> تحويلات PalPay الواردة</span><small>مراجعة المدير فقط — لا تسجيل تلقائي للدفع</small></div>
+   <div class="fund-section-title"><span><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> تحويلات PalPay الواردة</span><small>مراجعة المدير فقط — راجع التحويلات التي لم تُطابق تلقائياً</small></div>
    <button class="btn" type="button" onclick="palpayLoadInbox()">↻ تحديث التحويلات الواردة</button>
    <p id="palpayStatus" class="fund-hint" role="status" aria-live="polite">اضغط تحديث لعرض الإشعارات المسجلة.</p>
    <div id="palpayInboxRows" style="display:grid;gap:10px"></div>
    <div id="palpayCandidatesBox" class="fund-hint" aria-live="polite"></div>
   </div>
   <div class="fund-section-title"><span>تسجيل مساهمة أسرة</span><small>يُعتمد السداد من الإدارة فقط</small></div>
-  <div class="fund-form"><div class="fund-field fund-search"><label for="fundSearch">بحث عن رب الأسرة أو رقم الهوية</label><input id="fundSearch" type="search" oninput="fundRender()" placeholder="اكتب اسم رب الأسرة أو رقم الهوية"></div><div class="fund-field"><label for="fundAmount">المبلغ المدفوع (شيكل)</label><input id="fundAmount" type="number" inputmode="decimal" value="3" min="0.01" max="3" step="0.01"></div><div class="fund-field"><label for="fundNote">ملاحظة داخلية (اختياري)</label><input id="fundNote" maxlength="500" placeholder="أدخل ملاحظة عند الحاجة"></div></div>
-  <p class="fund-hint">ابحث عن الأسرة في الكشف أدناه، ثم اضغط «تسجيل دفعة» بعد التحقق من وصول التحويل. لا يمكن للأهالي تأكيد الدفعات بأنفسهم.</p>
+  <div class="fund-form"><div class="fund-field fund-search"><label for="fundSearch">بحث عن رب الأسرة أو رقم الهوية</label><input id="fundSearch" type="search" oninput="fundRender()" placeholder="اكتب اسم رب الأسرة أو رقم الهوية"></div><div class="fund-field"><label for="fundAmount">المبلغ المدفوع (شيكل)</label><input id="fundAmount" type="number" inputmode="decimal" placeholder="للسداد الجزئي" min="0.01" max="3" step="0.01"></div><div class="fund-field"><label for="fundNote">ملاحظة داخلية (اختياري)</label><input id="fundNote" maxlength="500" placeholder="أدخل ملاحظة عند الحاجة"></div></div>
+  <p class="fund-hint">ابحث عن الأسرة في الكشف أدناه، وبعد التحقق من وصول التحويل سجّل السداد الكامل أو أدخل مبلغ الدفعة الجزئية.</p>
   <div id="fundMessage" role="status" class="fund-message" aria-live="polite"></div>
-  <div class="fund-export-panel"><div class="fund-section-title"><span>الكشوف والتقارير</span><small>اختر الفئة المطلوبة قبل تنزيل Excel</small></div><div class="fund-export-controls"><div class="fund-field"><label for="fundFilter">عرض الأسر</label><select id="fundFilter" onchange="fundSyncExportFilter()"><option value="all">جميع الأسر</option><option value="paid">المسددة بالكامل</option><option value="unpaid">غير المسددة</option><option value="partial">الدفعات الجزئية</option><option value="outstanding">لم تستكمل السداد (غير مسدد + جزئي)</option></select></div><div class="fund-field"><label for="fundExportScope">كشف Excel المطلوب</label><select id="fundExportScope"><option value="all">جميع الأسر</option><option value="paid">الأسر المسددة</option><option value="unpaid">الأسر غير المسددة</option><option value="partial">الأسر ذات السداد الجزئي</option><option value="outstanding">الأسر التي لم تستكمل السداد</option><option value="visible">حسب الفلتر والبحث الحالي</option></select></div><div class="fund-quick-exports"><button class="btn" type="button" onclick="fundSetExportScope('paid')">⬇ Excel — المسددون فقط</button><button class="btn" type="button" onclick="fundSetExportScope('unpaid')">⬇ Excel — غير المسددين فقط</button></div><button class="btn primary fund-export-button" type="button" onclick="fundExport()">⬇ تنزيل التصنيف المختار (XLSX)</button></div><p class="fund-export-count" id="fundVisibleCount" aria-live="polite"></p></div>
+  <div class="fund-export-panel"><div class="fund-section-title"><span>الكشوف والتقارير</span><small>اختر الفئة المطلوبة قبل تنزيل Excel</small></div><div class="fund-export-controls"><div class="fund-field"><label for="fundFilter">عرض الأسر</label><select id="fundFilter" onchange="fundSyncExportFilter()"><option value="all">جميع الأسر</option><option value="paid">المسددة بالكامل</option><option value="unpaid">غير المسددة</option><option value="partial">الدفعات الجزئية</option><option value="outstanding">لم تستكمل السداد (غير مسدد + جزئي)</option><option value="unknown">إقامة بحاجة للمراجعة</option></select></div><div class="fund-field"><label for="fundExportScope">كشف Excel المطلوب</label><select id="fundExportScope"><option value="all">جميع الأسر</option><option value="paid">الأسر المسددة</option><option value="unpaid">الأسر غير المسددة</option><option value="partial">الأسر ذات السداد الجزئي</option><option value="outstanding">الأسر التي لم تستكمل السداد</option><option value="unknown">إقامة بحاجة للمراجعة</option><option value="visible">حسب الفلتر والبحث الحالي</option></select></div><div class="fund-quick-exports"><button class="btn" type="button" onclick="fundSetExportScope('paid')">⬇ Excel — المسددون فقط</button><button class="btn" type="button" onclick="fundSetExportScope('unpaid')">⬇ Excel — غير المسددين فقط</button></div><button class="btn primary fund-export-button" type="button" onclick="fundExport()">⬇ تنزيل التصنيف المختار (XLSX)</button></div><p class="fund-export-count" id="fundVisibleCount" aria-live="polite"></p></div>
   <div class="fund-table-scroll"><table class="fund-table"><thead><tr><th>رب الأسرة</th><th>الهوية</th><th>المدفوع ₪</th><th>المتبقي ₪</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="fundRows"></tbody></table></div>
  </div>
 </section>
@@ -1892,7 +1877,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=98"></script>
+<script src="./app.js?v=99"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
