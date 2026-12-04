@@ -4581,7 +4581,7 @@ function backupD2Download(){
 }
 
 
-// PalPay: admin-only, read-only review. A notification never creates a fund payment.
+// PalPay: admin-only, read-only review. The inbox shows automatic matches and transfers that need review.
 let palpayInboxItems=[];
 function palpayTextNode(parent,tag,text){const el=document.createElement(tag);el.textContent=String(text);parent.appendChild(el);return el;}
 function palpayReviewButton(parent,label,callback){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.addEventListener('click',callback);parent.appendChild(b);return b;}
@@ -4607,32 +4607,129 @@ async function palpayShowCandidates(id){
     const input=document.getElementById('fundSearch');if(input){input.value=f.familyId;fundRender();input.scrollIntoView({behavior:'smooth',block:'center'});}
    });box.appendChild(line);
   }
-  palpayTextNode(box,'p','بعد مراجعة سجل PalPay الأصلي والتأكد من الأسرة والشهر، استخدم زر «تسجيل دفعة» الموجود في الصندوق. لا يتم اعتماد شيء من هذا القسم.');
+  palpayTextNode(box,'p','بعد مراجعة سجل PalPay الأصلي والتأكد من الأسرة والشهر، استخدم زر «تسجيل دفعة» الموجود في الصندوق. ');
  }catch(e){box.replaceChildren();palpayTextNode(box,'p','تعذر جلب المطابقات: '+(e.message||e));}
 }
 
 // Camp fund v1 — admin interface; never stores payments in localStorage.
-let fundPayments=[],fundLoadedMonth='',fundLoading=false;
-function fundFamilies(){const m=new Map();for(const r of data){const id=String(r['رقم هوية الأسرة']||'').trim(),name=String(r['اسم رب الأسرة']||'').trim();if(/^\d{9}$/.test(id)&&name){const residence=String(r['داخل/خارج المخيم']||'').trim();if(!m.has(id))m.set(id,{id,name,residence});else if(residence&&m.get(id).residence!==residence)m.get(id).residence='بحاجة مراجعة';}}return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'ar'));}
-function fundMonthValue(){return document.getElementById('fundMonth')?.value||'2026-11'}
-async function fundLoad(){if(fundLoading)return;fundLoading=true;const msg=document.getElementById('fundMessage');try{const month=fundMonthValue();const result=await authFetch('/fund/admin/list?month='+encodeURIComponent(month));fundPayments=result.payments||[];fundLoadedMonth=month;if(msg)msg.textContent='';fundRender();fundLoadLedger();fundLoadWinterRequests();fundLoadClothingRequests()}catch(e){fundLoadedMonth='';if(msg)msg.textContent='تعذر تحميل كشف الصندوق: '+e.message;fundLoadLedger().catch(()=>{})}finally{fundLoading=false}}
-function fundState(f){const total=fundPayments.filter(p=>p.family_id===f.id).reduce((n,p)=>n+Number(p.amount_agorot||0),0),required=f.residence==='داخل المخيم'?300:f.residence==='خارج المخيم'?200:null;return {total,required,remaining:required===null?null:Math.max(0,required-total),label:required===null?'إقامة غير مؤكدة':total>=required?'مسدد':total>0?'جزئي':'غير مسدد'};}
-function fundMatchesFilter(f,filter){const x=fundState(f);return filter==='paid'?x.remaining===0:filter==='unpaid'?x.total===0&&x.required!==null:filter==='partial'?x.total>0&&x.remaining>0:filter==='outstanding'?x.remaining>0:filter==='all';}
+let fundPayments=[],fundRoster=[],fundTotals=new Map(),fundLoadedMonth='',fundLoadSequence=0;
+let fundSaving=false;
+function fundFamilies(){return fundRoster;}
+function fundMonthValue(){
+ const input=document.getElementById('fundMonth');
+ if(!input.value){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Gaza',year:'numeric',month:'2-digit'}).formatToParts();
+  const month=parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
+  input.value=month<input.min?input.min:month;
+ }
+ return input.value;
+}
+async function fundLoad(){
+ const sequence=++fundLoadSequence,month=fundMonthValue(),msg=document.getElementById('fundMessage');
+ fundLoadedMonth='';
+ msg.textContent='جارٍ تحميل كشف '+month+'…';
+ fundRender();
+ try{
+  const result=await authFetch('/fund/admin/list?month='+encodeURIComponent(month));
+  if(sequence!==fundLoadSequence)return;
+  if(!Array.isArray(result.families)||!Array.isArray(result.payments))throw Error('بيانات الكشف غير مكتملة');
+  fundPayments=result.payments;
+  fundRoster=result.families.sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+  fundTotals=new Map();
+  for(const payment of fundPayments){
+   fundTotals.set(payment.family_id,(fundTotals.get(payment.family_id)||0)+Number(payment.amount_agorot));
+  }
+  fundLoadedMonth=month;
+  msg.textContent='';
+  fundRender();
+  fundLoadWinterRequests();
+  fundLoadClothingRequests();
+ }catch(e){
+  if(sequence===fundLoadSequence)msg.textContent='تعذر تحميل كشف المساهمات: '+e.message;
+ }
+}
+function fundState(f){
+ const total=fundTotals.get(f.id)||0,required=f.required;
+ const remaining=required===null?null:Math.max(0,required-total);
+ const status=required===null?'unknown':remaining===0?'paid':total>0?'partial':'unpaid';
+ const labels={unknown:'إقامة غير مؤكدة',paid:'مسدد',partial:'جزئي',unpaid:'غير مسدد'};
+ return {total,required,remaining,status,label:labels[status]};
+}
+function fundMatchesFilter(f,filter){
+ const {status,remaining}=fundState(f);
+ return filter==='all'||filter===status||(filter==='outstanding'&&remaining>0);
+}
 function fundSetExportScope(scope){const sel=document.getElementById('fundExportScope');if(!sel)return;sel.value=scope;fundExport();}
 function fundSyncExportFilter(){const display=document.getElementById('fundFilter'),exportSel=document.getElementById('fundExportScope');if(display&&exportSel)exportSel.value=display.value;fundRender();}
 function fundRender(){
  const body=document.getElementById('fundRows'),summary=document.getElementById('fundSummary');if(!body)return;
- const all=fundFamilies(),q=String(document.getElementById('fundSearch')?.value||'').trim(),filter=document.getElementById('fundFilter')?.value||'all';
+ const bar=document.getElementById('fundProgressBar'),label=document.getElementById('fundProgressLabel');
+ const count=document.getElementById('fundVisibleCount');
+ if(fundLoadedMonth!==fundMonthValue()){
+  summary.textContent='—';
+  bar.style.width='0%';
+  label.textContent='—';
+  count.textContent='';
+  body.replaceChildren();
+  return;
+ }
+ const all=fundFamilies(),q=document.getElementById('fundSearch').value.trim(),filter=document.getElementById('fundFilter').value;
  const list=all.filter(f=>(f.name.includes(q)||f.id.includes(q))&&fundMatchesFilter(f,filter));
- const paid=all.filter(f=>fundState(f).remaining===0).length,partial=all.filter(f=>{const x=fundState(f);return x.total>0&&x.remaining>0}).length;
- const collected=fundPayments.reduce((n,p)=>n+Number(p.amount_agorot||0),0)/100;
- if(summary){const cards=[['إجمالي الأسر',all.length],['الأسر المسددة',paid],['سداد جزئي',partial],['غير المسددة',all.length-paid-partial],['المبلغ المحصّل',collected.toFixed(2)+' ₪'],['إجمالي المطلوب',(all.reduce((n,f)=>n+(fundState(f).required||0),0)/100).toFixed(2)+' ₪']];summary.innerHTML=cards.map(([label,value])=>`<div class="fund-stat"><span>${label}</span><strong>${value}</strong></div>`).join('');}
- const percent=all.length?Math.round(paid/all.length*100):0;const bar=document.getElementById('fundProgressBar'),label=document.getElementById('fundProgressLabel');if(bar)bar.style.width=percent+'%';if(label)label.textContent=percent+'% من الأسر مسددة بالكامل';
- const count=document.getElementById('fundVisibleCount');if(count)count.textContent='الأسر المطابقة للفلتر والبحث: '+list.length+' من '+all.length;
- if(fundLoadedMonth!==fundMonthValue()){body.innerHTML='<tr><td colspan="6">يرجى تحميل الشهر المحدد أولاً</td></tr>';return;}
- body.innerHTML=list.map(f=>{const x=fundState(f);return `<tr><td>${esc(f.name)}</td><td>${esc(f.id)}</td><td>${(x.total/100).toFixed(2)}</td><td>${x.remaining===null?'—':(x.remaining/100).toFixed(2)}</td><td>${x.label} (${x.required===null?'غير محدد':x.required/100+' ₪'})</td><td><button class="btn" ${x.remaining===null||x.remaining===0?'disabled':''} onclick="fundPay('${f.id}')">تسجيل دفعة</button> <button class="btn" onclick="fundShowPayments('${f.id}')">الدفعات / إلغاء</button></td></tr>`}).join('')||'<tr><td colspan="6">لا توجد أسر مطابقة لهذه التصفية</td></tr>';
+ const totals={paid:0,partial:0,unpaid:0,unknown:0,collected:0,remaining:0};
+ for(const f of all){
+  const state=fundState(f);
+  totals[state.status]++;
+  totals.collected+=state.total;
+  totals.remaining+=state.remaining??0;
+ }
+ const money=n=>(n/100).toFixed(2)+' ₪';
+ const cards=[['إجمالي الأسر',all.length],['مسددة بالكامل',totals.paid],['سداد جزئي',totals.partial],
+  ['غير مسددة',totals.unpaid],['إقامة بحاجة للمراجعة',totals.unknown],['محصّل خلال الشهر',money(totals.collected)],
+  ['المتبقي من المساهمات المحددة',money(totals.remaining)]];
+ summary.innerHTML=cards.map(([title,value])=>`<div class="fund-stat"><span>${title}</span><strong>${value}</strong></div>`).join('');
+ const known=all.length-totals.unknown,percent=known?Math.round(totals.paid/known*100):0;
+ bar.style.width=percent+'%';
+ label.textContent=known?percent+'% من الأسر محددة المساهمة سددت بالكامل':'لا توجد مساهمات محددة';
+ count.textContent='الأسر المطابقة للفلتر والبحث: '+list.length+' من '+all.length;
+ body.innerHTML=list.map(f=>{
+  const x=fundState(f),id=esc(f.id);
+  const disabled=fundSaving||!x.remaining?'disabled':'';
+  return `<tr><td>${esc(f.name)}</td><td>${id}</td><td>${money(x.total)}</td><td>${x.remaining===null?'—':money(x.remaining)}</td>
+   <td>${x.label}</td><td><button class="btn" ${disabled} onclick="fundPay('${id}',true)">تسجيل كامل المتبقي</button>
+   <button class="btn" ${disabled} onclick="fundPay('${id}',false)">تسجيل جزئي</button>
+   <button class="btn" ${x.total?'':'disabled'} onclick="fundShowPayments('${id}')">الدفعات / إلغاء</button></td></tr>`;
+ }).join('')||'<tr><td colspan="6">لا توجد أسر مطابقة لهذه التصفية</td></tr>';
 }
-async function fundPay(id){const f=fundFamilies().find(x=>x.id===id);if(!f||fundLoadedMonth!==fundMonthValue())return;const amount=Number(document.getElementById('fundAmount')?.value),agorot=Math.round(amount*100),note=String(document.getElementById('fundNote')?.value||'');if(!Number.isFinite(amount)||agorot<1||Math.abs(agorot/100-amount)>0.00001){alert('أدخل مبلغاً صحيحاً');return}if(fundState(f).remaining===null){alert('مكان إقامة الأسرة غير مؤكد، راجع بياناتها أولاً');return}if(agorot>fundState(f).remaining){alert('المبلغ أكبر من المتبقي لهذه الأسرة ('+(fundState(f).remaining/100).toFixed(2)+' ₪). عدّل المبلغ في الحقل ثم حاول مجددًا.');return}if(!confirm(`هل تؤكد استلام ${amount.toFixed(2)} شيكل من ${f.name} عن شهر ${fundMonthValue()}؟`))return;const msg=document.getElementById('fundMessage');try{await authFetch('/fund/admin/payment',{method:'POST',body:JSON.stringify({familyId:id,familyName:f.name,month:fundMonthValue(),amountAgorot:agorot,note})});if(msg)msg.textContent='تم تسجيل الدفعة بنجاح';await fundLoad()}catch(e){if(msg)msg.textContent='لم يتم تأكيد الحفظ: '+e.message;await fundLoad()}}
+async function fundPay(id,full){
+ const month=fundMonthValue(),f=fundFamilies().find(x=>x.id===id);
+ if(fundSaving||!f||fundLoadedMonth!==month)return;
+ const {remaining}=fundState(f);
+ if(!remaining)return;
+ const input=document.getElementById('fundAmount');
+ const amount=Number(input.value),agorot=full?remaining:Math.round(amount*100);
+ if(!full&&(!Number.isFinite(amount)||agorot<1||Math.abs(agorot/100-amount)>0.00001||agorot>=remaining)){
+  alert('أدخل مبلغاً جزئياً أقل من المتبقي. للسداد الكامل استخدم زر «تسجيل كامل المتبقي».');
+  return;
+ }
+ if(!confirm(`هل تؤكد استلام ${(agorot/100).toFixed(2)} شيكل من ${f.name} عن شهر ${month}؟`))return;
+ fundSaving=true;
+ fundRender();
+ const note=document.getElementById('fundNote').value;
+ try{
+  await authFetch('/fund/admin/payment',{method:'POST',body:JSON.stringify({
+   familyId:id,familyName:f.name,month,amountAgorot:agorot,full,expectedAgorot:remaining,note
+  })});
+  input.value='';
+  document.getElementById('fundNote').value='';
+  toast('تم تسجيل الدفعة');
+ }catch(e){
+  alert('تعذر تأكيد الدفعة: '+e.message);
+ }finally{
+  fundSaving=false;
+  await fundLoad();
+ }
+}
+
 async function fundShowPayments(id){
  const f=fundFamilies().find(x=>x.id===id);if(!f)return;
  const rows=fundPayments.filter(p=>p.family_id===id);
@@ -4642,17 +4739,15 @@ async function fundShowPayments(id){
  if(!chosen)return;const p=rows.find(x=>String(x.id)===chosen.trim());if(!p){alert('رقم الدفعة غير موجود');return;}
  const reason=prompt('سبب إلغاء الدفعة #'+p.id+' (مطلوب، 5 أحرف على الأقل):');if(!reason||reason.trim().length<5)return;
  if(!confirm('تأكيد إبطال الدفعة '+(p.amount_agorot/100)+' ₪؟ ستبقى العملية في سجل التدقيق.'))return;
- try{await authFetch('/fund/admin/void',{method:'POST',body:JSON.stringify({id:p.id,reason:reason.trim()})});await fundLoad();await fundLoadLedger();toast('تم إبطال الدفعة الخاطئة')}catch(e){alert('فشل الإلغاء: '+e.message)}
+ try{await authFetch('/fund/admin/void',{method:'POST',body:JSON.stringify({id:p.id,reason:reason.trim()})});await fundLoad();toast('تم إبطال الدفعة الخاطئة')}catch(e){alert('فشل الإلغاء: '+e.message)}
 }
-async function fundLoadLedger(){const target=document.getElementById('fundLedger');if(!target)return;try{const r=await authFetch('/fund/admin/ledger');target.textContent='مساهمات: '+(Number(r.contributionIncomeAgorot||0)/100).toFixed(2)+' ₪ | كسوة: '+(Number(r.clothingIncomeAgorot||0)/100).toFixed(2)+' ₪ | إجمالي المقبوضات: '+(Number(r.incomeAgorot||0)/100).toFixed(2)+' ₪ | المصروفات: '+(Number(r.expenseAgorot||0)/100).toFixed(2)+' ₪ | الرصيد: '+(Number(r.balanceAgorot||0)/100).toFixed(2)+' ₪';const history=document.getElementById('fundExpenses');if(history)history.replaceChildren(...(r.expenses||[]).slice(0,30).map(x=>{const d=document.createElement('div');d.textContent='#'+x.id+' · '+(x.kind==='debt'?'سداد دين':'مصروف تشغيل')+' · '+x.payee+' · '+(x.amount_agorot/100).toFixed(2)+' ₪ · '+x.description;return d}))}catch(e){target.textContent='تعذر تحميل الرصيد: '+e.message}}
-async function fundAddExpense(){const kind=document.getElementById('fundExpenseKind').value,payee=document.getElementById('fundExpensePayee').value.trim(),description=document.getElementById('fundExpenseDescription').value.trim(),amount=Number(document.getElementById('fundExpenseAmount').value),reference=document.getElementById('fundExpenseReference').value.trim();const amountAgorot=Math.round(amount*100);if(!payee||!description){alert('أدخل الجهة المستفيدة وسبب الصرف');return}if(!Number.isFinite(amount)||amountAgorot<=0||Math.abs(amount*100-amountAgorot)>0.001)return alert('أدخل مبلغاً صحيحاً');if(!confirm('اعتماد صرف '+amount.toFixed(2)+' ₪ من صندوق المخيم لصالح '+payee+'؟'))return;try{await authFetch('/fund/admin/expense',{method:'POST',body:JSON.stringify({kind,payee,description,amountAgorot,reference})});await fundLoadLedger();toast('تم تسجيل المصروف وخصمه من الرصيد')}catch(e){alert('تعذر تسجيل المصروف: '+e.message)}}
 function fundExport(){
  if(fundLoadedMonth!==fundMonthValue()){alert('حمّل كشف الشهر أولاً');return;}
  const month=fundLoadedMonth,selector=document.getElementById('fundExportScope');
  if(!selector){alert('تعذر العثور على اختيار نوع الكشف. حدّث الصفحة.');return;}
  const scope=selector.value;
- if(!['all','paid','unpaid','partial','outstanding','visible'].includes(scope)){alert('نوع الكشف غير صالح');return;}
- const titles={all:'جميع الأسر',paid:'الأسر المسددة',unpaid:'الأسر غير المسددة',partial:'الدفعات الجزئية',outstanding:'الأسر التي لم تستكمل السداد',visible:'نتائج البحث والفلترة'};
+ if(!['all','paid','unpaid','partial','outstanding','unknown','visible'].includes(scope)){alert('نوع الكشف غير صالح');return;}
+ const titles={all:'جميع الأسر',paid:'الأسر المسددة',unpaid:'الأسر غير المسددة',partial:'الدفعات الجزئية',outstanding:'الأسر التي لم تستكمل السداد',unknown:'إقامة بحاجة للمراجعة',visible:'نتائج البحث والفلترة'};
  const all=fundFamilies(),q=String(document.getElementById('fundSearch')?.value||'').trim();
  const filter=scope==='visible'?(document.getElementById('fundFilter')?.value||'all'):scope;
  const families=all.filter(f=>fundMatchesFilter(f,filter)&&(scope!=='visible'||f.name.includes(q)||f.id.includes(q)));
@@ -4670,7 +4765,7 @@ function fundExport(){
   ['إدارة مخيم أبو عريبان — كشف المساهمات الشهرية'],
   ['نوع الكشف: '+titles[scope]+' | الشهر: '+month+' | داخل المخيم 3 ₪، خارج المخيم 2 ₪'],
   ['تاريخ إصدار الكشف: '+new Date().toLocaleDateString('ar-PS')],
-  ['عدد الأسر في الكشف: '+families.length+' | مسدد: '+paid+' | جزئي: '+partial+' | غير مسدد: '+(families.length-paid-partial)+' | المحصّل: '+collected.toFixed(2)+' ₪'],
+  ['عدد الأسر في الكشف: '+families.length+' | مسدد: '+paid+' | جزئي: '+partial+' | غير مسدد: '+families.filter(f=>fundMatchesFilter(f,'unpaid')).length+' | إقامة بحاجة للمراجعة: '+families.filter(f=>fundMatchesFilter(f,'unknown')).length+' | المحصّل: '+collected.toFixed(2)+' ₪'],
   [],
   ['م','اسم رب الأسرة','رقم هوية الأسرة','الشهر','المطلوب (₪)','المدفوع (₪)','المتبقي (₪)','حالة السداد'],
   ...families.map((f,i)=>{const x=fundState(f);return [i+1,f.name,f.id,month,x.required===null?'غير محدد':x.required/100,x.total/100,x.remaining===null?'غير محدد':x.remaining/100,x.label];})
@@ -4717,7 +4812,7 @@ async function fundLoadWinterRequests(){
  }catch(e){const p=document.createElement('p');p.textContent='تعذر جلب الطلبات: '+e.message;panel.appendChild(p)}
 }
 
-// Separate clothing fee review: approved payments become income in the same fund ledger.
+// Separate clothing fee review: approved payments are recorded in the clothing receipts table.
 async function fundLoadClothingRequests(){
  const root=document.getElementById('fundMessage');if(!root)return;
  let panel=document.getElementById('winterClothingPanel');if(!panel){panel=document.createElement('section');panel.id='winterClothingPanel';panel.style.cssText='padding:14px;margin:12px 0;border:1px solid #aaa;border-radius:12px';root.parentElement.appendChild(panel)}
@@ -4726,48 +4821,13 @@ async function fundLoadClothingRequests(){
   if(!pending.length){const p=document.createElement('p');p.textContent='لا توجد طلبات معلقة';panel.appendChild(p);return}
   for(const r of pending){const line=document.createElement('div');line.style.cssText='padding:12px 0;border-bottom:1px solid #ddd;display:flex;flex-wrap:wrap;gap:8px;align-items:center';
    const info=document.createElement('span');info.textContent=(r.action==='void'?'إلغاء دفعة':'تحصيل كسوة')+' · '+r.child_name+' · 2 ₪';line.appendChild(info);
-   for(const decision of ['approved','rejected']){const btn=document.createElement('button');btn.className='btn';btn.textContent=decision==='approved'?'اعتماد':'رفض';btn.onclick=async()=>{const reason=prompt('سبب '+(decision==='approved'?'الاعتماد':'الرفض')+' (5 أحرف على الأقل)');if(!reason||reason.trim().length<5)return;try{await authFetch('/winter/admin/clothing',{method:'POST',body:JSON.stringify({eventId:r.event_id,decision,reason})});await fundLoadClothingRequests();await fundLoadLedger()}catch(e){alert('فشل الإجراء: '+e.message)}};line.appendChild(btn)}panel.appendChild(line)}
+   for(const decision of ['approved','rejected']){const btn=document.createElement('button');btn.className='btn';btn.textContent=decision==='approved'?'اعتماد':'رفض';btn.onclick=async()=>{const reason=prompt('سبب '+(decision==='approved'?'الاعتماد':'الرفض')+' (5 أحرف على الأقل)');if(!reason||reason.trim().length<5)return;try{await authFetch('/winter/admin/clothing',{method:'POST',body:JSON.stringify({eventId:r.event_id,decision,reason})});await fundLoadClothingRequests()}catch(e){alert('فشل الإجراء: '+e.message)}};line.appendChild(btn)}panel.appendChild(line)}
  }catch(e){const p=document.createElement('p');p.textContent='تعذر تحميل رسوم الكسوة: '+e.message;panel.appendChild(p)}
 }
 const winterClothingObserver=new MutationObserver(()=>{const root=document.getElementById('fundMessage');if(root&&!document.getElementById('winterClothingPanel'))fundLoadClothingRequests().catch(()=>{})});
 winterClothingObserver.observe(document.body,{childList:true,subtree:true});
 
 
-/* Fund diagnostics: read-only, authenticated via the existing administrator session. */
-async function fundRunDiagnostics(){
-  const output=document.getElementById('fundDiagnosticsOutput');
-  const button=document.getElementById('fundDiagnosticsButton');
-  if(!output)return;
-  if(button)button.disabled=true;
-  output.hidden=false;
-  output.textContent='جارٍ فحص استعلامات الصندوق للقراءة فقط…';
-  try{
-    const result=await authFetch('/fund/admin/diagnostics');
-    const checks=Array.isArray(result.checks)?result.checks:[];
-    const names={payments_table:'وجود جدول المساهمات',expenses_table:'وجود جدول المصروفات',clothing_table:'وجود جدول الكسوة',payments_total:'إجمالي المساهمات',expenses_total:'إجمالي المصروفات',clothing_total:'إجمالي الكسوة',expenses_recent:'آخر مصروف'};
-    const lines=checks.map(c=>{
-      const state=c.ok?(c.exists===false?'الجدول غير موجود':'سليم'):'فشل';
-      return (names[c.name]||c.name)+': '+state+(c.code?' ['+c.code+']':'')+(c.detail?' — '+c.detail:'');
-    });
-    output.textContent=lines.length?lines.join('\n'):'الخادم لم يُرجع نتائج للفحوصات.';
-  }catch(error){
-    output.textContent='تعذّر إجراء الفحص: '+(error?.message||'خطأ غير معروف')+(error?.code?' ['+error.code+']':'');
-  }finally{if(button)button.disabled=false;}
-}
-function fundInstallDiagnostics(){
-  const target=document.getElementById('fundLedger');
-  if(!target||document.getElementById('fundDiagnosticsButton'))return;
-  const container=document.createElement('div');
-  container.style.cssText='margin:12px 0;padding:12px;border:1px solid #cbd5e1;border-radius:12px;';
-  const button=document.createElement('button');
-  button.id='fundDiagnosticsButton';button.type='button';button.className='btn';
-  button.textContent='فحص صندوق المخيم (قراءة فقط)';button.addEventListener('click',fundRunDiagnostics);
-  const output=document.createElement('pre');output.id='fundDiagnosticsOutput';output.hidden=true;
-  output.dir='rtl';output.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.8;margin:10px 0 0;user-select:text;';
-  container.append(button,output);target.parentNode.insertBefore(container,target);
-}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fundInstallDiagnostics);
-else fundInstallDiagnostics();
 
 /* V80 — Historical-aid administrative decision. No historical records are removed. */
 (function(){

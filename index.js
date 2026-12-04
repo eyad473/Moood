@@ -1586,7 +1586,7 @@ async function fundSchemaInit(env) {
 // Residency is authoritative in sync_records; ambiguous values must never be billed automatically.
 function fundRateForResidence(value){const v=String(value||'').trim();return v==='داخل المخيم'?300:v==='خارج المخيم'?200:null;}
 async function fundFamilyRate(env,id){
- const rows=await env.DB.prepare(`SELECT json_extract(data_json, '$."داخل/خارج المخيم"') AS residence FROM sync_records WHERE deleted=0 AND json_valid(data_json) AND CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)=? LIMIT 100`).bind(id).all();
+ const rows=await env.DB.prepare(`SELECT json_extract(data_json, '$."داخل/خارج المخيم"') AS residence FROM sync_records WHERE deleted=0 AND json_valid(data_json) AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=? AND record_id LIKE 'r-%'`).bind(id).all();
  const values=new Set((rows.results||[]).map(r=>fundRateForResidence(r.residence)).filter(x=>x!==null));
  return values.size===1? [...values][0]:null;
 }
@@ -1602,109 +1602,60 @@ async function fundVoid(request,env){
  if(result.meta?.changes!==1)return json({ok:false,error:'تغيرت الدفعة أثناء العملية؛ حدّث الكشف'},409);
  return json({ok:true,id});
 }
-const fundLedgerSchemaTasks = new WeakMap();
-async function fundLedgerSchema(env){
- const db=env.DB;
- let task=fundLedgerSchemaTasks.get(db);
- if(task)return task;
- task=fundLedgerSchemaInit(env);
- fundLedgerSchemaTasks.set(db,task);
- try{await task;}catch(error){fundLedgerSchemaTasks.delete(db);throw error;}
-}
-async function fundLedgerSchemaInit(env){
- await fundSchema(env);
- await env.DB.prepare(`CREATE TABLE IF NOT EXISTS camp_fund_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL CHECK(kind IN ('debt','operating')),payee TEXT NOT NULL,description TEXT NOT NULL,amount_agorot INTEGER NOT NULL CHECK(amount_agorot>0),created_at INTEGER NOT NULL,created_by TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '')`).run();
- // Older deployed versions may already have the table with fewer columns.
- // Add only missing optional fields; never drop, replace, or reset existing transactions.
- const info=await env.DB.prepare('PRAGMA table_info(camp_fund_expenses)').all();
- const columns=new Set((info.results||[]).map(x=>x.name));
- for(const [name,sql] of [
-  // Legacy expense rows have no reliable category: keep them explicitly unclassified.
-  // New expense inserts always provide 'debt' or 'operating'.
-  ['kind',`ALTER TABLE camp_fund_expenses ADD COLUMN kind TEXT NOT NULL DEFAULT 'legacy'`],
-  ['reference',`ALTER TABLE camp_fund_expenses ADD COLUMN reference TEXT NOT NULL DEFAULT ''`],
-  ['created_by',`ALTER TABLE camp_fund_expenses ADD COLUMN created_by TEXT NOT NULL DEFAULT 'legacy'`]
- ]){
-  if(!columns.has(name)){
-   try{await env.DB.prepare(sql).run()}catch(e){
-    const check=await env.DB.prepare('PRAGMA table_info(camp_fund_expenses)').all();
-    if(!(check.results||[]).some(x=>x.name===name))throw e;
-   }
-  }
- }
-}
-// Read-only, admin-only financial diagnostics. No schema migration or writes.
-async function fundDiagnostics(request,env){
- const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
- const checks=[];
- const probes=[
-  ['payments_table',"SELECT name FROM sqlite_master WHERE type='table' AND name='camp_fund_payments'"],
-  ['expenses_table',"SELECT name FROM sqlite_master WHERE type='table' AND name='camp_fund_expenses'"],
-  ['clothing_table',"SELECT name FROM sqlite_master WHERE type='table' AND name='camp_fund_clothing_income'"],
-  ['payments_total','SELECT COALESCE(SUM(amount_agorot),0) AS total FROM camp_fund_payments WHERE voided_at IS NULL'],
-  ['expenses_total','SELECT COALESCE(SUM(amount_agorot),0) AS total FROM camp_fund_expenses WHERE voided_at IS NULL'],
-  ['clothing_total','SELECT COALESCE(SUM(amount_agorot),0) AS total FROM camp_fund_clothing_income WHERE voided_at IS NULL'],
-  ['expenses_recent','SELECT id,kind,amount_agorot,created_at,reference FROM camp_fund_expenses ORDER BY id DESC LIMIT 1']
- ];
- for(const [name,sql] of probes){
-  try{
-   const result=await env.DB.prepare(sql).first();
-   checks.push({name,ok:true,exists: name.endsWith('_table')?Boolean(result):undefined});
-  }catch(e){
-   const message=String(e?.message||e||'');
-   const code=/no such table/i.test(message)?'MISSING_TABLE':/no such column/i.test(message)?'MISSING_COLUMN':/exceeded|quota|row read limit/i.test(message)?'D1_QUOTA':'D1_QUERY_FAILED';
-   checks.push({name,ok:false,code,detail:message.slice(0,240)});
-  }
- }
- return json({ok:true,readOnly:true,checks});
-}
-async function fundLedger(request,env){
- const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
- await fundLedgerSchema(env);await winterClothingSchema(env);
- const [income,expense,rows,clothing]=await Promise.all([
- env.DB.prepare('SELECT COALESCE(SUM(amount_agorot),0) AS total FROM camp_fund_payments WHERE voided_at IS NULL').first(),
- env.DB.prepare('SELECT COALESCE(SUM(amount_agorot),0) AS total FROM camp_fund_expenses WHERE voided_at IS NULL').first(),
- env.DB.prepare("SELECT id, CASE WHEN kind IN ('debt','operating') THEN kind ELSE category END AS kind, payee, reason AS description, amount_agorot, created_at, reference FROM camp_fund_expenses WHERE voided_at IS NULL ORDER BY id DESC LIMIT 30").all(),
- env.DB.prepare('SELECT COALESCE(SUM(amount_agorot),0) AS total FROM camp_fund_clothing_income WHERE voided_at IS NULL').first()]);
- return json({ok:true,incomeAgorot:Number(income?.total||0)+Number(clothing?.total||0),contributionIncomeAgorot:Number(income?.total||0),clothingIncomeAgorot:Number(clothing?.total||0),expenseAgorot:Number(expense?.total||0),balanceAgorot:Number(income?.total||0)+Number(clothing?.total||0)-Number(expense?.total||0),expenses:rows.results||[]});
-}
-async function fundExpenseSave(request,env){
- const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
- let b;try{b=await request.json()}catch{return json({ok:false,error:'طلب غير صالح'},400)}
- const kind=String(b.kind||''),payee=String(b.payee||'').trim(),description=String(b.description||'').trim(),reference=String(b.reference||'').trim(),amount=Number(b.amountAgorot);
- if(!['debt','operating'].includes(kind)||payee.length<3||payee.length>150||description.length<8||description.length>500||reference.length>100||!Number.isSafeInteger(amount)||amount<1||amount>100000000)return json({ok:false,error:'بيانات المصروف غير صحيحة'},400);
- await fundLedgerSchema(env);await winterClothingSchema(env);
- // Conditional SQL INSERT enforces the balance against simultaneous expense submissions.
- const result=await env.DB.prepare(`INSERT INTO camp_fund_expenses(kind,category,payee,reason,amount_agorot,created_at,created_by,reference)
- SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COALESCE(SUM(amount_agorot),0) FROM camp_fund_payments WHERE voided_at IS NULL)+(SELECT COALESCE(SUM(amount_agorot),0) FROM camp_fund_clothing_income WHERE voided_at IS NULL)-(SELECT COALESCE(SUM(amount_agorot),0) FROM camp_fund_expenses WHERE voided_at IS NULL)>=?`).bind(kind,kind,payee,description,amount,Date.now(),auth.session.username||'admin',reference,amount).run();
- if(result.meta?.changes!==1)return json({ok:false,error:'الرصيد المتاح غير كافٍ، لم يُسجل المصروف'},409);
- return json({ok:true,id:result.meta?.last_row_id});
-}
 function fundMonth(v) { return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(v||"")) && String(v)>="2026-11"; }
 async function fundList(request,env) {
   const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
   const month=new URL(request.url).searchParams.get('month');
   if(!fundMonth(month))return json({ok:false,error:"شهر غير صالح"},400);
   await fundSchema(env);
-  const rows=await env.DB.prepare(`SELECT id,family_id,family_name,month,amount_agorot,note,created_at,created_by FROM camp_fund_payments WHERE month=? AND voided_at IS NULL ORDER BY created_at DESC,id DESC`).bind(month).all();
-  return json({ok:true,month,payments:rows.results||[]});
+  const [roster, rows] = await env.DB.batch([
+    env.DB.prepare(`WITH people AS (
+      SELECT TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)) AS id,
+        TRIM(json_extract(data_json, '$."اسم رب الأسرة"')) AS name,
+        TRIM(json_extract(data_json, '$."داخل/خارج المخيم"')) AS residence
+      FROM sync_records WHERE record_id LIKE 'r-%' AND deleted=0 AND json_valid(data_json)
+    )
+    SELECT id, MAX(NULLIF(name,'')) AS name,
+      COUNT(DISTINCT CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS rates,
+      MAX(CASE WHEN residence IN ('داخل المخيم','خارج المخيم') THEN residence END) AS residence
+    FROM people WHERE LENGTH(id)=9 AND id NOT GLOB '*[^0-9]*' GROUP BY id HAVING MAX(NULLIF(name,'')) IS NOT NULL`),
+    env.DB.prepare(`SELECT id,family_id,family_name,month,amount_agorot,note,created_at,created_by FROM camp_fund_payments WHERE month=? AND voided_at IS NULL ORDER BY created_at DESC,id DESC`).bind(month)
+  ]);
+  const payments = rows.results || [];
+  const families = new Map((roster.results || []).map(f => [f.id, {
+    id: f.id, name: f.name, required: f.rates === 1 ? fundRateForResidence(f.residence) : null
+  }]));
+  for (const payment of payments) {
+    if (!families.has(payment.family_id)) {
+      families.set(payment.family_id, {id:payment.family_id, name:payment.family_name, required:null});
+    }
+  }
+  return json({ok:true,month,families:[...families.values()],payments});
 }
 async function fundSave(request,env) {
   const auth=await fundAdmin(request,env);if(auth.error)return auth.error;
   let b;try{b=await request.json()}catch{return json({ok:false,error:"طلب غير صالح"},400)}
   const familyId=String(b.familyId||'').trim(), familyName=String(b.familyName||'').trim(),month=String(b.month||'');
-  const amount=Number(b.amountAgorot),note=String(b.note||'').trim();
-  if(!/^\d{9}$/.test(familyId)||familyName.length<3||familyName.length>200||!fundMonth(month)||!Number.isSafeInteger(amount)||amount<1||amount>1000000||note.length>500)return json({ok:false,error:"تحقق من رقم هوية الأسرة والاسم والشهر والمبلغ"},400);
+  const full=b.full===true,amount=Number(b.amountAgorot),note=String(b.note||'').trim();
+  if(!/^\d{9}$/.test(familyId)||familyName.length<3||familyName.length>200||!fundMonth(month)||(!full&&(!Number.isSafeInteger(amount)||amount<1||amount>1000000))||note.length>500)return json({ok:false,error:"تحقق من رقم هوية الأسرة والاسم والشهر والمبلغ"},400);
   await fundSchema(env);
   // Require a matching active family record from authoritative sync data, not just browser input.
-  const match=await env.DB.prepare(`SELECT record_id FROM sync_records WHERE deleted=0 AND json_valid(data_json) AND CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT)=? AND json_extract(data_json, '$."اسم رب الأسرة"')=? LIMIT 1`).bind(familyId,familyName).first();
+  const match=await env.DB.prepare(`SELECT record_id FROM sync_records WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%' AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=? AND TRIM(json_extract(data_json, '$."اسم رب الأسرة"'))=? LIMIT 1`).bind(familyId,familyName).first();
   const matched=!!match;
   if(!matched)return json({ok:false,error:"الأسرة غير موجودة في السجلات السحابية المطابقة. يرجى مزامنة بيانات الأسر أولاً."},409);
-  const existing=await env.DB.prepare(`SELECT COALESCE(SUM(amount_agorot),0) total FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL`).bind(familyId,month).first();
   const required=await fundFamilyRate(env,familyId);
   if(required===null)return json({ok:false,error:'إقامة الأسرة غير مؤكدة في السجلات؛ لا يمكن تحديد المساهمة'},409);
-  if(Number(existing?.total||0)+amount>required)return json({ok:false,error:"المبلغ يتجاوز المساهمة المطلوبة لهذا الشهر. راجع الدفعات السابقة."},409);
-  const result=await env.DB.prepare(`INSERT INTO camp_fund_payments(family_id,family_name,month,amount_agorot,note,created_at,created_by) VALUES(?,?,?,?,?,?,?)`).bind(familyId,familyName,month,amount,note,Date.now(),auth.session.username||'admin').run();
+  const expected = b.expectedAgorot === undefined ? null : Number(b.expectedAgorot);
+  const payment = full ? expected : amount;
+  if(!Number.isSafeInteger(payment)||payment<1||payment>required)return json({ok:false,error:'راجع المبلغ المتبقي للأسرة'},409);
+  const result=await env.DB.prepare(`WITH due AS (
+    SELECT ? - COALESCE(SUM(amount_agorot),0) AS remaining FROM camp_fund_payments
+    WHERE family_id=? AND month=? AND voided_at IS NULL
+  )
+  INSERT INTO camp_fund_payments(family_id,family_name,month,amount_agorot,note,created_at,created_by)
+  SELECT ?,?,?,?,?,?,? FROM due WHERE remaining>=? AND (? IS NULL OR remaining=?)`)
+    .bind(required,familyId,month,familyId,familyName,month,payment,note,Date.now(),auth.session.username||'admin',payment,expected,expected).run();
+  if(result.meta?.changes!==1)return json({ok:false,error:'تغيّر المتبقي أو المبلغ يتجاوزه. حدّث الكشف وراجع الدفعات'},409);
   return json({ok:true,id:result.meta?.last_row_id||null});
 }
 
@@ -1724,7 +1675,10 @@ async function fundAutoApply(env,eventId){
   if(matches.size!==1)return;
   const [familyId,familyName]=[...matches.entries()][0];
   if(await fundFamilyRate(env,familyId)!==Number(event.amount_agorot))return;
-  const month=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Gaza',year:'numeric',month:'2-digit'}).format(new Date(Number(event.notification_time)));
+  const date=new Date(Number(event.notification_time));
+  if(!Number.isFinite(date.getTime()))return;
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Gaza',year:'numeric',month:'2-digit'}).formatToParts(date);
+  const month=parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
   if(!fundMonth(month))return;
   const t=Date.now();
   // A single D1 batch is transactional. The conditional INSERT enforces the monthly cap.
@@ -2126,9 +2080,6 @@ export default {
       if (url.pathname === "/fund/admin/list" && request.method === "GET") return await fundList(request,env);
       if (url.pathname === "/fund/admin/payment" && request.method === "POST") return await fundSave(request,env);
       if (url.pathname === "/fund/admin/void" && request.method === "POST") return await fundVoid(request,env);
-      if (url.pathname === "/fund/admin/diagnostics" && request.method === "GET") return await fundDiagnostics(request,env);
-      if (url.pathname === "/fund/admin/ledger" && request.method === "GET") return await fundLedger(request,env);
-      if (url.pathname === "/fund/admin/expense" && request.method === "POST") return await fundExpenseSave(request,env);
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "POST") return await saveAnnouncement(request, env);
