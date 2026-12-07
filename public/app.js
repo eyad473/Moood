@@ -3136,7 +3136,8 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
       try{
         // Manual primary action is pull-only: never rebuild/push local pending changes here.
         const snap=await syncFetchAuthoritativeSnapshot();
-        if(!Array.isArray(snap.records)||!Number.isFinite(Number(snap.serverCount))||snap.records.length!==Number(snap.serverCount)){
+        const countKnown=snap.serverCount!==null&&snap.serverCount!==undefined;
+        if(!Array.isArray(snap.records)||(countKnown&&(!Number.isFinite(Number(snap.serverCount))||snap.records.length!==Number(snap.serverCount)))){
           throw Error("لم تكتمل قراءة سجلات D1؛ لم تتغير البيانات المحلية.");
         }
         const localIds=new Set(data.map(r=>r?.__syncId).filter(Boolean));
