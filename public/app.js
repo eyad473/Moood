@@ -4545,6 +4545,54 @@ function recoveryC3WidowReview(){const p=document.getElementById('recoveryC3Wido
  candidates.slice(0,100).forEach(x=>{const line=document.createElement('div');line.textContent=x.family+' — '+x.name+' — العمر: '+(x.age??'غير معروف');p.append(line)});
 }
 
+// V73: refresh authoritative metadata, then safely add cloud records missing on the primary device.
+async function refreshAuthoritativeMetaAndSync(){
+ const status=document.getElementById('authoritativeRefreshStatus');
+ const button=document.getElementById('authoritativeRefreshBtn');
+ if(!status)return;
+ if(button)button.disabled=true;
+ status.textContent='جارٍ التحقق من صلاحية الحساب الرئيسي...';
+ try{
+  await fetchSyncRole(true);
+  if(!syncRole.isPrimary)throw Error('هذه العملية متاحة للحساب الرئيسي فقط.');
+  if(syncLoadPending().length||syncBuildChanges().length)throw Error('توجد تعديلات محلية غير مرفوعة. ارفعها أو عالجها أولاً؛ لم يتم تغيير البيانات.');
+  status.textContent='جارٍ فحص عدد السجلات النشطة في السحابة...';
+  const report=await syncFetch('/sync/admin/refresh-authoritative-meta',{method:'POST',body:JSON.stringify({})});
+  if(!report||report.ok!==true||report.applied!==false||!Number.isFinite(Number(report.actualActiveCount)))throw Error('تعذر الحصول على تقرير موثوق من الخادم.');
+  const actual=Number(report.actualActiveCount), before=Number(report.before?.generation||0);
+  if(!confirm('تأكيد تحديث فهرس البيانات؟\nالسجلات النشطة في D1: '+actual+'\nجيل البيانات الحالي: '+before+'\nسيتم تحديث بيانات الفهرس فقط، ثم إضافة السجلات السحابية غير الموجودة محلياً دون استبدال السجلات الحالية.'))return;
+  status.textContent='جارٍ تحديث الفهرس المرجعي...';
+  const applied=await syncFetch('/sync/admin/refresh-authoritative-meta',{method:'POST',body:JSON.stringify({confirm:'REFRESH_AUTHORITATIVE_META'})});
+  if(!applied||applied.ok!==true||applied.applied!==true)throw Error(applied?.error||'لم يؤكد الخادم تحديث الفهرس.');
+  status.textContent='تم تحديث الفهرس. جارٍ جلب لقطة السحابة والتحقق منها...';
+  const snap=await syncFetchAuthoritativeSnapshot();
+  if(snap.records.length!==actual||Number(snap.serverCount)!==actual)throw Error('عدد السجلات في اللقطة لا يطابق العدد الفعلي؛ لم تُضف أي بيانات محلياً.');
+  const existing=new Set(data.map(r=>r.__syncId).filter(Boolean));
+  const additions=[];
+  for(const item of snap.records){
+   if(!item?.recordId||existing.has(item.recordId))continue;
+   const row=structuredClone(item.data||{});
+   row.__syncId=item.recordId;
+   row.__syncVersion=Number(item.version||0);
+   additions.push(row);
+   existing.add(item.recordId);
+  }
+  if(additions.length){
+   data=data.concat(additions);
+   renumber();
+   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+   syncSaveShadow(data);
+   rebuildFilters();
+   renderAll();
+  }
+  localStorage.setItem(AUTH_GEN_KEY,String(Number(snap.generation||applied.after?.generation||0)));
+  status.textContent='اكتملت العملية بنجاح. عدد السجلات النشطة في السحابة: '+actual+'؛ السجلات الجديدة المضافة لهذا الجهاز: '+additions.length+'. لم يتم استبدال أو حذف أي سجل محلي.';
+  if(typeof refreshSyncCenter==='function')await refreshSyncCenter();
+ }catch(e){
+  status.textContent='لم تكتمل العملية: '+(e.message||'خطأ غير معروف')+'. لم تُنفذ أي عملية حذف أو استبدال للسجلات المحلية.';
+ }finally{if(button)button.disabled=false;}
+}
+
 // Phase D1: read-only integrity summary; textContent prevents untrusted record IDs being interpreted as HTML.
 async function integrityD1Load(){
  const status=document.getElementById('integrityD1Status'),out=document.getElementById('integrityD1Results');
