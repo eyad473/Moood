@@ -1601,6 +1601,12 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
  <p id="integrityD1Status" class="muted" role="status" aria-live="polite">يتطلب الحساب الرئيسي.</p>
  <div id="integrityD1Results" style="overflow-wrap:anywhere"></div>
 </div>
+<div class="sync-panel no-print" id="authoritativeRefreshPanel" style="margin-top:16px;border:1px solid #cbd5e1;border-radius:14px;padding:15px;background:var(--card,#fff)">
+ <b>تحديث فهرس البيانات وإعادة المزامنة</b>
+ <p class="muted">للحساب الرئيسي فقط. يفحص العدد الفعلي في D1، ويحدّث بيانات الفهرس، ثم يضيف السجلات السحابية غير الموجودة على هذا الجهاز دون استبدال السجلات المحلية أو حذفها.</p>
+ <button type="button" class="btn primary" id="authoritativeRefreshBtn" onclick="refreshAuthoritativeMetaAndSync()">تحديث الفهرس وجلب السجلات المفقودة</button>
+ <p id="authoritativeRefreshStatus" class="muted" role="status" aria-live="polite">يتطلب الحساب الرئيسي. لن تعمل العملية عند وجود تعديلات محلية معلّقة.</p>
+</div>
 <div class="sync-panel no-print" id="recoveryC2Panel" style="margin-top:16px;border:1px solid #cbd5e1;border-radius:14px;padding:15px;background:var(--card,#fff)">
   <div><b>مركز البحث عن السجلات المفقودة — المرحلة C2</b><p class="muted">بحث إداري للقراءة فقط في السحابة وسجل العمليات والنسخ الاحتياطية. لا يحذف أو يستعيد أو يغيّر أي سجل.</p></div>
   <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
