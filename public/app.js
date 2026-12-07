@@ -4555,12 +4555,50 @@ async function refreshAuthoritativeMetaAndSync(){
  try{
   await fetchSyncRole(true);
   if(!syncRole.isPrimary)throw Error('هذه العملية متاحة للحساب الرئيسي فقط.');
-  if(syncLoadPending().length||syncBuildChanges().length)throw Error('توجد تعديلات محلية غير مرفوعة. ارفعها أو عالجها أولاً؛ لم يتم تغيير البيانات.');
-  status.textContent='جارٍ فحص عدد السجلات النشطة في السحابة...';
+
+  // Verify against the authoritative cloud snapshot, not the local shadow/queue counters.
+  status.textContent='جارٍ مطابقة السجلات المحلية مع D1 للتحقق من وجود تعديلات فعلية...';
+  await syncFlushPending();
+  const snapBefore=await syncFetchAuthoritativeSnapshot();
+  if(!Array.isArray(snapBefore.records)||!Number.isFinite(Number(snapBefore.serverCount))||snapBefore.records.length!==Number(snapBefore.serverCount)){
+   throw Error('تعذر التحقق الكامل من نسخة D1؛ لم يتم تغيير أي بيانات.');
+  }
+  const cloudById=new Map(snapBefore.records.map(x=>[x.recordId,x]));
+  const localById=new Map(data.filter(r=>r?.__syncId).map(r=>[r.__syncId,r]));
+  const actualLocalChanges=[];
+  for(const row of data){
+   const id=row?.__syncId;
+   if(!id)continue;
+   const cloud=cloudById.get(id);
+   if(!cloud||syncComparable(row)!==syncComparable(cloud.data||{}))actualLocalChanges.push(id);
+  }
+  const queue=syncLoadPending();
+  const realQueued=[];
+  for(const item of queue){
+   if(!item?.recordId){realQueued.push(item);continue;}
+   const cloud=cloudById.get(item.recordId);
+   if(item.operation==='delete'){
+    if(cloud)realQueued.push(item);
+   }else if(item.operation==='upsert'){
+    const local=localById.get(item.recordId);
+    if(!local||!cloud||syncComparable(local)!==syncComparable(cloud.data||{}))realQueued.push(item);
+   }else realQueued.push(item);
+  }
+  if(actualLocalChanges.length||realQueued.length){
+   throw Error('تم العثور على تعديلات فعلية تحتاج معالجة: '+actualLocalChanges.length+' سجل محلي غير مطابق للسحابة، و'+realQueued.length+' عملية معلّقة مؤكدة. لم يتم تغيير البيانات.');
+  }
+
+  // Cloud confirms every local row is already uploaded. The old shadow/queue are stale bookkeeping only.
+  syncSaveShadow(data);
+  syncSavePending([]);
+  await syncFlushPending();
+
+  status.textContent='تم التأكد أن البيانات المحلية مرفوعة. جارٍ فحص عدد السجلات النشطة في السحابة...';
   const report=await syncFetch('/sync/admin/refresh-authoritative-meta',{method:'POST',body:JSON.stringify({})});
   if(!report||report.ok!==true||report.applied!==false||!Number.isFinite(Number(report.actualActiveCount)))throw Error('تعذر الحصول على تقرير موثوق من الخادم.');
   const actual=Number(report.actualActiveCount), before=Number(report.before?.generation||0);
-  if(!confirm('تأكيد تحديث فهرس البيانات؟\nالسجلات النشطة في D1: '+actual+'\nجيل البيانات الحالي: '+before+'\nسيتم تحديث بيانات الفهرس فقط، ثم إضافة السجلات السحابية غير الموجودة محلياً دون استبدال السجلات الحالية.'))return;
+  if(actual!==Number(snapBefore.serverCount))throw Error('تغير عدد سجلات D1 أثناء الفحص؛ أعد المحاولة. لم تتم إضافة أو حذف أي بيانات.');
+  if(!confirm('تأكيد تحديث فهرس البيانات؟\nالسجلات النشطة في D1: '+actual+'\nجيل البيانات الحالي: '+before+'\nتم التحقق أن السجلات المحلية الحالية مرفوعة. ستتم إضافة السجلات السحابية الناقصة فقط دون استبدال السجلات الحالية.'))return;
   status.textContent='جارٍ تحديث الفهرس المرجعي...';
   const applied=await syncFetch('/sync/admin/refresh-authoritative-meta',{method:'POST',body:JSON.stringify({confirm:'REFRESH_AUTHORITATIVE_META'})});
   if(!applied||applied.ok!==true||applied.applied!==true)throw Error(applied?.error||'لم يؤكد الخادم تحديث الفهرس.');
@@ -4586,11 +4624,14 @@ async function refreshAuthoritativeMetaAndSync(){
    renderAll();
   }
   localStorage.setItem(AUTH_GEN_KEY,String(Number(snap.generation||applied.after?.generation||0)));
-  status.textContent='اكتملت العملية بنجاح. عدد السجلات النشطة في السحابة: '+actual+'؛ السجلات الجديدة المضافة لهذا الجهاز: '+additions.length+'. لم يتم استبدال أو حذف أي سجل محلي.';
-  if(typeof refreshSyncCenter==='function')await refreshSyncCenter();
+  status.textContent='اكتملت العملية بنجاح. عدد السجلات النشطة في السحابة: '+actual+'؛ السجلات الجديدة المضافة لهذا الجهاز: '+additions.length+'. لم يتم حذف أو استبدال أي سجل محلي.';
+  if(typeof refreshSyncCenter==='function')refreshSyncCenter();
  }catch(e){
-  status.textContent='لم تكتمل العملية: '+(e.message||'خطأ غير معروف')+'. لم تُنفذ أي عملية حذف أو استبدال للسجلات المحلية.';
- }finally{if(button)button.disabled=false;}
+  console.error('Authoritative refresh failed:',e);
+  status.textContent='لم تكتمل العملية: '+(e?.message||'حدث خطأ غير معروف')+'؛ لم تُنفذ أي عملية حذف أو استبدال للسجلات المحلية.';
+ }finally{
+  if(button)button.disabled=false;
+ }
 }
 
 // Phase D1: read-only integrity summary; textContent prevents untrusted record IDs being interpreted as HTML.
