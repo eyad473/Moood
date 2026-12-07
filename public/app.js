@@ -3121,7 +3121,63 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
       if(showToast)toast("السحابة متصلة والبيانات متاحة");return h;
     }catch(e){set("syncStatusValue","غير متصل");set("syncStatusSub","سيتم الاحتفاظ بالبيانات محلياً");set("syncCloudRecords","—");set("syncCloudFamilies",familyMap().size.toLocaleString('ar-EG'));set("syncLatestSeq","—");set("syncPending",String(syncBuildChanges().length));set("dashCloudStatus","غير متصل");set("dashCloudMeta","البيانات المحلية محفوظة");if(showToast)toast("تعذر الاتصال بالسحابة حالياً");return null;}
   };
-  window.syncCenterNow=async function(){try{await fetchSyncRole(true);await syncOnlineReconcile("manual");await refreshSyncCenter(false);toast(syncRole.isPrimary?"تمت المزامنة وفحص السحابة":"تم تحديث الجهاز من السحابة — هذا الجهاز للعرض فقط");}catch(e){await refreshSyncCenter(false);toast(`تعذر إتمام المزامنة: ${e?.message||"خطأ غير معروف"}`);}};
+  window.syncCenterNow=async function(){
+    try{
+      await fetchSyncRole(true);
+      if(!navigator.onLine)throw Error("لا يوجد اتصال بالإنترنت.");
+      if(!syncRole.isPrimary){
+        await syncOnlineReconcile("manual");
+        await refreshSyncCenter(false);
+        toast("تم تحديث الجهاز من السحابة — هذا الجهاز للعرض فقط");
+        return;
+      }
+      if(syncBusy)throw Error("توجد عملية مزامنة جارية؛ انتظر قليلًا ثم أعد المحاولة.");
+      syncBusy=true;
+      try{
+        // Manual primary action is pull-only: never rebuild/push local pending changes here.
+        const snap=await syncFetchAuthoritativeSnapshot();
+        if(!Array.isArray(snap.records)||!Number.isFinite(Number(snap.serverCount))||snap.records.length!==Number(snap.serverCount)){
+          throw Error("لم تكتمل قراءة سجلات D1؛ لم تتغير البيانات المحلية.");
+        }
+        const localIds=new Set(data.map(r=>r?.__syncId).filter(Boolean));
+        const addedRows=[];
+        const cloudActiveIds=new Set(snap.records.map(x=>x.recordId).filter(Boolean));
+        for(const item of snap.records){
+          if(!item?.recordId||localIds.has(item.recordId))continue;
+          const row=structuredClone(item.data||{});
+          if(!row||typeof row!=="object"||!Object.keys(row).length)continue;
+          row.__syncId=item.recordId;
+          row.__syncVersion=Number(item.version||0);
+          addedRows.push(row);
+          localIds.add(item.recordId);
+        }
+        if(addedRows.length){
+          data=data.concat(addedRows);
+          renumber();
+          localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+          const shadowIds=new Set(syncShadow.map(r=>r.__syncId));
+          for(const row of addedRows){
+            if(!shadowIds.has(row.__syncId)){syncShadow.push(structuredClone(row));shadowIds.add(row.__syncId);}
+          }
+          localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));
+          rebuildFilters();
+          renderAll();
+        }
+        // Active records confirmed by D1 are no longer local deletion tombstones.
+        const explicit=syncReadIdSet(SYNC_EXPL_DEL_KEY);
+        const dedup=syncReadIdSet(SYNC_DEDUP_REMOVED_KEY);
+        for(const id of cloudActiveIds){explicit.delete(id);dedup.delete(id);}
+        syncWriteIdSet(SYNC_EXPL_DEL_KEY,explicit);
+        syncWriteIdSet(SYNC_DEDUP_REMOVED_KEY,dedup);
+        localStorage.setItem(AUTH_GEN_KEY,String(Number(snap.generation||0)));
+        await refreshSyncCenter(false);
+        toast("اكتمل جلب التحديثات: أُضيف "+addedRows.length+" سجلًا من D1 دون رفع أو حذف أو استبدال أي سجل محلي.");
+      }finally{syncBusy=false;}
+    }catch(e){
+      try{await refreshSyncCenter(false)}catch(_e){}
+      toast("تعذر جلب التحديثات: "+(e?.message||"خطأ غير معروف"));
+    }
+  };
 
   // Extend view behavior for sync center.
   const baseShowView=window.showView;
