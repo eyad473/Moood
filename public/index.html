@@ -46,12 +46,7 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 #familyIntake .cardhead{display:flex;flex-direction:column;align-items:stretch;gap:12px}#familyIntake .cardhead .actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .cardhead .actions>*{flex:1;white-space:normal;text-align:center}#familyIntake .fi-list{display:grid;gap:12px}#familyIntake .fi-count{font-size:13px;color:var(--muted);margin:0}#familyIntake .fi-card{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:12px;min-width:0}#familyIntake .fi-header{display:flex;align-items:center;justify-content:space-between;gap:8px}#familyIntake .fi-header h3{font-size:16px;margin:0 0 6px;overflow-wrap:anywhere}#familyIntake .fi-status{display:inline-block;background:var(--fi-status-bg);color:var(--fi-status);border-radius:8px;padding:3px 8px;font-size:12px;margin:0}#familyIntake .fi-ref{display:block;direction:ltr;text-align:right;color:var(--muted);font-size:11px;margin-top:5px}#familyIntake .fi-header button{flex-shrink:0;font-size:13px;padding:8px 12px}#familyIntake .fi-content:not(:empty){display:grid;gap:10px;margin-top:12px}#familyIntake .fi-group{background:var(--fi-soft);border-radius:12px;padding:12px;min-width:0}#familyIntake .fi-group h4{font-size:15px;margin:0 0 8px;color:var(--text);border-inline-start:3px solid var(--fi-accent);padding-inline-start:8px}#familyIntake .fi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}#familyIntake .fi-field{min-width:0;padding:6px 0;border-bottom:1px solid var(--line)}#familyIntake .fi-field dt{font-size:12px;line-height:1.5;margin:0}#familyIntake .fi-field dd{font-size:14px;font-weight:600;line-height:1.6;margin:3px 0 0;color:var(--text);overflow-wrap:anywhere}#familyIntake .fi-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#familyIntake .fi-actions select{grid-column:1/-1;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;padding:8px}#familyIntake .fi-actions button{white-space:normal;min-height:44px;font-size:14px}#familyIntake .fi-actions button:not(.primary){color:#b91c1c}html[data-theme=dark] #familyIntake .fi-actions button:not(.primary){color:#fca5a5}
 </style>
 <style>
-#familyUpdates{min-width:0;max-width:100%;overflow-x:hidden}
-#familyUpdates .card,#familyUpdates .fu-admin,#familyUpdates .fu-admin>*{min-width:0;max-width:100%;box-sizing:border-box}
 #familyUpdates .fu-admin{display:grid;gap:14px}
-#familyUpdates .fu-row>*{min-width:0;max-width:100%}
-#familyUpdates input,#familyUpdates select{width:auto;box-sizing:border-box}
-@media(max-width:600px){#familyUpdates .card{padding:12px!important}#familyUpdates .fu-row{display:grid;grid-template-columns:minmax(0,1fr);width:100%}#familyUpdates .fu-row input,#familyUpdates .fu-row select,#familyUpdates .fu-row button{width:100%;min-width:0;font-size:16px}#familyUpdates .fu-request{overflow-wrap:anywhere}#familyUpdates .fu-code{font-size:25px;letter-spacing:4px}}
 #familyUpdates .fu-admin>.card{padding:16px;border:1px solid var(--border,#dbe3ec);border-radius:14px}
 #familyUpdates .fu-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:10px 0}
 #familyUpdates input,#familyUpdates select{font:inherit;padding:11px;border:1px solid var(--border,#cbd5e1);border-radius:10px;min-height:44px;max-width:100%}
@@ -60,6 +55,17 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 #familyUpdates .fu-request{border:1px solid var(--border,#dbe3ec);padding:13px;border-radius:12px;margin:10px 0}
 #familyUpdates .fu-change{border-inline-start:3px solid #4b8bb9;padding:8px 12px;margin:8px 0;background:var(--surface-2,#f7f9fb);border-radius:8px}
 #familyUpdates .fu-change p{margin:5px 0;font-size:13px}
+</style>
+<style id="family-updates-mobile-fix">
+#familyUpdates{min-width:0;overflow-x:hidden}
+#familyUpdates .fu-admin,#familyUpdates .fu-admin *{box-sizing:border-box;min-width:0}
+#familyUpdates .fu-admin>.card{width:100%;max-width:100%;overflow:hidden}
+#familyUpdates .fu-row{width:100%;align-items:stretch}
+#familyUpdates .fu-row input,#familyUpdates .fu-row select{flex:1 1 100%;width:100%;max-width:100%;min-width:0}
+#familyUpdates .fu-row button{flex:1 1 100%;width:100%;max-width:100%;white-space:normal}
+#familyUpdates .fu-request,#familyUpdates .fu-change{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+#familyUpdates .fu-code{letter-spacing:4px;overflow-wrap:anywhere}
+@media(min-width:560px){#familyUpdates .fu-row input,#familyUpdates .fu-row select{flex:1 1 220px;width:auto}#familyUpdates .fu-row button{flex:0 0 auto;width:auto}}
 </style>
 </head>
 <body>
