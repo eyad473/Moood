@@ -1,39 +1,337 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#102a43"><title>نموذج تحديث بيانات الأسرة | Moood</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2f4a">
+<meta name="robots" content="noindex">
+<title>تحديث بيانات الأسرة | إدارة مخيم أبو عريبان</title>
 <style>
-@font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2')}@font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-600.woff2');font-weight:600}
-:root{font-family:IBM,Arial,sans-serif;color:#172b4d;background:#f3f6fa;font-synthesis:none}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(150deg,#edf4fb,#f7f9fc 55%,#edf3f8)}.top{background:#102a43;color:white;padding:22px 18px 30px}.topin,.wrap{max-width:760px;margin:auto}.brand{font-weight:600;font-size:20px;letter-spacing:.2px}.top p{margin:8px 0 0;color:#d7e4ef;font-size:14px}.wrap{padding:0 14px 40px;margin-top:-14px}.panel{background:white;border:1px solid #e4eaf0;border-radius:18px;padding:20px;margin-bottom:14px;box-shadow:0 8px 28px #18334d0b}.panel h1{font-size:21px;margin:0 0 8px}.muted{color:#66788a;font-size:14px;line-height:1.8}.field{margin:15px 0}.field label{display:block;font-weight:600;font-size:14px;margin-bottom:7px}.field input,.field textarea{width:100%;border:1px solid #cbd5e1;border-radius:11px;padding:12px 13px;font:inherit;font-size:16px;background:#fff;color:#172b4d;min-height:48px}.field textarea{min-height:80px;resize:vertical}.field input:focus,.field textarea:focus{outline:3px solid #dbeafe;border-color:#3974b8}.btn{border:0;border-radius:11px;background:#1769aa;color:white;font:600 15px IBM;padding:13px 18px;min-height:48px;cursor:pointer}.btn:disabled{opacity:.55;cursor:wait}.btn.secondary{background:#edf3f8;color:#24415b}.btn.danger{background:#fff0f0;color:#a52b2b}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.notice{padding:12px 14px;border-radius:11px;background:#eff6ff;color:#24527c;font-size:14px;line-height:1.8}.error{background:#fff0f0;color:#9b2525}.success{background:#ecfdf3;color:#17633b}.record{border:1px solid #e2e8f0;border-radius:14px;padding:15px;margin:13px 0}.recordhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.recordhead h3{margin:0;font-size:16px}.record small{color:#64748b}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.grid .field{margin:10px 0}.field input[readonly]{background:#f1f5f9;color:#64748b}.delrow{display:flex;align-items:center;gap:8px;color:#a52b2b;font-size:14px;margin-top:10px}.delrow input{width:18px;height:18px}.hidden{display:none!important}.tag{display:inline-block;background:#eaf3fb;color:#24527c;padding:4px 9px;border-radius:99px;font-size:12px}.footer{text-align:center;color:#728196;font-size:12px;padding:18px}@media(max-width:560px){.grid{grid-template-columns:1fr}.panel{padding:16px}.top{padding-top:18px}}
-</style></head>
+@font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2');font-display:swap}
+@font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-600.woff2');font-weight:600;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;font-family:IBM,Tahoma,Arial,sans-serif;background:#f2f5f9;color:#16283c;line-height:1.7}
+.top{background:#0f2f4a;color:#fff;padding:18px 16px 44px}
+.in{max-width:720px;margin:auto}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:48px;height:48px;border-radius:12px;background:#fff;object-fit:contain}
+.brand b{display:block;font-size:17px}.brand span{font-size:13px;color:#c5d6e6}
+main{max-width:720px;margin:-28px auto 0;padding:0 12px 32px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff;border-radius:14px;padding:10px;box-shadow:0 6px 20px #0f2f4a14;margin:0 0 12px;list-style:none}
+.steps li{text-align:center;font-size:12px;color:#7a8a9b;border-top:3px solid #e1e8ef;padding-top:6px}
+.steps li.on{color:#0f2f4a;font-weight:600;border-color:#1769aa}
+.card{background:#fff;border:1px solid #e2e9f0;border-radius:16px;padding:18px;margin-bottom:12px}
+h1{font-size:20px;margin:0 0 6px}h2{font-size:16px;margin:0}
+p{margin:0}.muted{color:#617386;font-size:14px}
+.field{margin-top:14px}.field label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;min-height:48px;padding:10px 12px;border:1px solid #c9d5e1;border-radius:11px;font:inherit;font-size:16px;background:#fff;color:inherit}
+.field textarea{min-height:84px;resize:vertical}
+.field :focus{outline:3px solid #cfe3f6;border-color:#1769aa}
+.field [readonly]{background:#f1f4f8;color:#617386}
+.field.changed input,.field.changed select,.field.changed textarea{border-color:#1769aa;background:#f2f8fd}
+#code{letter-spacing:8px;text-align:center;font-size:22px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.wide{grid-column:1/-1}
+@media(max-width:560px){.grid{grid-template-columns:1fr}}
+.btn{border:0;border-radius:11px;min-height:48px;padding:10px 18px;font:600 15px IBM,Tahoma,sans-serif;background:#1769aa;color:#fff;cursor:pointer}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.alt{background:#eaf1f8;color:#173b5a}
+.btn.warn{background:#fdf0f0;color:#a12a2a}
+.btn.full{width:100%;margin-top:16px}
+.actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.actions .btn{flex:1}
+.notice{margin-top:12px;padding:11px 14px;border-radius:11px;font-size:14px;background:#eef6ff;color:#1e4e78}
+.notice.error{background:#fdf0f0;color:#962424}.notice.ok{background:#ebf9f1;color:#14603a}
+details.card{padding:0}
+details.card>summary{cursor:pointer;padding:15px 18px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary small{display:block;color:#617386;font-size:13px}
+details.card>summary::after{content:'▾';color:#1769aa}details.card[open]>summary::after{content:'▴'}
+.body{padding:0 18px 18px;border-top:1px solid #edf1f5}
+.sub{margin-top:18px;font-size:13px;font-weight:600;color:#1769aa}
+.del{display:flex;gap:10px;align-items:center;margin-top:16px;color:#a12a2a;font-size:14px;min-height:44px}
+.del input{width:20px;height:20px}
+.summary{margin-top:12px;border-inline-start:3px solid #1769aa;padding:4px 12px;overflow-wrap:anywhere;font-size:14px}
+.ref{font-size:26px;font-weight:600;letter-spacing:2px;direction:ltr;margin:10px 0}
+.center{text-align:center}
+[hidden]{display:none!important}
+.rights{margin-top:18px;background:#0f2f4a;color:#c5d6e6;border-radius:16px;border-top:3px solid #c9a24a;padding:18px 16px;text-align:center;font-size:12px;line-height:1.9}
+.rights .own{color:#fff;font-size:15px;font-weight:600}.rights strong{color:#e6c36a}
+</style>
+</head>
 <body>
-<header class="top"><div class="topin"><div class="brand">Moood · مخيم أبو عريبان</div><p>خدمة إلكترونية لتحديث بيانات الأسرة المسجلة</p></div></header>
-<main class="wrap">
-<section class="panel" id="verifyPanel"><h1>نموذج تحديث بيانات الأسرة</h1><p class="muted">أدخل رقم هوية رب الأسرة ورمز التحديث المكوّن من 6 أرقام الذي استلمته من إدارة المخيم.</p>
-<div class="field"><label for="familyId">رقم هوية رب الأسرة</label><input id="familyId" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="أدخل رقم الهوية"></div>
-<div class="field"><label for="code">رمز التحديث</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" dir="ltr"></div>
-<button class="btn" id="verifyBtn">عرض بيانات أسرتي</button><div id="verifyMsg" class="notice hidden" role="status"></div></section>
-<section class="panel hidden" id="dataPanel"><h1>بيانات الأسرة المسجلة</h1><p class="muted">راجع البيانات وعدّل المطلوب فقط. لا يتم تغيير السجل الأصلي عند الإرسال؛ يصل طلبك إلى إدارة المخيم للمراجعة.</p><div id="records"></div>
-<div class="actions"><button class="btn secondary" id="addPerson">＋ إضافة فرد</button><button class="btn" id="reviewBtn">مراجعة وإرسال الطلب</button></div><div id="submitMsg" class="notice hidden" role="status"></div></section>
-<section class="panel hidden" id="reviewPanel"><h1>مراجعة التغييرات</h1><p class="muted">هذه قائمة بما سيُرسل إلى الإدارة. راجعها قبل التأكيد.</p><div id="reviewSummary"></div><div class="actions"><button class="btn secondary" id="backBtn">العودة للتعديل</button><button class="btn" id="submitBtn">تأكيد إرسال الطلب</button></div><div id="reviewMsg" class="notice hidden" role="status"></div></section>
-<div class="footer">جميع الحقوق محفوظة · Moood</div></main>
+<header class="top"><div class="in brand">
+  <img src="/assets/camp-logo.webp" alt="شعار المخيم">
+  <div><b>إدارة مخيم أبو عريبان</b><span>خدمة تحديث بيانات الأسر المسجلة</span></div>
+</div></header>
+<main>
+<ol class="steps" aria-label="مراحل الطلب"><li class="on">التحقق</li><li>البيانات</li><li>الإرسال</li></ol>
+
+<section class="card" id="verifyPanel">
+  <h1>التحقق من الأسرة</h1>
+  <p class="muted">أدخل رقم هوية رب الأسرة ورمز التحديث الذي استلمته من إدارة المخيم.</p>
+  <form id="verifyForm" novalidate>
+    <div class="field"><label for="familyId">رقم هوية رب الأسرة</label><input id="familyId" inputmode="numeric" autocomplete="off" maxlength="20" dir="ltr"></div>
+    <div class="field"><label for="code">رمز التحديث (6 أرقام)</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></div>
+    <button class="btn full" id="verifyBtn">متابعة</button>
+  </form>
+  <div id="verifyMsg" class="notice" role="alert" hidden></div>
+</section>
+
+<section id="dataPanel" hidden>
+  <div class="card"><h1>بيانات الأسرة</h1><p class="muted">افتح القسم المطلوب وعدّل ما يلزم فقط. تُعتمد التعديلات بعد مراجعة إدارة المخيم.</p><div id="pendingMsg" class="notice" role="status" hidden></div></div>
+  <div id="records"></div>
+  <div class="actions"><button type="button" class="btn alt" id="addPerson">إضافة فرد جديد</button><button type="button" class="btn" id="reviewBtn">مراجعة التعديلات</button></div>
+  <div id="dataMsg" class="notice" role="alert" hidden></div>
+</section>
+
+<section class="card" id="reviewPanel" hidden>
+  <h1>مراجعة الطلب</h1><p class="muted">تأكد من صحة التعديلات قبل الإرسال.</p>
+  <div id="reviewList"></div>
+  <div class="actions"><button type="button" class="btn alt" id="backBtn">رجوع للتعديل</button><button type="button" class="btn" id="submitBtn">إرسال الطلب</button></div>
+  <div id="reviewMsg" class="notice" role="alert" hidden></div>
+</section>
+
+<section class="card center" id="donePanel" hidden>
+  <h1>تم استلام طلبكم</h1>
+  <p class="muted">رقم المتابعة</p><p class="ref" id="ref"></p>
+  <p class="muted">ستراجع إدارة المخيم الطلب، ولا تتغير البيانات المسجلة قبل اعتماده. يُرجى الاحتفاظ برقم المتابعة.</p>
+</section>
+<footer class="rights">
+  <p class="own">© 2026 جميع الحقوق محفوظة لدى <strong>أبو عمر البيك</strong></p>
+</footer>
+</main>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let token='',records=[],additions=[],deletions=new Set(),updates=[],hasPending=false;const familyKeys=new Set(['اسم رب الأسرة','رقم الجوال','رقم جوال بديل','العنوان','داخل/خارج المخيم','حالة اكتمال بيانات الأسرة','المحافظة الأصلية','حالة المسكن الأصلي','نوع السكن الحالي','ملاحظات الأسرة']);
-const norm=s=>String(s??'').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/\D/g,'');
-async function api(path,opts={}){const h={'Content-Type':'application/json',...(opts.headers||{})};if(token)h['X-Family-Update-Session']=token;const r=await fetch(path,{...opts,headers:h,cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw Error(j.error||'تعذر الاتصال بالخادم');return j}
-function msg(el,text,kind=''){el.textContent=text;el.className='notice '+kind}
-$('verifyBtn').onclick=async()=>{const id=norm($('familyId').value),code=norm($('code').value);if(id.length<5||code.length!==6){msg($('verifyMsg'),'أدخل رقم هوية صحيحًا ورمزًا من 6 أرقام.','error');return}const b=$('verifyBtn');b.disabled=true;try{const r=await api('/family-updates/verify',{method:'POST',body:JSON.stringify({familyId:id,code})});token=r.sessionToken;const data=await api('/family-updates/data');records=data.records;additions=[];deletions.clear();hasPending=!!data.pendingRequest;originals.clear();renderRecords();$('reviewBtn').disabled=hasPending;if(hasPending)msg($('submitMsg'),'لديك طلب رقم '+data.pendingRequest.id+' قيد المراجعة. يمكنك الاطلاع على البيانات، لكن لا يمكن إرسال طلب آخر حاليًا.','error');$('verifyPanel').classList.add('hidden');$('dataPanel').classList.remove('hidden');if(data.pendingRequest)msg($('submitMsg'),'لديك طلب سابق قيد المراجعة. لا يمكن تقديم طلب آخر قبل معالجته.','error');}catch(e){msg($('verifyMsg'),e.message,'error')}finally{b.disabled=false}};
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function fieldsHtml(data,prefix,readonly=false){return Object.entries(data).filter(([k])=>!/^(__|recordId|version|updatedAt)$/.test(k)).map(([k,v])=>{const ro=k==='رقم هوية الأسرة'||k==='رقم هوية رب الأسرة';return `<div class="field"><label>${esc(k)}</label><input data-key="${esc(k)}" value="${esc(typeof v==='object'?JSON.stringify(v):v)}" ${ro?'readonly':''} aria-label="${esc(k)}"></div>`}).join('')}
-function renderRecords(){const root=$('records');root.innerHTML='';records.forEach((r,i)=>{const d=document.createElement('article');d.className='record';d.dataset.index=i;const head=r.data['صلة القرابة']==='رب الأسرة'||i===0;d.innerHTML=`<div class="recordhead"><div><h3>${head?'رب الأسرة':'فرد من الأسرة '+(i+1)}</h3><small>${esc(r.data['اسم الفرد']||r.data['اسم رب الأسرة']||'بيانات مسجلة')}</small></div><span class="tag">سجل حالي</span></div><div class="grid">${fieldsHtml(r.data,'r'+i)}</div>${head?'':`<label class="delrow"><input type="checkbox" data-delete="${i}"> طلب حذف هذا الفرد</label>`}`;root.append(d);d.querySelectorAll('input[data-key]').forEach(inp=>inp.addEventListener('input',()=>{const key=inp.dataset.key;r.data[key]=inp.value;if(familyKeys.has(key)){records.forEach(other=>other.data[key]=inp.value);additions.forEach(other=>other[key]=inp.value);root.querySelectorAll('input[data-key]').forEach(other=>{if(other!==inp&&other.dataset.key===key)other.value=inp.value})}}));const del=d.querySelector('[data-delete]');if(del)del.onchange=()=>{if(del.checked)deletions.add(r.recordId);else deletions.delete(r.recordId)}});additions.forEach((p,i)=>{const d=document.createElement('article');d.className='record';d.dataset.add=i;d.innerHTML=`<div class="recordhead"><h3>فرد جديد ${i+1}</h3><button type="button" class="btn danger" data-remove="${i}">إزالة</button></div><div class="grid">${fieldsHtml(p,'a'+i)}</div>`;root.append(d);d.querySelectorAll('input[data-key]').forEach(inp=>inp.addEventListener('input',()=>p[inp.dataset.key]=inp.value));d.querySelector('[data-remove]').onclick=()=>{additions.splice(i,1);renderRecords()}})}
-$('addPerson').onclick=()=>{const head=records.find(r=>r.data?.['صلة القرابة']==='رب الأسرة')?.data||records[0]?.data||{};const shared={};familyKeys.forEach(k=>{if(head[k]!==undefined)shared[k]=head[k]});additions.push({...shared,'اسم رب الأسرة':head['اسم رب الأسرة']||'','رقم هوية الأسرة':norm($('familyId').value),'اسم الفرد':'','صلة القرابة':'','الجنس':'','الحالة الاجتماعية':'','تاريخ الميلاد':'','العمر التقريبي':'','رقم هوية الفرد':'','مرض مزمن؟':'','نوع المرض':'','إصابة؟':'','سبب الإصابة':'','تفاصيل الإصابة':'','إعاقة؟':'','نوع الإعاقة':'','يتيم/منفصل عن ذويه؟':'','حامل؟':'','مرضعة؟':'','ملاحظات الفرد':''});renderRecords()};
-function collect(){updates=[];records.forEach(r=>{const original=originals.get(r.recordId);if(!deletions.has(r.recordId)&&JSON.stringify(r.data)!==JSON.stringify(original))updates.push({recordId:r.recordId,data:r.data})});return {updates,additions:additions.map(p=>({...p,'رقم هوية الأسرة':norm($('familyId').value)})),deletions:[...deletions]}}
-let originals=new Map();
-const oldRender=renderRecords;renderRecords=()=>{if(!originals.size)originals=new Map(records.map(r=>[r.recordId,JSON.parse(JSON.stringify(r.data))]));oldRender()};
-$('reviewBtn').onclick=()=>{const c=collect(),summary=[];c.updates.forEach(x=>summary.push('تعديل سجل: '+(x.data['اسم الفرد']||x.data['اسم رب الأسرة']||x.recordId)));c.additions.forEach(x=>summary.push('إضافة فرد: '+(x['اسم الفرد']||'اسم غير مكتمل')));c.deletions.forEach(id=>summary.push('طلب حذف فرد: '+id));if(!summary.length){msg($('submitMsg'),'لم تغيّر أي بيانات.','error');return}if(c.additions.some(x=>!String(x['اسم الفرد']||'').trim())){msg($('submitMsg'),'أدخل اسم كل فرد جديد قبل المتابعة.','error');return}$('reviewSummary').innerHTML='<ul>'+summary.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';if(c.updates.length||c.additions.length||c.deletions.length){$('reviewPanel').classList.remove('hidden');$('dataPanel').classList.add('hidden')}};
-$('backBtn').onclick=()=>{$('reviewPanel').classList.add('hidden');$('dataPanel').classList.remove('hidden')};
-$('submitBtn').onclick=async()=>{const b=$('submitBtn');b.disabled=true;try{const c=collect();const r=await api('/family-updates/requests',{method:'POST',body:JSON.stringify(c)});msg($('reviewMsg'),'تم إرسال طلبك بنجاح. رقم الطلب: '+r.requestId,'success');b.classList.add('hidden')}catch(e){msg($('reviewMsg'),e.message,'error')}finally{b.disabled=false}};
+'use strict';
+const $=id=>document.getElementById(id);
+const KEY='familyUpdateSession';
+const YESNO=['نعم','لا'];
+const FAMILY=[
+ ['اسم رب الأسرة'],['رقم هوية الأسرة',{readonly:true,label:'رقم هوية رب الأسرة'}],
+ ['رقم الجوال',{type:'tel'}],['رقم جوال بديل',{type:'tel'}],
+ ['داخل/خارج المخيم',{label:'مكان الإقامة',options:['داخل المخيم','خارج المخيم']}],
+ ['المحافظة الأصلية',{options:['محافظة شمال غزة','محافظة غزة','محافظة الوسطى','محافظة خانيونس','محافظة رفح']}],
+ ['حالة المسكن الأصلي'],['نوع السكن الحالي'],['العنوان',{wide:true}],['ملاحظات الأسرة',{type:'textarea',wide:true}]
+];
+const PERSON=[
+ ['اسم الفرد',{label:'الاسم الرباعي'}],['رقم هوية الفرد',{type:'tel',label:'رقم الهوية'}],
+ ['صلة القرابة',{options:['رب الأسرة','زوج','زوجة','ابن','ابنة','أب','أم','أخ','أخت','جد','جدة','حفيد','حفيدة','حما','حماة','قريب','أخرى']}],
+ ['الجنس',{options:['ذكر','أنثى']}],
+ ['الحالة الاجتماعية',{options:['أعزب/عزباء','متزوج/متزوجة','مطلق/مطلقة','أرمل/أرملة','منفصل/منفصلة']}],
+ ['تاريخ الميلاد',{type:'date'}]
+];
+const HEALTH=[
+ ['مرض مزمن؟',{label:'هل يوجد مرض مزمن؟',options:YESNO}],['نوع المرض'],
+ ['إصابة؟',{label:'هل توجد إصابة؟',options:YESNO}],['سبب الإصابة'],['تفاصيل الإصابة',{type:'textarea',wide:true}],
+ ['إعاقة؟',{label:'هل توجد إعاقة؟',options:YESNO}],['نوع الإعاقة'],
+ ['يتيم/منفصل عن ذويه؟',{label:'هل هو يتيم أو منفصل عن ذويه؟',options:YESNO}],
+ ['حامل؟',{label:'هل هي حامل؟',options:YESNO,female:true}],['مرضعة؟',{label:'هل هي مرضعة؟',options:YESNO,female:true}],
+ ['ملاحظات الفرد',{type:'textarea',wide:true,label:'ملاحظات'}]
+];
+const SHARED=FAMILY.map(f=>f[0]);
+const LABELS=Object.fromEntries([...FAMILY,...PERSON,...HEALTH].map(([k,o])=>[k,o?.label||k]));
+
+let token='',records=[],additions=[],familyEdits={},pending=false;
+const store={get(){try{return sessionStorage.getItem(KEY)||''}catch{return ''}},set(v){try{v?sessionStorage.setItem(KEY,v):sessionStorage.removeItem(KEY)}catch{}}};
+const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+const say=(id,text,kind='')=>{const n=$(id);n.textContent=text;n.className='notice '+kind;n.hidden=!text};
+const isHead=(r,i)=>r.data['صلة القرابة']==='رب الأسرة'||(i===0&&!records.some(x=>x.data['صلة القرابة']==='رب الأسرة'));
+
+function show(panel){
+ ['verifyPanel','dataPanel','reviewPanel','donePanel'].forEach(p=>$(p).hidden=p!==panel);
+ const step={verifyPanel:0,dataPanel:1,reviewPanel:2,donePanel:2}[panel];
+ document.querySelectorAll('.steps li').forEach((li,i)=>li.classList.toggle('on',i<=step));
+ scrollTo(0,0);
+}
+async function api(path,body){
+ const headers={'Content-Type':'application/json'};if(token)headers['X-Family-Update-Session']=token;
+ let r;
+ try{r=await fetch(path,{method:body?'POST':'GET',headers,body:body&&JSON.stringify(body),cache:'no-store'})}
+ catch{throw Error('تعذر الاتصال. تأكد من الإنترنت ثم حاول مرة أخرى.')}
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok||j.ok!==true){const e=Error(j.error||'تعذر إتمام العملية، حاول لاحقاً.');e.status=r.status;throw e}
+ return j;
+}
+
+async function openData(){
+ const d=await api('/family-updates/data');
+ records=d.records.map(r=>({recordId:r.recordId,original:r.data,data:{...r.data},remove:false}));
+ additions=[];familyEdits={};pending=!!d.pendingRequest;
+ say('pendingMsg',pending?'يوجد طلب سابق قيد المراجعة. يمكنكم الاطلاع على البيانات، ويُتاح إرسال طلب جديد بعد معالجته.':'');
+ $('addPerson').hidden=$('reviewBtn').hidden=pending;
+ render();show('dataPanel');
+}
+
+$('verifyForm').onsubmit=async e=>{
+ e.preventDefault();
+ const familyId=digits($('familyId').value),code=digits($('code').value),b=$('verifyBtn');
+ if(!token){
+  if(familyId.length<5)return say('verifyMsg','أدخل رقم هوية صحيحاً.','error');
+  if(code.length!==6)return say('verifyMsg','رمز التحديث يتكون من 6 أرقام.','error');
+ }
+ b.disabled=true;say('verifyMsg','جارٍ التحقق…');
+ try{
+  // الرمز يُستخدم مرة واحدة: إن نجح التحقق وانقطع الاتصال نكمل بالجلسة نفسها
+  if(!token){token=(await api('/family-updates/verify',{familyId,code})).sessionToken;store.set(token)}
+  await openData();say('verifyMsg','');
+ }catch(err){
+  if(err.status===401){token='';store.set('')}
+  say('verifyMsg',err.message,'error');
+ }finally{b.disabled=false}
+};
+
+// المفتاح الفعلي في السجل (بعض السجلات القديمة تستخدم علامة الاستفهام اللاتينية)
+const variant=k=>k.replace('؟','?');
+const valueOf=(data,k)=>data[k]??data[variant(k)]??'';
+
+function field(data,original,key,opts={},onChange){
+ const wrap=el('div',undefined,'field'+(opts.wide?' wide':''));
+ const id='f'+Math.random().toString(36).slice(2);
+ const label=el('label',opts.label||key);label.htmlFor=id;
+ const value=String(valueOf(data,key));
+ let input;
+ if(opts.options){
+  input=el('select');
+  const list=['',...opts.options];if(value&&!list.includes(value))list.push(value);
+  list.forEach(v=>{const o=el('option',v||'غير محدد');o.value=v;input.append(o)});
+ }else if(opts.type==='textarea')input=el('textarea');
+ else{
+  input=el('input');
+  // لا نفرض حقل تاريخ على قيمة قديمة بصيغة مختلفة حتى لا تُمسح
+  input.type=opts.type==='date'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value)?'text':(opts.type||'text');
+  if(opts.type==='date')input.max=new Date().toISOString().slice(0,10);
+ }
+ input.id=id;input.value=value;input.maxLength=1000;input.readOnly=!!opts.readonly;
+ if(pending)input.disabled=true;
+ const mark=()=>wrap.classList.toggle('changed',!!original&&input.value!==String(valueOf(original,key)));
+ input.addEventListener(opts.options?'change':'input',()=>{
+  data[key]=input.value;
+  if(variant(key)!==key&&variant(key) in data)data[variant(key)]=input.value;
+  mark();onChange?.(input.value);
+ });
+ mark();wrap.append(label,input);return wrap;
+}
+
+function section(title,subtitle,open){
+ const d=el('details',undefined,'card');d.open=open;
+ const s=el('summary'),t=el('div');t.append(el('h2',title),el('small',subtitle));s.append(t);
+ const body=el('div',undefined,'body');d.append(s,body);return {d,body};
+}
+function personFields(body,data,original){
+ const female=[];
+ const toggle=()=>female.forEach(n=>n.hidden=data['الجنس']==='ذكر'&&!valueOf(data,n.dataset.key));
+ const grid=el('div',undefined,'grid');
+ PERSON.forEach(([k,o])=>grid.append(field(data,original,k,o,k==='الجنس'?toggle:undefined)));
+ const health=el('div',undefined,'grid');
+ const known=new Set(HEALTH.flatMap(([k])=>[k,variant(k)]));
+ HEALTH.forEach(([k,o])=>{const n=field(data,original,k,o);if(o?.female){n.dataset.key=k;female.push(n)}health.append(n)});
+ // أي حقول صحية إضافية موجودة في السجل
+ Object.keys(data).filter(k=>!known.has(k)&&!PERSON.some(f=>f[0]===k)&&!SHARED.includes(k)&&k!=='العمر التقريبي'&&k!=='رقم هوية رب الأسرة')
+  .forEach(k=>health.append(field(data,original,k)));
+ toggle();body.append(grid,el('p','الحالة الصحية والملاحظات','sub'),health);
+}
+
+function render(){
+ const root=$('records');
+ const opened=new Set([...root.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+ root.replaceChildren();
+ const head=records.find(isHead)||records[0];
+ const family={...head.data,...familyEdits};
+ const fam=section('بيانات الأسرة العامة','الجوال والعنوان والسكن',!root.dataset.ready||opened.has('family'));fam.d.dataset.key='family';
+ const grid=el('div',undefined,'grid');
+ FAMILY.forEach(([k,o])=>grid.append(field(family,head.original,k,o,v=>{
+  if(v===String(head.original[k]??''))delete familyEdits[k];else familyEdits[k]=v;
+ })));
+ fam.body.append(grid);root.append(fam.d);
+
+ records.forEach((r,i)=>{
+  const s=section(r.data['اسم الفرد']||'فرد '+(i+1),(r.data['صلة القرابة']||'صلة القرابة غير محددة')+(r.remove?' · مطلوب حذفه':''),opened.has(r.recordId));
+  s.d.dataset.key=r.recordId;
+  personFields(s.body,r.data,r.original);
+  if(!isHead(r,i)&&!pending){
+   const label=el('label',undefined,'del'),box=el('input');box.type='checkbox';box.checked=r.remove;
+   box.onchange=()=>{r.remove=box.checked;render()};
+   label.append(box,'طلب حذف هذا الفرد من سجل الأسرة');s.body.append(label);
+  }
+  root.append(s.d);
+ });
+ additions.forEach((p,i)=>{
+  const s=section('فرد جديد',p['اسم الفرد']||'أدخل بياناته',true);s.d.dataset.key='new'+i;
+  personFields(s.body,p,null);
+  const remove=el('button','إلغاء الإضافة','btn warn full');remove.type='button';
+  remove.onclick=()=>{additions.splice(i,1);render()};
+  s.body.append(remove);root.append(s.d);
+ });
+ root.dataset.ready='1';
+}
+
+$('addPerson').onclick=()=>{
+ additions.push({});render();say('dataMsg','');
+ $('records').lastElementChild.scrollIntoView({behavior:'smooth'});
+};
+
+function age(birth){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(birth||''))return null;
+ const b=new Date(birth+'T00:00:00'),n=new Date();let y=n.getFullYear()-b.getFullYear();
+ if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))y--;
+ return y>=0?String(y):null;
+}
+const changedKeys=(a,b)=>Object.keys(a).filter(k=>String(a[k]??'')!==String(b[k]??''));
+function collect(){
+ const updates=[],deletions=[];
+ records.forEach(r=>{
+  if(r.remove)return deletions.push(r.recordId);
+  const data={...r.data,...familyEdits};
+  if(data['تاريخ الميلاد']!==r.original['تاريخ الميلاد']){const y=age(data['تاريخ الميلاد']);if(y!==null)data['العمر التقريبي']=y}
+  if(changedKeys(data,r.original).length)updates.push({recordId:r.recordId,data});
+ });
+ const head=records.find(isHead)||records[0];
+ const shared={};SHARED.forEach(k=>{const v=familyEdits[k]??head.data[k];if(v!==undefined)shared[k]=v});
+ const added=additions.map(p=>{
+  const data={...shared,...Object.fromEntries(Object.entries(p).filter(([,v])=>String(v).trim()!==''))};
+  const y=age(data['تاريخ الميلاد']);if(y!==null)data['العمر التقريبي']=y;
+  return data;
+ });
+ return {updates,additions:added,deletions};
+}
+
+$('reviewBtn').onclick=()=>{
+ say('dataMsg','');
+ if(additions.some(p=>!String(p['اسم الفرد']||'').trim()||!p['صلة القرابة']))return say('dataMsg','أدخل الاسم وصلة القرابة لكل فرد جديد.','error');
+ const c=collect();
+ if(!c.updates.length&&!c.additions.length&&!c.deletions.length)return say('dataMsg','لم يتم إجراء أي تعديل.','error');
+ const list=$('reviewList');list.replaceChildren();
+ const block=(title,lines)=>{const d=el('div',undefined,'summary');d.append(el('b',title),...lines.map(x=>el('div',x)));list.append(d)};
+ const line=(k,v)=>(LABELS[k]||k)+': '+(String(v??'').trim()||'فارغ');
+ const familyKeys=Object.keys(familyEdits);
+ if(familyKeys.length)block('بيانات الأسرة العامة',familyKeys.map(k=>line(k,familyEdits[k])));
+ c.updates.forEach(u=>{
+  const r=records.find(x=>x.recordId===u.recordId);
+  const keys=changedKeys(u.data,r.original).filter(k=>!SHARED.includes(k)&&!k.endsWith('?'));
+  if(keys.length)block('تعديل: '+(u.data['اسم الفرد']||''),keys.map(k=>line(k,u.data[k])));
+ });
+ c.additions.forEach(a=>block('إضافة: '+a['اسم الفرد'],[line('صلة القرابة',a['صلة القرابة'])]));
+ c.deletions.forEach(id=>block('طلب حذف: '+(records.find(x=>x.recordId===id).original['اسم الفرد']||''),[]));
+ say('reviewMsg','');show('reviewPanel');
+};
+$('backBtn').onclick=()=>show('dataPanel');
+$('submitBtn').onclick=async()=>{
+ const b=$('submitBtn');b.disabled=true;say('reviewMsg','جارٍ إرسال الطلب…');
+ try{
+  const r=await api('/family-updates/requests',collect());
+  $('ref').textContent=r.requestId.slice(0,8).toUpperCase();
+  token='';store.set('');show('donePanel');
+ }catch(err){
+  say('reviewMsg',err.status===401?'انتهت مدة الجلسة. اطلبوا رمزاً جديداً من إدارة المخيم.':err.message,'error');
+  if(err.status===401){token='';store.set('')}
+  b.disabled=false;
+ }
+};
+
+// استئناف الجلسة بعد إعادة تحميل الصفحة
+token=store.get();
+if(token)openData().catch(err=>{if(err.status===401){token='';store.set('')}else say('verifyMsg',err.message+' اضغط «متابعة» لإعادة المحاولة.','error')});
 })();
-</script></body></html>
+</script>
+</body>
+</html>

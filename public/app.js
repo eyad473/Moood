@@ -5091,7 +5091,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  root.textContent="جارٍ تحميل طلبات تحديث الأسر…";
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=2");
+  const {render}=await import("./scripts/family-updates-admin.js?v=3");
   if(view.classList.contains("active"))await render(root,authFetch,renderFamilyUpdates);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
 }
