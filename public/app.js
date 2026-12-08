@@ -2546,6 +2546,85 @@ async function syncPrimaryPullMissing(pulse){
   localStorage.setItem(AUTH_GEN_KEY,String(snap.generation));
   return {added,skippedDup,serverCount:snap.serverCount,local,serverGen};
 }
+/* تطبيق تعديلات طلبات الأسر المعتمدة على الجهاز الرئيسي (مزامنته العادية تضيف فقط ولا تحدّث).
+   لا يُستبدل سجل فيه تعديل محلي غير مرفوع إلا بموافقة صريحة (overwrite). */
+const FAMILY_UPDATE_GEN_KEY="aboreiban_family_update_gen_v1";
+async function familyUpdatesMerge(requestId="",overwrite=false){
+  const r=await syncFetch("/admin/family-updates?action=applied"+(requestId?"&id="+encodeURIComponent(requestId):""),{method:"GET"});
+  await syncInitPending();
+  data=syncNormalizeRows(data);syncLoadShadow();
+  // حقول يحسبها التطبيق تلقائياً ولا تُعد تعديلاً يدوياً
+  const DERIVED=new Set(["#","__syncId","__syncVersion","حالة اكتمال بيانات الأسرة"]);
+  const pendingRows=new Map(syncLoadPending().map(c=>[c.recordId,c]));
+  const val=(o,k)=>String(o?.[k]??"");
+  const done=new Set();let changed=0,blocked=0;
+  for(const x of r.records||[]){
+    const i=data.findIndex(y=>y.__syncId===x.recordId);
+    const current=i>=0?data[i]:null;
+    const s=syncShadow.findIndex(y=>y.__syncId===x.recordId);
+    const base=s>=0?syncShadow[s]:null;
+    if(x.deleted){
+      if(!current)continue;
+      const edited=base&&Object.keys(current).some(k=>!DERIVED.has(k)&&val(current,k)!==val(base,k));
+      if(edited&&!overwrite){blocked++;continue}
+      data.splice(i,1);if(s>=0)syncShadow.splice(s,1);
+      done.add(x.recordId);changed++;continue;
+    }
+    // لا نعيد سجلاً حذفه المسؤول محلياً
+    if(!current&&(base||syncDeletionProtectedIds().has(x.recordId)||syncReadIdSet(SYNC_DEDUP_REMOVED_KEY).has(x.recordId)))continue;
+    if(current&&Number(current.__syncVersion||0)>=x.version)continue;
+    const server=structuredClone(x.data);server.__syncId=x.recordId;server.__syncVersion=x.version;
+    const row=structuredClone(server);
+    let conflict=false;
+    if(current){
+      row["#"]=current["#"];
+      for(const k of new Set([...Object.keys(current),...Object.keys(server)])){
+        if(DERIVED.has(k)||val(current,k)===val(server,k))continue;
+        const localEdit=base?val(current,k)!==val(base,k):pendingRows.has(x.recordId);
+        if(!localEdit)continue;
+        if(!base||val(server,k)!==val(base,k))conflict=true; // عُدّل الحقل نفسه في الجهتين
+        else row[k]=current[k]; // تعديل محلي على حقل آخر: يبقى
+      }
+    }
+    if(conflict){
+      if(!overwrite){blocked++;continue}
+      Object.assign(row,server,{"#":current["#"]});
+    }
+    if(!current||syncComparable(current)!==syncComparable(row))changed++;
+    if(current)data[i]=row;else data.push(row);
+    if(s>=0)syncShadow[s]=server;else syncShadow.push(server);
+    done.add(x.recordId);
+  }
+  if(done.size){
+    renumber();
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+    localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));
+    syncSavePending(syncLoadPending().filter(c=>!done.has(c.recordId)));
+    syncRebuildPending();
+    rebuildFilters();renderAll();
+  }
+  return {changed,blocked};
+}
+async function familyUpdatesApply(requestId,overwrite=false){
+  for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));
+  if(syncBusy)throw Error("المزامنة مشغولة، أعد المحاولة بعد لحظات");
+  syncBusy=true;
+  try{return await familyUpdatesMerge(requestId,overwrite)}finally{syncBusy=false}
+}
+function familyUpdateHeads(){
+  const map=new Map();
+  for(const r of data){
+    const id=String(r["رقم هوية الأسرة"]??"").trim();
+    const key=id||"name:"+(r["اسم رب الأسرة"]||"");
+    if(key==="name:")continue;
+    const f=map.get(key)||{id,name:"",phone:"",count:0};
+    f.count++;
+    if(!f.name||r["صلة القرابة"]==="رب الأسرة")f.name=r["اسم رب الأسرة"]||r["اسم الفرد"]||f.name;
+    if(!f.phone)f.phone=String(r["رقم الجوال"]??"");
+    map.set(key,f);
+  }
+  return [...map.values()];
+}
 async function syncOnlineReconcile(reason="auto"){
   // لا تبدأ المزامنة الخلفية أثناء طلب جلب يدوي؛ اتركه يأخذ القفل بأمان.
   if(syncBusy||window.__syncManualRequested||!navigator.onLine)return;syncBusy=true;
@@ -2579,6 +2658,14 @@ async function syncOnlineReconcile(reason="auto"){
           pullResult=await syncPrimaryPullMissing(pulseP);
           if(pullResult.added>0)toast(`تم جلب ${pullResult.added} سجل جديد من السحابة`);
         }catch(e){pullError=e;console.warn("D3 safe pull-missing failed",e);}
+      }
+      const updateGen=String(pulseP?.authoritativeGeneration||"");
+      if(pulseP?.ok && authSessionToken() && localStorage.getItem(FAMILY_UPDATE_GEN_KEY)!==updateGen){
+        try{
+          const m=await familyUpdatesMerge();
+          if(!m.blocked)localStorage.setItem(FAMILY_UPDATE_GEN_KEY,updateGen);
+          if(m.changed)toast(`تم تطبيق تعديلات الأسر المعتمدة على ${m.changed} سجل`);
+        }catch(e){console.warn("family updates merge failed",e);}
       }
       const diagnostics=[];
       if(!pulseP?.ok)diagnostics.push("تعذر فحص السحابة");
@@ -5089,10 +5176,10 @@ async function renderFamilyIntake(){
 async function renderFamilyUpdates(){
  const view=document.getElementById("familyUpdates"),root=document.getElementById("familyUpdatesResults");
  if(!view?.classList.contains("active")||!root)return;
- root.textContent="جارٍ تحميل طلبات تحديث الأسر…";
+ const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=3");
-  if(view.classList.contains("active"))await render(root,authFetch,renderFamilyUpdates);
+  const {render}=await import("./scripts/family-updates-admin.js?v=4");
+  if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
 }
 

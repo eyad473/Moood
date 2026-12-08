@@ -2366,6 +2366,8 @@ function familyUpdateCleanData(original, incoming, familyId, addition=false) {
     if(value!==null && typeof value==='object')return null;
     if(typeof value==='string' && value.length>1000)return null;
     out[key]=value;
+    const latin=key.replace('؟','?');
+    if(latin!==key && latin in out)out[latin]=value;
   }
   out['رقم هوية الأسرة']=familyId;
   if(!addition && original?.['رقم هوية رب الأسرة']!==undefined)
@@ -2556,6 +2558,18 @@ async function familyUpdateAdmin(request,env) {
   if(request.method==='GET' && url.searchParams.get('action')==='codes') {
     const rows=await env.DB.prepare(`SELECT family_id,created_by,created_at,expires_at,used_at,revoked_at FROM family_update_codes ORDER BY created_at DESC LIMIT 500`).all();
     const t=now();return json({ok:true,codes:(rows.results||[]).map(r=>({familyId:r.family_id,createdBy:r.created_by,createdAt:Number(r.created_at),expiresAt:Number(r.expires_at),usedAt:r.used_at?Number(r.used_at):null,revokedAt:r.revoked_at?Number(r.revoked_at):null,status:r.revoked_at?'revoked':r.used_at?'used':Number(r.expires_at)<=t?'expired':'active'}))});
+  }
+  if(request.method==='GET' && url.searchParams.get('action')==='applied') {
+    const id=cleanString(url.searchParams.get('id'),80);
+    const prefix='family-update:'+(id?id+':':'');
+    const end=prefix.slice(0,-1)+';';
+    const rows=await env.DB.prepare(`SELECT record_id,data_json,version,deleted FROM sync_records
+      WHERE record_id IN (SELECT record_id FROM sync_changes WHERE op_id>=? AND op_id<?)`).bind(prefix,end).all();
+    const records=[];
+    for(const r of rows.results||[]) {
+      try{records.push({recordId:String(r.record_id),version:Number(r.version),deleted:Number(r.deleted)===1,data:JSON.parse(r.data_json||'{}')})}catch{}
+    }
+    return json({ok:true,records});
   }
   if(request.method==='GET' && url.searchParams.get('action')==='audit') {
     const [codes,requests]=await Promise.all([
