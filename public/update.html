@@ -387,7 +387,7 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
   </form>
   <div id="verifyMsg" class="notice" role="alert" hidden></div>
   <details class="help"><summary><svg class="i sm"><use href="#i-info"/></svg>لم يصلك رمز أو انتهت صلاحيته؟</summary>
-    <p>رمز التحديث يُصدر من إدارة المخيم لكل أسرة، ويُستخدم مرة واحدة خلال مدة محددة. تواصل مع الإدارة لطلب رمز جديد. بعد 5 محاولات خاطئة يُوقف التحقق لمدة ساعة حفاظاً على أمان بياناتكم.</p>
+    <p>رمز التحديث يُصدر من إدارة المخيم لكل أسرة، ويمكن استخدامه أكثر من مرة طوال مدة صلاحيته. إن نسيته أو انتهت صلاحيته تواصل مع الإدارة لإعادة إرساله أو إصدار رمز جديد. بعد 5 محاولات خاطئة يُوقف التحقق لمدة ساعة حفاظاً على أمان بياناتكم.</p>
   </details>
   <p class="trust"><svg class="i sm"><use href="#i-lock"/></svg>اتصال آمن · لا تتغير البيانات قبل اعتماد الإدارة</p>
 </section>
@@ -720,7 +720,7 @@ $('verifyForm').onsubmit=async e=>{
  }
  b.classList.add('busy');b.disabled=true;say('verifyMsg','');
  try{
-  // الرمز يُستخدم مرة واحدة: إن نجح التحقق وانقطع الاتصال نكمل بالجلسة نفسها
+  // إن نجح التحقق وانقطع الاتصال نكمل بالجلسة نفسها دون طلب الرمز مجدداً
   if(!S.token){
    const r=await api('/family-updates/verify',{familyId,code});
    S.token=r.sessionToken;S.expiresAt=+r.expiresAt||Date.now()+2*3600e3;S.familyId=familyId;S.warned10=false;saveSession();

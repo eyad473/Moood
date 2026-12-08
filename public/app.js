@@ -5168,7 +5168,7 @@ async function renderFamilyIntake(){
  const refresh=document.getElementById("familyIntakeRefresh");refresh.onclick=renderFamilyIntake;
  const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
  try{
-  const {render}=await import("./scripts/family-intake.js?v=93");
+  const {render}=await import("./scripts/family-intake.js?v=94");
   if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
  }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
 }
@@ -5178,7 +5178,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=5");
+  const {render}=await import("./scripts/family-updates-admin.js?v=6");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
 }
