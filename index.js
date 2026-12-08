@@ -2328,6 +2328,7 @@ async function ensureFamilyUpdateSchema(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_audit_request ON family_update_audit(request_id,created_at)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_code_audit (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_created ON family_update_code_audit(created_at DESC)`)
+    ,env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_records_family_update_lookup ON sync_records(CASE WHEN json_valid(data_json) THEN CAST(json_extract(data_json, '$.\"رقم هوية الأسرة\"') AS TEXT) END) WHERE deleted=0 AND record_id LIKE 'r-%'`)
   ]);
 }
 
@@ -2373,26 +2374,26 @@ function familyUpdateCleanData(original, incoming, familyId, addition=false) {
   return out;
 }
 async function familyUpdateRows(env, familyId) {
-  // لا نضع سقفاً ثابتاً عند 10,000 سجل؛ قد تتجاوز قاعدة المخيم ذلك.
-  // نقرأ على صفحات صغيرة لتجنب استهلاك الذاكرة، ونبقي المطابقة على نفس
-  // دالة التطبيع المستخدمة في بقية بوابة الأهالي.
+  // بحث مباشر مفهرس عن الأسرة بدل قراءة جميع سجلات المخيم في كل إصدار رمز.
+  // هذا يقلل استهلاك D1 ووقت التنفيذ ويحافظ على نفس مطابقة الأرقام العربية.
+  const normalized=familyUpdateDigits(familyId);
+  const arabic=normalized.replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+  const persian=normalized.replace(/\\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+  const variants=[...new Set([normalized,arabic,persian])];
+  const placeholders=variants.map(()=>'?').join(',');
+  const result=await env.DB.prepare(`SELECT record_id,data_json,version,updated_at,deleted
+    FROM sync_records
+    WHERE deleted=0 AND record_id LIKE 'r-%'
+      AND CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT) IN (${placeholders})
+    ORDER BY record_id`)
+    .bind(...variants).all();
   const rows=[];
-  const pageSize=1000;
-  let after='';
-  while(true) {
-    const result=await env.DB.prepare(`SELECT record_id,data_json,version,updated_at,deleted FROM sync_records
-      WHERE deleted=0 AND record_id LIKE 'r-%' AND record_id>? ORDER BY record_id LIMIT ?`)
-      .bind(after,pageSize).all();
-    const page=result.results||[];
-    for(const row of page) {
-      try {
-        const data=JSON.parse(row.data_json||'{}');
-        if(supportNorm(data['رقم هوية الأسرة'])===supportNorm(familyId))
-          rows.push({recordId:String(row.record_id),version:Number(row.version),updatedAt:Number(row.updated_at),data});
-      } catch {}
-    }
-    if(page.length<pageSize)break;
-    after=String(page[page.length-1].record_id);
+  for(const row of result.results||[]) {
+    try {
+      const data=JSON.parse(row.data_json||'{}');
+      if(supportNorm(data['رقم هوية الأسرة'])===supportNorm(normalized))
+        rows.push({recordId:String(row.record_id),version:Number(row.version),updatedAt:Number(row.updated_at),data});
+    } catch {}
   }
   rows.sort((a,b)=>{
     const ah=supportNorm(a.data?.['صلة القرابة'])===supportNorm('رب الأسرة');
