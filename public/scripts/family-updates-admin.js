@@ -1,26 +1,140 @@
-const labels={new:'جديد',reviewing:'قيد المراجعة',approved:'مقبول',rejected:'مرفوض'};
+const STATUS={new:'جديد',reviewing:'قيد المراجعة',approved:'معتمد',rejected:'مرفوض'};
+const CODE_STATUS={active:'ساري',used:'مستخدم',expired:'منتهي',revoked:'ملغى'};
 const $=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});const j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw Error(j.error||'تعذر تنفيذ العملية');return j}
-export async function render(root,authFetch,reload){
- root.replaceChildren();
- const wrap=$('div');wrap.className='fu-admin';
- const codeCard=$('section');codeCard.className='card';
- codeCard.append($('h3','إصدار رمز تحديث لأسرة'));
- const p=$('p','أدخل رقم هوية رب الأسرة. سيُنشأ رمز من 6 أرقام صالح لمرة واحدة، ويظهر لك مرة واحدة فقط.','muted');codeCard.append(p);
- const row=$('div');row.className='fu-row';
- const id=$('input');id.placeholder='رقم هوية رب الأسرة';id.inputMode='numeric';id.maxLength=20;
- const expiry=$('select');[['24','24 ساعة'],['1','ساعة واحدة'],['72','3 أيام'],['168','7 أيام']].forEach(([v,l])=>{const o=$('option',l);o.value=v;expiry.append(o)});
- const issue=$('button','إصدار الرمز','btn primary');issue.type='button';row.append(id,expiry,issue);codeCard.append(row);
- const codeResult=$('div');codeResult.className='fu-result';codeCard.append(codeResult);issue.onclick=async()=>{issue.disabled=true;codeResult.textContent='جارٍ الإصدار…';try{const r=await authFetch('/admin/family-updates?action=issue-code',{method:'POST',body:JSON.stringify({familyId:id.value,expiryHours:Number(expiry.value)})});codeResult.replaceChildren($('p','رمز التحديث للأسرة '+r.familyId));const code=$('strong',r.code);code.className='fu-code';codeResult.append(code,$('p','ينتهي: '+new Date(r.expiresAt).toLocaleString('ar')));const copy=$('button','نسخ الرمز','btn');copy.onclick=()=>navigator.clipboard?.writeText(r.code);codeResult.append(copy)}catch(e){codeResult.textContent=e.message}finally{issue.disabled=false}};
- const listCard=$('section');listCard.className='card';const head=$('div');head.className='fu-row';head.append($('h3','طلبات تحديث بيانات الأسر'));const refresh=$('button','تحديث الطلبات','btn');refresh.onclick=load;head.append(refresh);listCard.append(head);
- const filters=$('div');filters.className='fu-row';const select=$('select');[['all','كل الطلبات'],['new','جديدة'],['reviewing','قيد المراجعة'],['approved','مقبولة'],['rejected','مرفوضة']].forEach(([v,l])=>{const o=$('option',l);o.value=v;select.append(o)});const search=$('input');search.placeholder='بحث بالاسم أو الهوية أو رقم الطلب';search.type='search';const from=$('input');from.type='date';from.title='من تاريخ';const to=$('input');to.type='date';to.title='إلى تاريخ';filters.append(select,search,from,to);listCard.append(filters);
- const results=$('div');listCard.append(results);select.onchange=load;search.oninput=load;from.onchange=load;to.onchange=load;
- async function load(){results.textContent='جارٍ تحميل الطلبات…';try{const r=await authFetch('/admin/family-updates?status='+select.value);results.replaceChildren();const counts={all:r.requests.length,new:r.requests.filter(x=>x.status==='new').length,reviewing:r.requests.filter(x=>x.status==='reviewing').length,approved:r.requests.filter(x=>x.status==='approved').length,rejected:r.requests.filter(x=>x.status==='rejected').length};results.append($('p',`الإجمالي ${counts.all} · جديدة ${counts.new} · قيد المراجعة ${counts.reviewing} · مقبولة ${counts.approved} · مرفوضة ${counts.rejected}`,'muted'));if(!r.requests.length){results.append($('p','لا توجد طلبات.','muted'));return}r.requests.filter(req=>{const q=search.value.trim().toLowerCase();const text=(req.familyName+' '+req.familyId+' '+req.id).toLowerCase();const day=new Date(req.createdAt).toISOString().slice(0,10);return (!q||text.includes(q))&&(!from.value||day>=from.value)&&(!to.value||day<=to.value)}).forEach(req=>{const card=$('article');card.className='fu-request';const title=$('h4',(req.familyName||'الأسرة')+' · '+req.familyId);const meta=$('p',`${labels[req.status]||req.status} · ${new Date(req.createdAt).toLocaleString('ar')} · تعديلات ${req.updates} · إضافات ${req.additions} · حذف ${req.deletions}`,'muted');const open=$('button','تفاصيل الطلب','btn');card.append(title,meta,open);const detail=$('div');card.append(detail);open.onclick=async()=>{if(detail.childElementCount){detail.replaceChildren();return}try{const d=await authFetch('/admin/family-updates?id='+encodeURIComponent(req.id));const x=d.request;const changes=[...(x.payload.updates||[]).map(v=>({kind:'تعديل',data:v.data,old:x.snapshot.records.find(o=>o.recordId===v.recordId)?.data||{}})),...(x.payload.additions||[]).map(data=>({kind:'إضافة فرد',data,old:{}})),...(x.payload.deletions||[]).map(id=>({kind:'طلب حذف فرد',data:{'معرف السجل':id},old:x.snapshot.records.find(o=>o.recordId===id)?.data||{}}))];changes.forEach(ch=>{const sec=$('div');sec.className='fu-change';sec.append($('strong',ch.kind));Object.keys({...ch.old,...ch.data}).forEach(k=>{if(JSON.stringify(ch.old[k])===JSON.stringify(ch.data[k]))return;sec.append($('p',`${k}: ${ch.old[k]??'—'} ← ${ch.data[k]??'—'}`))});detail.append(sec)});if(x.status==='new'||x.status==='reviewing'){const actions=$('div');actions.className='fu-row';const reviewing=$('button','بدء المراجعة','btn'),approve=$('button','اعتماد الطلب','btn primary'),reject=$('button','رفض الطلب','btn');reviewing.onclick=()=>decide('reviewing','');approve.onclick=()=>decide('approve','');reject.onclick=()=>{const reason=prompt('اكتب سبب رفض الطلب:');if(reason)decide('reject',reason)};actions.append(reviewing,approve,reject);detail.append(actions);async function decide(decision,reason){if(!confirm(decision==='approve'?'اعتماد التغييرات وتحديث سجلات الأسرة؟':decision==='reject'?'تأكيد رفض الطلب؟':'تحويل الطلب إلى قيد المراجعة؟'))return;approve.disabled=reject.disabled=true;try{await authFetch('/admin/family-updates?id='+encodeURIComponent(req.id),{method:'POST',body:JSON.stringify({decision,reason})});await load()}catch(e){alert(e.message);approve.disabled=reject.disabled=false}}}else if(x.rejectionReason)detail.append($('p','سبب الرفض: '+x.rejectionReason,'muted'))}catch(e){detail.textContent=e.message}};results.append(card)})}catch(e){results.textContent=e.message}}
- const codesCard=$('section');codesCard.className='card';
- const codesHead=$('div');codesHead.className='fu-row';codesHead.append($('h3','الرموز الصادرة وحالتها'));const codesRefresh=$('button','تحديث الرموز','btn');codesRefresh.onclick=loadCodes;codesHead.append(codesRefresh);codesCard.append(codesHead);
- const codesResults=$('div');codesCard.append(codesResults);
- async function loadCodes(){codesResults.textContent='جارٍ تحميل الرموز…';try{const r=await authFetch('/admin/family-updates?action=codes');codesResults.replaceChildren();if(!r.codes.length){codesResults.append($('p','لا توجد رموز صادرة حتى الآن.','muted'));return}r.codes.forEach(c=>{const card=$('article');card.className='fu-request';const status={active:'فعال',used:'مستخدم',expired:'منتهي',revoked:'ملغى'}[c.status]||c.status;card.append($('strong','الأسرة: '+c.familyId),$('p',`الحالة: ${status} · الإصدار: ${new Date(c.createdAt).toLocaleString('ar')} · الانتهاء: ${new Date(c.expiresAt).toLocaleString('ar')}`,'muted'));if(c.usedAt)card.append($('p','تاريخ الاستخدام: '+new Date(c.usedAt).toLocaleString('ar'),'muted'));if(c.revokedAt)card.append($('p','تاريخ الإلغاء: '+new Date(c.revokedAt).toLocaleString('ar'),'muted'));if(c.status==='active'){const revoke=$('button','إلغاء الرمز','btn');revoke.onclick=async()=>{if(!confirm('هل تريد إلغاء الرمز الفعال لهذه الأسرة؟'))return;revoke.disabled=true;try{await authFetch('/admin/family-updates?action=revoke-code',{method:'POST',body:JSON.stringify({familyId:c.familyId})});await loadCodes()}catch(e){alert(e.message);revoke.disabled=false}};card.append(revoke)}codesResults.append(card)})}catch(e){codesResults.textContent=e.message}}
- const auditCard=$('section');auditCard.className='card';const auditHead=$('div');auditHead.className='fu-row';auditHead.append($('h3','سجل عمليات الرموز'));const auditRefresh=$('button','تحديث السجل','btn');auditRefresh.onclick=loadAudit;auditHead.append(auditRefresh);auditCard.append(auditHead);const auditResults=$('div');auditCard.append(auditResults);
- async function loadAudit(){auditResults.textContent='جارٍ تحميل سجل العمليات…';try{const r=await authFetch('/admin/family-updates?action=audit');auditResults.replaceChildren();if(!r.items.length){auditResults.append($('p','لا توجد عمليات مسجلة.','muted'));return}r.items.forEach(x=>{const item=$('article');item.className='fu-request';item.append($('strong',x.action+' · الأسرة '+x.familyId),$('p',`${x.summary} · بواسطة ${x.actor} · ${new Date(x.createdAt).toLocaleString('ar')}`,'muted'));auditResults.append(item)})}catch(e){auditResults.textContent=e.message}}
- wrap.append(codeCard,codesCard,listCard,auditCard);root.append(wrap);await Promise.all([load(),loadCodes(),loadAudit()]);
+const button=(text,cls,onclick)=>{const b=$('button',text,'btn'+(cls?' '+cls:''));b.type='button';if(onclick)b.onclick=onclick;return b};
+const when=v=>new Date(v).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'});
+const empty=v=>v===undefined||v===null||String(v).trim()==='';
+const badge=(map,key)=>$('span',map[key]||key,'fu-badge '+key);
+
+export async function render(root,authFetch){
+ const wrap=$('div',undefined,'fu-admin');
+
+ /* ---- إصدار الرمز ---- */
+ const issueBox=$('section',undefined,'fu-box');
+ issueBox.append($('h3','إصدار رمز تحديث'),$('p','رمز من 6 أرقام يُستخدم مرة واحدة، ولا يظهر مجدداً بعد مغادرة الصفحة.','fu-meta'));
+ const row=$('div',undefined,'fu-row');
+ const id=$('input');id.placeholder='رقم هوية رب الأسرة';id.inputMode='numeric';id.maxLength=20;id.setAttribute('aria-label','رقم هوية رب الأسرة');
+ const expiry=$('select');expiry.setAttribute('aria-label','مدة صلاحية الرمز');
+ [['24','صالح لمدة 24 ساعة'],['1','صالح لمدة ساعة'],['72','صالح لمدة 3 أيام'],['168','صالح لمدة 7 أيام']].forEach(([v,l])=>{const o=$('option',l);o.value=v;expiry.append(o)});
+ const result=$('div');result.setAttribute('role','status');
+ const issue=button('إصدار الرمز','primary',async()=>{
+  if(!id.value.trim()){result.textContent='أدخل رقم الهوية أولاً.';id.focus();return}
+  issue.disabled=true;result.textContent='جارٍ إصدار الرمز…';
+  try{
+   const r=await authFetch('/admin/family-updates?action=issue-code',{method:'POST',body:JSON.stringify({familyId:id.value,expiryHours:Number(expiry.value)})});
+   const link=new URL('/update',location.origin).href;
+   const message=`إدارة مخيم أبو عريبان\nلتحديث بيانات أسرتكم افتحوا الرابط:\n${link}\nرمز التحديث: ${r.code}\nصالح حتى: ${when(r.expiresAt)}\nالرمز يُستخدم مرة واحدة، يرجى عدم مشاركته.`;
+   const ticket=$('div',undefined,'fu-ticket');
+   const note=$('p','','fu-meta');
+   const copy=async text=>{try{await navigator.clipboard.writeText(text);note.textContent='تم النسخ.'}catch{note.textContent='تعذر النسخ تلقائياً، انسخ الرمز يدوياً.'}};
+   const actions=$('div',undefined,'fu-row');
+   actions.append(button('نسخ الرسالة كاملة','primary',()=>copy(message)),button('نسخ الرمز فقط','',()=>copy(r.code)),
+    button('إرسال عبر واتساب','',()=>window.open('https://wa.me/?text='+encodeURIComponent(message),'_blank','noopener')));
+   ticket.append($('div','رمز الأسرة '+r.familyId),$('strong',r.code,'fu-code'),$('div','صالح حتى '+when(r.expiresAt),'fu-meta'),actions,note);
+   result.replaceChildren(ticket);
+   loadCodes();
+  }catch(e){result.textContent=e.message}finally{issue.disabled=false}
+ });
+ row.append(id,expiry,issue);issueBox.append(row,result);
+
+ /* ---- الطلبات ---- */
+ const listBox=$('section',undefined,'fu-box');
+ const stats=$('div',undefined,'fu-stats');
+ const tools=$('div',undefined,'fu-row');
+ const search=$('input');search.type='search';search.placeholder='بحث بالاسم أو رقم الهوية';search.setAttribute('aria-label','بحث في الطلبات');
+ tools.append(search,button('تحديث القائمة','',()=>load()));
+ const results=$('div');
+ listBox.append($('h3','طلبات الأسر'),stats,tools,results);
+ let requests=[],filter='all';
+ search.oninput=()=>draw();
+
+ async function load(){
+  results.textContent='جارٍ تحميل الطلبات…';
+  try{requests=(await authFetch('/admin/family-updates?status=all')).requests;draw()}
+  catch(e){results.textContent=e.message}
+ }
+ function draw(){
+  stats.replaceChildren(...Object.entries(STATUS).map(([key,label])=>{
+   const b=$('button',undefined,'fu-stat');b.type='button';b.setAttribute('aria-pressed',filter===key);
+   b.append($('b',String(requests.filter(x=>x.status===key).length)),$('span',label));
+   b.onclick=()=>{filter=filter===key?'all':key;draw()};return b;
+  }));
+  const q=search.value.trim().toLowerCase();
+  const list=requests.filter(x=>(filter==='all'||x.status===filter)&&(!q||(x.familyName+' '+x.familyId+' '+x.id).toLowerCase().includes(q)));
+  results.replaceChildren(...(list.length?list.map(card):[$('p','لا توجد طلبات.','fu-meta')]));
+ }
+ function card(req){
+  const item=$('article',undefined,'fu-item');
+  const head=$('div',undefined,'fu-head');head.append($('strong',req.familyName||'أسرة'),badge(STATUS,req.status));
+  const detail=$('div');
+  const open=button('عرض التفاصيل','',async()=>{
+   if(detail.childElementCount){detail.replaceChildren();open.textContent='عرض التفاصيل';return}
+   open.disabled=true;
+   try{await showDetail(req,detail);open.textContent='إخفاء التفاصيل'}
+   catch(e){detail.replaceChildren($('p',e.message,'fu-meta'))}
+   finally{open.disabled=false}
+  });
+  const actions=$('div',undefined,'fu-row');actions.append(open);
+  item.append(head,$('p',`هوية ${req.familyId} · ${when(req.createdAt)}`,'fu-meta'),$('p','رقم المتابعة: '+req.id.slice(0,8).toUpperCase(),'fu-meta'),
+   $('p',`تعديلات ${req.updates} · إضافات ${req.additions} · حذف ${req.deletions}`,'fu-meta'),actions,detail);
+  return item;
+ }
+ async function showDetail(req,detail){
+  const x=(await authFetch('/admin/family-updates?id='+encodeURIComponent(req.id))).request;
+  const before=rid=>x.snapshot.records.find(o=>o.recordId===rid)?.data||{};
+  const name=d=>d['اسم الفرد']||d['اسم رب الأسرة']||'';
+  const blocks=[];
+  const block=(title,lines)=>{const s=$('div',undefined,'fu-change');s.append($('strong',title),...lines);blocks.push(s)};
+  (x.payload.updates||[]).forEach(u=>{
+   const old=before(u.recordId);
+   const lines=Object.keys(u.data).filter(k=>String(old[k]??'')!==String(u.data[k]??'')&&!k.endsWith('?')).map(k=>{
+    const p=$('p',k+': ');p.append($('del',empty(old[k])?'فارغ':String(old[k])),' ← ',$('b',empty(u.data[k])?'فارغ':String(u.data[k])));return p;
+   });
+   block('تعديل: '+name(old),lines);
+  });
+  (x.payload.additions||[]).forEach(d=>block('إضافة فرد: '+name(d),Object.entries(d).filter(([k,v])=>!empty(v)&&!k.endsWith('?')).map(([k,v])=>$('p',`${k}: ${v}`))));
+  (x.payload.deletions||[]).forEach(rid=>{const old=before(rid);block('طلب حذف: '+name(old),[$('p',['صلة القرابة','رقم هوية الفرد','تاريخ الميلاد'].filter(k=>!empty(old[k])).map(k=>`${k}: ${old[k]}`).join(' · '))])});
+  detail.replaceChildren(...blocks);
+  if(x.status==='rejected'&&x.rejectionReason)detail.append($('p','سبب الرفض: '+x.rejectionReason,'fu-meta'));
+  if(x.status!=='new'&&x.status!=='reviewing')return;
+  const actions=$('div',undefined,'fu-row');
+  const decide=async(decision,reason,question)=>{
+   if(question&&!confirm(question))return;
+   const all=[...actions.querySelectorAll('button')];all.forEach(b=>b.disabled=true);
+   try{await authFetch('/admin/family-updates?id='+encodeURIComponent(req.id),{method:'POST',body:JSON.stringify({decision,reason})});await load()}
+   catch(e){alert(e.message);all.forEach(b=>b.disabled=false)}
+  };
+  actions.append(button('اعتماد الطلب','primary',()=>decide('approve','','اعتماد التغييرات وتحديث سجلات الأسرة؟')));
+  if(x.status==='new')actions.append(button('قيد المراجعة','',()=>decide('reviewing','')));
+  actions.append(button('رفض الطلب','',()=>{const reason=prompt('سبب رفض الطلب:');if(reason?.trim())decide('reject',reason.trim())}));
+  detail.append(actions);
+ }
+
+ /* ---- الرموز والسجل ---- */
+ const section=(title,loader)=>{
+  const box=$('details',undefined,'fu-box'),body=$('div');box.append($('summary',title),body);
+  box.ontoggle=()=>{if(box.open)loader(body)};return {box,body};
+ };
+ const fill=async(body,fetcher)=>{body.textContent='جارٍ التحميل…';try{const items=await fetcher();body.replaceChildren(...(items.length?items:[$('p','لا توجد بيانات.','fu-meta')]))}catch(e){body.textContent=e.message}};
+ const codes=section('الرموز الصادرة',body=>fill(body,async()=>(await authFetch('/admin/family-updates?action=codes')).codes.map(c=>{
+  const item=$('article',undefined,'fu-item'),head=$('div',undefined,'fu-head');
+  head.append($('strong','هوية '+c.familyId),badge(CODE_STATUS,c.status));
+  item.append(head,$('p',`صدر ${when(c.createdAt)} · ينتهي ${when(c.expiresAt)}`,'fu-meta'));
+  if(c.status==='active'){const actions=$('div',undefined,'fu-row');const revoke=button('إلغاء الرمز','',async()=>{
+   if(!confirm('إلغاء الرمز الساري لهذه الأسرة؟'))return;revoke.disabled=true;
+   try{await authFetch('/admin/family-updates?action=revoke-code',{method:'POST',body:JSON.stringify({familyId:c.familyId})});loadCodes()}
+   catch(e){alert(e.message);revoke.disabled=false}
+  });actions.append(revoke);item.append(actions)}
+  return item;
+ })));
+ function loadCodes(){if(codes.box.open)codes.box.ontoggle()}
+ const audit=section('سجل العمليات',body=>fill(body,async()=>(await authFetch('/admin/family-updates?action=audit')).items.map(x=>{
+  const item=$('article',undefined,'fu-item');
+  item.append($('strong',`${x.action} · هوية ${x.familyId}`),$('p',`${x.action==='إصدار رمز'?'':x.summary+' · '}بواسطة ${x.actor} · ${when(x.createdAt)}`,'fu-meta'));
+  return item;
+ })));
+
+ wrap.append(issueBox,listBox,codes.box,audit.box);
+ root.replaceChildren(wrap);
+ await load();
 }
