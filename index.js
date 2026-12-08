@@ -2517,8 +2517,31 @@ async function familyUpdateAdmin(request,env) {
       created_by=excluded.created_by,created_at=excluded.created_at,expires_at=excluded.expires_at,used_at=NULL,revoked_at=NULL`)
       .bind(familyId,salt,hash,auth.username||'admin',t,t+hours*60*60*1000).run();
     await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run();
+    await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(),familyId,auth.username||'admin','إصدار رمز',`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run();
     await logDisplayActivity(env,auth.accountId||null,auth.username||'admin','إصدار رمز تحديث أسرة','إصدار رمز تحديث لأسرة',auth.deviceId||'');
     return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'احفظ الرمز وشاركه مع رب الأسرة؛ لن يظهر مرة أخرى.'});
+  }
+  if(request.method==='POST' && url.searchParams.get('action')==='revoke-code') {
+    let b;try{b=await request.json()}catch{return json({ok:false,error:'بيانات غير صالحة'},400)}
+    const familyId=familyUpdateDigits(b.familyId);if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
+    const t=now(),actor=auth.username||auth.fullName||'admin';
+    const result=await env.DB.prepare(`UPDATE family_update_codes SET revoked_at=? WHERE family_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?`).bind(t,familyId,t).run();
+    if(!result?.meta?.changes)return json({ok:false,error:'لا يوجد رمز فعال قابل للإلغاء لهذه الأسرة.'},409);
+    await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(),familyId,actor,'إلغاء رمز','تم إلغاء الرمز يدويًا',t).run();
+    await logDisplayActivity(env,auth.accountId||null,actor,'إلغاء رمز تحديث أسرة',familyId,auth.deviceId||'');
+    return json({ok:true});
+  }
+  if(request.method==='GET' && url.searchParams.get('action')==='codes') {
+    const rows=await env.DB.prepare(`SELECT family_id,created_by,created_at,expires_at,used_at,revoked_at FROM family_update_codes ORDER BY created_at DESC LIMIT 500`).all();
+    const t=now();return json({ok:true,codes:(rows.results||[]).map(r=>({familyId:r.family_id,createdBy:r.created_by,createdAt:Number(r.created_at),expiresAt:Number(r.expires_at),usedAt:r.used_at?Number(r.used_at):null,revokedAt:r.revoked_at?Number(r.revoked_at):null,status:r.revoked_at?'revoked':r.used_at?'used':Number(r.expires_at)<=t?'expired':'active'}))});
+  }
+  if(request.method==='GET' && url.searchParams.get('action')==='audit') {
+    const [codes,requests]=await Promise.all([
+      env.DB.prepare(`SELECT family_id,actor,action,summary,created_at FROM family_update_code_audit ORDER BY created_at DESC LIMIT 300`).all(),
+      env.DB.prepare(`SELECT family_id,actor,action,summary,created_at FROM family_update_audit ORDER BY created_at DESC LIMIT 300`).all()
+    ]);
+    const items=[...(codes.results||[]),...(requests.results||[])].map(r=>({familyId:r.family_id,actor:r.actor,action:r.action,summary:r.summary,createdAt:Number(r.created_at)})).sort((a,b)=>b.createdAt-a.createdAt).slice(0,500);
+    return json({ok:true,items});
   }
   if(request.method==='GET') {
     const id=cleanString(url.searchParams.get('id'),80),status=cleanString(url.searchParams.get('status')||'all',20);
