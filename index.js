@@ -2329,6 +2329,39 @@ async function ensureFamilyUpdateSchema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_code_audit (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_created ON family_update_code_audit(created_at DESC)`)
   ]);
+  if(!familyUpdateColumnsReady) {
+    // أعمدة إضافية: الرمز مشفّراً (لإعادة إرساله) وعدد مرات الاستخدام خلال الصلاحية.
+    for(const col of ['code_enc TEXT','use_count INTEGER NOT NULL DEFAULT 0','last_used_at INTEGER']) {
+      try { await env.DB.prepare(`ALTER TABLE family_update_codes ADD COLUMN ${col}`).run(); }
+      catch(e) { if(!/duplicate column/i.test(String(e?.message||e))) throw e; }
+    }
+    familyUpdateColumnsReady=true;
+  }
+}
+let familyUpdateColumnsReady=false;
+
+// تشفير رمز التحديث (AES-GCM) بمفتاح مشتق من سر الخادم، ليتمكن المسؤول من إعادة إرساله.
+async function familyUpdateCodeKey(env) {
+  const secret=env.FAMILY_UPDATE_CODE_SECRET||env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY;
+  if(!secret)return null;
+  const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('family-update-code:v1:'+secret));
+  return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
+}
+async function familyUpdateEncryptCode(env,code) {
+  const key=await familyUpdateCodeKey(env);if(!key)return null;
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(String(code))));
+  const all=new Uint8Array(iv.length+ct.length);all.set(iv);all.set(ct,iv.length);
+  return btoa(String.fromCharCode(...all));
+}
+async function familyUpdateDecryptCode(env,enc,key) {
+  if(!enc)return null;
+  try {
+    key=key||await familyUpdateCodeKey(env);if(!key)return null;
+    const all=Uint8Array.from(atob(enc),c=>c.charCodeAt(0));
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:all.slice(0,12)},key,all.slice(12));
+    return new TextDecoder().decode(pt);
+  } catch { return null; }
 }
 
 async function familyUpdateHash(value) {
@@ -2420,7 +2453,8 @@ async function familyUpdateVerify(request,env) {
   if(fail && Number(fail.blocked_until)>t)return json({ok:false,error:'تجاوزت محاولات التحقق. حاول بعد ساعة أو اطلب من الإدارة إصدار رمز جديد.'},429);
   const row=await env.DB.prepare(`SELECT code_salt,code_hash,expires_at,used_at,revoked_at FROM family_update_codes WHERE family_id=? LIMIT 1`).bind(familyId).first();
   let valid=false;
-  if(row && !row.used_at && !row.revoked_at && Number(row.expires_at)>t) {
+  // الرمز صالح للاستخدام المتكرر طوال مدة صلاحيته ما لم يُلغَ.
+  if(row && !row.revoked_at && Number(row.expires_at)>t) {
     valid=(await familyUpdateCodeHash(row.code_salt,code))===row.code_hash;
   }
   if(!valid) {
@@ -2436,20 +2470,22 @@ async function familyUpdateVerify(request,env) {
   const rows=await familyUpdateRows(env,familyId);
   if(!rows.length)return json({ok:false,error:'تعذر العثور على سجل الأسرة.'},404);
   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-  const tokenHash=await familyUpdateHash(token), expires=t+2*60*60*1000;
+  const tokenHash=await familyUpdateHash(token), expires=Math.min(t+2*60*60*1000,Number(row.expires_at));
   let claim;
   try {
+    // التحقق من نفس hash يمنع قبول رمز استُبدل أو أُلغي بالتزامن مع التحقق.
     claim=await env.DB.batch([
-      env.DB.prepare(`UPDATE family_update_codes SET used_at=? WHERE family_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?`).bind(t,familyId,t),
+      env.DB.prepare(`UPDATE family_update_codes SET used_at=COALESCE(used_at,?),last_used_at=?,use_count=COALESCE(use_count,0)+1
+        WHERE family_id=? AND code_hash=? AND revoked_at IS NULL AND expires_at>?`).bind(t,t,familyId,row.code_hash,t),
       env.DB.prepare(`INSERT INTO family_update_sessions(token_hash,family_id,expires_at,created_at)
-        SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM family_update_codes WHERE family_id=? AND used_at=?)`)
-        .bind(tokenHash,familyId,expires,t,familyId,t)
+        SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM family_update_codes WHERE family_id=? AND code_hash=? AND last_used_at=? AND revoked_at IS NULL)`)
+        .bind(tokenHash,familyId,expires,t,familyId,row.code_hash,t)
     ]);
   } catch {
     return json({ok:false,error:'تعذر إنشاء جلسة التحقق. حاول مرة أخرى.'},500);
   }
   if(!claim?.[0]?.meta?.changes || !claim?.[1]?.meta?.changes)
-    return json({ok:false,error:'انتهت صلاحية الرمز أو تم استخدامه. اطلب رمزًا جديدًا من الإدارة.'},409);
+    return json({ok:false,error:'انتهت صلاحية الرمز أو تم إلغاؤه. اطلب رمزًا جديدًا من الإدارة.'},409);
   await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run();
   return json({ok:true,sessionToken:token,expiresAt:expires});
 }
@@ -2530,11 +2566,12 @@ async function familyUpdateAdmin(request,env) {
     if(!rows.length)return json({ok:false,error:'لم يتم العثور على أسرة بهذا الرقم في السجل.'},404);
     const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
     const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-    const hash=await familyUpdateCodeHash(salt,code),t=now();
-    const saved=await env.DB.prepare(`INSERT INTO family_update_codes(family_id,code_salt,code_hash,created_by,created_at,expires_at,used_at,revoked_at)
-      VALUES(?,?,?,?,?,?,NULL,NULL) ON CONFLICT(family_id) DO UPDATE SET code_salt=excluded.code_salt,code_hash=excluded.code_hash,
-      created_by=excluded.created_by,created_at=excluded.created_at,expires_at=excluded.expires_at,used_at=NULL,revoked_at=NULL`)
-      .bind(familyId,salt,hash,auth.username||'admin',t,t+hours*60*60*1000).run();
+    const hash=await familyUpdateCodeHash(salt,code),t=now(),enc=await familyUpdateEncryptCode(env,code);
+    const saved=await env.DB.prepare(`INSERT INTO family_update_codes(family_id,code_salt,code_hash,created_by,created_at,expires_at,used_at,revoked_at,code_enc,use_count,last_used_at)
+      VALUES(?,?,?,?,?,?,NULL,NULL,?,0,NULL) ON CONFLICT(family_id) DO UPDATE SET code_salt=excluded.code_salt,code_hash=excluded.code_hash,
+      created_by=excluded.created_by,created_at=excluded.created_at,expires_at=excluded.expires_at,used_at=NULL,revoked_at=NULL,
+      code_enc=excluded.code_enc,use_count=0,last_used_at=NULL`)
+      .bind(familyId,salt,hash,auth.username||'admin',t,t+hours*60*60*1000,enc).run();
     if(saved?.success===false || saved?.meta?.changes===0)
       throw new Error('لم تؤكد قاعدة البيانات حفظ رمز تحديث الأسرة');
     // حذف محاولات الفشل والتدقيق نشاطان مساعدان؛ فشلهما لا يحوّل إصداراً محفوظاً
@@ -2543,21 +2580,30 @@ async function familyUpdateAdmin(request,env) {
     await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`)
       .bind(crypto.randomUUID(),familyId,auth.username||'admin','إصدار رمز',`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run().catch(()=>null);
     await logDisplayActivity(env,auth.accountId||null,auth.username||'admin','إصدار رمز تحديث أسرة','إصدار رمز تحديث لأسرة',auth.deviceId||'');
-    return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'احفظ الرمز وشاركه مع رب الأسرة؛ لن يظهر مرة أخرى.'});
+    return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'شارك الرمز مع رب الأسرة؛ يمكن استخدامه طوال مدة الصلاحية ويمكنك عرضه لاحقاً من قائمة الرموز.'});
   }
   if(request.method==='POST' && url.searchParams.get('action')==='revoke-code') {
     let b;try{b=await request.json()}catch{return json({ok:false,error:'بيانات غير صالحة'},400)}
     const familyId=familyUpdateDigits(b.familyId);if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
     const t=now(),actor=auth.username||auth.fullName||'admin';
-    const result=await env.DB.prepare(`UPDATE family_update_codes SET revoked_at=? WHERE family_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?`).bind(t,familyId,t).run();
+    const result=await env.DB.prepare(`UPDATE family_update_codes SET revoked_at=?,code_enc=NULL WHERE family_id=? AND revoked_at IS NULL AND expires_at>?`).bind(t,familyId,t).run();
     if(!result?.meta?.changes)return json({ok:false,error:'لا يوجد رمز فعال قابل للإلغاء لهذه الأسرة.'},409);
     await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(),familyId,actor,'إلغاء رمز','تم إلغاء الرمز يدويًا',t).run();
     await logDisplayActivity(env,auth.accountId||null,actor,'إلغاء رمز تحديث أسرة',familyId,auth.deviceId||'');
     return json({ok:true});
   }
   if(request.method==='GET' && url.searchParams.get('action')==='codes') {
-    const rows=await env.DB.prepare(`SELECT family_id,created_by,created_at,expires_at,used_at,revoked_at FROM family_update_codes ORDER BY created_at DESC LIMIT 500`).all();
-    const t=now();return json({ok:true,codes:(rows.results||[]).map(r=>({familyId:r.family_id,createdBy:r.created_by,createdAt:Number(r.created_at),expiresAt:Number(r.expires_at),usedAt:r.used_at?Number(r.used_at):null,revokedAt:r.revoked_at?Number(r.revoked_at):null,status:r.revoked_at?'revoked':r.used_at?'used':Number(r.expires_at)<=t?'expired':'active'}))});
+    const rows=await env.DB.prepare(`SELECT family_id,created_by,created_at,expires_at,used_at,revoked_at,code_enc,use_count,last_used_at FROM family_update_codes ORDER BY created_at DESC LIMIT 500`).all();
+    const t=now(),key=await familyUpdateCodeKey(env);
+    const codes=await Promise.all((rows.results||[]).map(async r=>{
+      const status=r.revoked_at?'revoked':Number(r.expires_at)<=t?'expired':'active';
+      // نعرض الرمز للرموز السارية فقط، لإعادة إرساله لرب الأسرة عند نسيانه.
+      const code=status==='active'?await familyUpdateDecryptCode(env,r.code_enc,key):null;
+      return {familyId:r.family_id,createdBy:r.created_by,createdAt:Number(r.created_at),expiresAt:Number(r.expires_at),
+        usedAt:r.used_at?Number(r.used_at):null,lastUsedAt:r.last_used_at?Number(r.last_used_at):null,useCount:Number(r.use_count||0),
+        revokedAt:r.revoked_at?Number(r.revoked_at):null,status,code,codeAvailable:status==='active'&&!!code};
+    }));
+    return json({ok:true,codes});
   }
   if(request.method==='GET' && url.searchParams.get('action')==='applied') {
     const id=cleanString(url.searchParams.get('id'),80);

@@ -1,6 +1,15 @@
 /* مساحة عمل طلبات تحديث بيانات الأسر — لوحة الإدارة */
 const STATUS={new:'جديد',reviewing:'قيد المراجعة',approved:'معتمد',rejected:'مرفوض'};
-const CODE_STATUS={active:'ساري',used:'مستخدم',expired:'منتهي',revoked:'ملغى'};
+const CODE_STATUS={active:'ساري',used:'ساري',expired:'منتهي',revoked:'ملغى'};
+/* رسالة الرمز الموحدة (إصدار جديد أو إعادة إرسال) */
+function codeMessage(familyId,code,expiresAt){
+ const link=new URL('/update',location.origin).href+'?id='+encodeURIComponent(familyId);
+ return `إدارة مخيم أبو عريبان\nلتحديث بيانات أسرتكم افتحوا الرابط:\n${link}\nثم أدخلوا رقم هوية رب الأسرة ورمز التحديث: ${code}\nصالح حتى: ${when(expiresAt)}\nيمكن استخدام الرمز أكثر من مرة خلال مدة الصلاحية، يرجى عدم مشاركته مع أحد.`;
+}
+function waLink(phone,message){
+ const d=String(phone||'').replace(/\D/g,'');
+ return (d.length>=9?'https://wa.me/'+(d.startsWith('0')?'970'+d.slice(1):d):'https://wa.me/')+'?text='+encodeURIComponent(message);
+}
 const FAMILY_KEYS=['اسم رب الأسرة','رقم هوية الأسرة','رقم الجوال','رقم جوال بديل','داخل/خارج المخيم','المحافظة الأصلية','حالة المسكن الأصلي','نوع السكن الحالي','العنوان','ملاحظات الأسرة','حالة اكتمال بيانات الأسرة'];
 const LABELS={'داخل/خارج المخيم':'مكان الإقامة','اسم الفرد':'الاسم','رقم هوية الفرد':'رقم الهوية','رقم هوية الأسرة':'هوية رب الأسرة'};
 const HEALTH=/مرض|إصابة|اصابة|إعاقة|اعاقة|معاق|حامل|حمل|مرضعة|رضاعة|يتيم|صحي/;
@@ -8,84 +17,9 @@ const REJECT_REASONS=['البيانات غير مطابقة لبطاقة اله�
 const EXPIRY=[['1','ساعة'],['24','24 ساعة'],['72','3 أيام'],['168','7 أيام']];
 
 /* ---------- أدوات ---------- */
-const $=(tag,text,cls,attrs)=>{const n=document.createElement(tag);if(text!=null&&text!=='')n.textContent=text;if(cls)n.className=cls;if(attrs)for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n};
-const ICONS={
- search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
- check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
- key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
- list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
- home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',plus:'<path d="M12 5v14M5 12h14"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
- edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
- wa:'<path d="M4 20l1.3-4A8 8 0 1 1 8 19z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2.3-2.3l.8-1-1-2z"/>',
- heart:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/>',
- alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
- chevR:'<path d="M9 6l6 6-6 6"/>',chevL:'<path d="M15 6l-6 6 6 6"/>',link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
- eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',ban:'<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
- sync:'<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>',send:'<path d="M21 3L3 10.5l7 3 3 7z"/><path d="M10 13.5L21 3"/>'
-};
-const ic=(name,size=18)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width',size);s.setAttribute('height',size);s.setAttribute('aria-hidden','true');s.setAttribute('class','fx-ic');s.innerHTML=ICONS[name]||'';return s};
-const btn=(label,cls,onclick,icon)=>{const b=$('button',undefined,'fx-btn'+(cls?' '+cls:''));b.type='button';if(icon)b.append(ic(icon,17));if(label)b.append($('span',label));if(onclick)b.onclick=onclick;return b};
-const busy=(b,on)=>{if(!b)return;b.disabled=on;b.classList.toggle('is-busy',on);b.setAttribute('aria-busy',String(on))};
-const empty=v=>v===undefined||v===null||String(v).trim()==='';
-const norm=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[إأآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase();
+import {$,ICONS,ic,btn,busy,empty,norm,initial,dateFmt,dayFmt,when,rtf,ago,ageHours,plural,toast,modal,confirmBox,copy,progress} from './fx-ui.js?v=1';
 const ref=id=>String(id||'').slice(0,8).toUpperCase();
-const initial=n=>(String(n||'').trim()||'؟').charAt(0);
 const label=k=>LABELS[k]||k.replace(/[؟?]$/,'؟');
-const dateFmt=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{dateStyle:'medium',timeStyle:'short'});
-const dayFmt=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-const when=v=>v?dateFmt.format(new Date(v)):'—';
-const rtf=new Intl.RelativeTimeFormat('ar',{numeric:'auto'});
-function ago(t){
- const d=(t-Date.now())/1000,a=Math.abs(d);
- if(a<60)return d<0?'الآن':'خلال لحظات';
- if(a<3600)return rtf.format(Math.round(d/60),'minute');
- if(a<86400)return rtf.format(Math.round(d/3600),'hour');
- if(a<86400*30)return rtf.format(Math.round(d/86400),'day');
- return when(t);
-}
-const ageHours=t=>(Date.now()-t)/36e5;
-const plural=(n,one,two,few,many)=>n===1?one:n===2?two:(n>=3&&n<=10?n+' '+few:n+' '+many);
-
-/* ---------- نوافذ وتنبيهات ---------- */
-function toast(text,kind=''){
- let host=document.querySelector('.fx-toasts');if(!host){host=$('div',undefined,'fx-toasts',{'aria-live':'polite'});document.body.append(host)}
- const t=$('div',undefined,'fx-toast '+kind,{role:kind==='error'?'alert':'status'});
- t.append(ic(kind==='error'?'alert':kind==='ok'?'check':'info'),$('span',text));
- host.append(t);setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),250)},kind==='error'?6000:3500);
-}
-function modal({title,text,body,actions=[],tone='',dismiss=true}){
- const prev=document.activeElement;
- const ov=$('div',undefined,'fx-overlay'),box=$('div',undefined,'fx-modal '+tone,{role:'dialog','aria-modal':'true'});
- const h=$('h3',title);box.append(h);if(text)box.append($('p',text,'fx-muted'));if(body)box.append(body);
- const foot=$('div',undefined,'fx-modal-foot');box.append(foot);ov.append(box);document.body.append(ov);
- const close=()=>{ov.remove();document.removeEventListener('keydown',key);prev?.focus?.()};
- const key=e=>{if(e.key==='Escape'&&dismiss)close()};document.addEventListener('keydown',key);
- if(dismiss)ov.addEventListener('click',e=>{if(e.target===ov)close()});
- const setActions=list=>{foot.replaceChildren(...list.map(a=>{const b=btn(a.label,a.cls,()=>a.run?a.run(b,close):close(),a.icon);return b}));foot.lastElementChild?.focus()};
- setActions(actions);
- return {box,close,setActions,setTitle:t=>h.textContent=t};
-}
-const confirmBox=(o)=>new Promise(res=>{modal({...o,actions:[{label:o.no||'إلغاء',cls:'ghost',run:(b,c)=>{c();res(false)}},{label:o.yes||'تأكيد',cls:o.danger?'danger':'primary',icon:o.icon,run:(b,c)=>{c();res(true)}}]})});
-async function copy(text,msg='تم النسخ'){
- try{await navigator.clipboard.writeText(text);toast(msg,'ok')}
- catch{const t=$('textarea');t.value=text;document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch{}t.remove();toast(ok?msg:'تعذر النسخ تلقائياً',ok?'ok':'error')}
-}
-function progress(title,labels){
- const list=$('ul',undefined,'fx-steps');
- const items=labels.map(l=>{const li=$('li');li.append($('i'),$('span',l));list.append(li);return li});
- const note=$('p','','fx-muted');const body=$('div');body.append(list,note);
- const m=modal({title,body,actions:[],dismiss:false});
- return {
-  step(i){items.forEach((li,n)=>li.className=n<i?'ok':n===i?'run':'')},
-  finish(text,{failedAt,extra}={}){
-   items.forEach((li,n)=>li.className=failedAt===undefined||n<failedAt?'ok':n===failedAt?'fail':'');
-   m.setTitle(failedAt===undefined?'اكتملت العملية بنجاح':'تحتاج إلى متابعة');note.textContent=text;
-   const acts=[{label:'إغلاق',cls:'primary'}];if(extra)acts.unshift(extra(m.close));
-   m.setActions(acts);
-  }
- };
-}
-
 /* ---------- تحليل الطلب ---------- */
 function analyse(x){
  const snap=x.snapshot?.records||[],before=rid=>snap.find(o=>o.recordId===rid)?.data||{};
@@ -439,13 +373,17 @@ export async function render(root,authFetch,app){
   const card=$('div',undefined,'fx-card');
   card.append($('h4','إنشاء رمز تحديث لأسرة '+h.name));
   if(pend){const n=$('div',undefined,'fx-note warn');n.append(ic('alert'),$('span',`لدى هذه الأسرة طلب بانتظار القرار (#${ref(pend.id)}). لن تتمكن من إرسال طلب جديد قبل معالجته.`));const o=btn('فتح الطلب','link sm',()=>{setTab('requests');openDrawer(pend.id)});n.append(o);card.append(n)}
-  if(active){const n=$('div',undefined,'fx-note');n.append(ic('info'),$('span',`يوجد رمز ساري حتى ${when(active.expiresAt)} وسيُلغى تلقائياً عند إصدار رمز جديد.`));card.append(n)}
+  if(active){
+   const n=$('div',undefined,'fx-note');n.append(ic('info'),$('span',`لدى الأسرة رمز ساري حتى ${when(active.expiresAt)}${active.code?' ويمكنك إعادة إرساله بدل إصدار رمز جديد':''}. إصدار رمز جديد يُلغي الرمز الحالي.`));
+   if(active.code){const msg=codeMessage(h.id,active.code,active.expiresAt);const r=$('div',undefined,'fx-codechip');const dg=$('div',undefined,'fx-code');[...String(active.code)].forEach(d=>dg.append($('span',d)));
+    r.append(dg,btn('نسخ الرسالة','ghost sm',()=>copy(msg,'تم نسخ الرسالة'),'copy'),btn('واتساب','wa sm',()=>window.open(waLink(h.phone,msg),'_blank','noopener'),'wa'));n.querySelector('span').append(r)}
+   card.append(n)}
   const seg=$('div',undefined,'fx-seg',{role:'radiogroup','aria-label':'مدة صلاحية الرمز'});let hours='24';
   EXPIRY.forEach(([v,l])=>{const b=$('button',l,'',{type:'button',role:'radio','aria-checked':String(v===hours)});b.onclick=()=>{hours=v;[...seg.children].forEach(x=>x.setAttribute('aria-checked',String(x===b)))};seg.append(b)});
   const err=$('p','','fx-err');
   const go=btn('إنشاء الرمز','primary',()=>createCode(h,hours,go,err),'key');
   const row=$('div',undefined,'fx-row');row.append(btn('تغيير الأسرة','ghost',()=>{stage.replaceChildren();issueSearch.value='';matches.replaceChildren();setStep(0);issueSearch.focus()}),go);
-  card.append($('small','مدة الصلاحية','fx-lbl'),seg,$('p',`الرمز مرتبط بهوية ${h.id} فقط، ويُستخدم مرة واحدة.`,'fx-muted sm'),row,err);
+  card.append($('small','مدة الصلاحية','fx-lbl'),seg,$('p',`الرمز مرتبط بهوية ${h.id} فقط، ويمكن استخدامه أكثر من مرة حتى نهاية الصلاحية.`,'fx-muted sm'),row,err);
   stage.replaceChildren(card);go.focus();
  }
  async function createCode(h,hours,go,err){
@@ -453,17 +391,15 @@ export async function render(root,authFetch,app){
   try{
    const r=await authFetch('/admin/family-updates?action=issue-code',{method:'POST',body:JSON.stringify({familyId:h.id,expiryHours:Number(hours)})});
    setStep(2);
-   const link=formUrl+'?id='+encodeURIComponent(r.familyId);
-   const message=`إدارة مخيم أبو عريبان\nلتحديث بيانات أسرتكم افتحوا الرابط:\n${link}\nثم أدخلوا رقم هوية رب الأسرة ورمز التحديث: ${r.code}\nصالح حتى: ${when(r.expiresAt)}\nالرمز يُستخدم مرة واحدة، يرجى عدم مشاركته.`;
+   const message=codeMessage(r.familyId,r.code,r.expiresAt);
    const t=$('div',undefined,'fx-ticket');
    const digits=$('div',undefined,'fx-code',{'aria-label':'الرمز '+r.code});[...String(r.code)].forEach(d=>digits.append($('span',d)));
    const pre=$('pre',message,'fx-msg');
    const acts=$('div',undefined,'fx-row');
-   const phone=String(h.phone||'').replace(/\D/g,'');
-   const wa=phone.length>=9?'https://wa.me/'+(phone.startsWith('0')?'970'+phone.slice(1):phone)+'?text='+encodeURIComponent(message):'https://wa.me/?text='+encodeURIComponent(message);
+   const wa=waLink(h.phone,message);
    acts.append(btn('نسخ الرسالة','primary',()=>copy(message,'تم نسخ الرسالة'),'copy'),btn('نسخ الرمز','ghost',()=>copy(r.code,'تم نسخ الرمز'),'key'),btn('واتساب','wa',()=>window.open(wa,'_blank','noopener'),'wa'));
    const head=$('div',undefined,'fx-ticket-h');head.append(ic('check',22),$('span','تم إنشاء الرمز بنجاح'));
-   t.append(head,$('strong',h.name),$('small','هوية '+r.familyId+' · صالح حتى '+when(r.expiresAt),'fx-muted'),digits,$('p','⚠ لن يظهر هذا الرمز مرة أخرى بعد مغادرة الصفحة.','fx-warnline'),acts,$('small','نص الرسالة','fx-lbl'),pre,btn('إصدار رمز لأسرة أخرى','link',()=>{stage.replaceChildren();matches.replaceChildren();issueSearch.value='';setStep(0);issueSearch.focus()},'plus'));
+   t.append(head,$('strong',h.name),$('small','هوية '+r.familyId+' · صالح حتى '+when(r.expiresAt),'fx-muted'),digits,$('p','يمكن للأسرة استخدام الرمز أكثر من مرة حتى انتهاء صلاحيته، وتجده دائماً في تبويب «الرموز».','fx-muted sm'),acts,$('small','نص الرسالة','fx-lbl'),pre,btn('إصدار رمز لأسرة أخرى','link',()=>{stage.replaceChildren();matches.replaceChildren();issueSearch.value='';setStep(0);issueSearch.focus()},'plus'));
    stage.replaceChildren(t);matches.replaceChildren();issueSearch.value='';
    toast('تم إنشاء الرمز','ok');S.codes=null;S.audit=null;loadCodes(true);
   }catch(e){err.textContent=e.message;busy(go,false)}
@@ -474,7 +410,7 @@ export async function render(root,authFetch,app){
  const cTools=$('div',undefined,'fx-tools');
  const cs=$('label',undefined,'fx-search');const cSearch=$('input','', '',{type:'search',placeholder:'بحث بالاسم أو الهوية','aria-label':'بحث في الرموز'});cs.append(ic('search'),cSearch);
  const cChips=$('div',undefined,'fx-chips');let cFilter='active';
- const cChipEls={};[['active','سارية'],['used','مستخدمة'],['expired','منتهية'],['revoked','ملغاة'],['all','الكل']].forEach(([k,l])=>{const c=$('button',undefined,'fx-chip',{type:'button','aria-pressed':'false'});c.append($('span',l),$('b','0'));c.onclick=()=>{cFilter=k;drawCodes()};cChipEls[k]=c;cChips.append(c)});
+ const cChipEls={};[['active','سارية'],['expired','منتهية'],['revoked','ملغاة'],['all','الكل']].forEach(([k,l])=>{const c=$('button',undefined,'fx-chip',{type:'button','aria-pressed':'false'});c.append($('span',l),$('b','0'));c.onclick=()=>{cFilter=k;drawCodes()};cChipEls[k]=c;cChips.append(c)});
  cTools.append(cs);const codesList=$('div',undefined,'fx-list');
  codesPane.append(cTools,cChips,codesList);
  cSearch.oninput=()=>drawCodes();
@@ -497,21 +433,34 @@ export async function render(root,authFetch,app){
    const m=$('div',undefined,'fx-grow');
    const t=$('div',undefined,'fx-req-title');t.append($('strong',nm||'هوية '+c.familyId),$('span',CODE_STATUS[c.status]||c.status,'fx-badge c-'+c.status));
    const meta=$('div',undefined,'fx-req-meta');meta.append($('span','هوية '+c.familyId),$('span','صدر '+ago(c.createdAt)+(c.createdBy?' · '+c.createdBy:'')));
-   if(c.status==='active'){const left=c.expiresAt-Date.now();meta.append($('span','ينتهي '+ago(c.expiresAt),left<3*36e5?'fx-late warn':''))}
-   else if(c.status==='used')meta.append($('span','استُخدم '+ago(c.usedAt)));
+   const uses=Number(c.useCount||0);
+   if(c.status==='active'){const left=c.expiresAt-Date.now();meta.append($('span','ينتهي '+ago(c.expiresAt),left<3*36e5?'fx-late warn':''));
+    meta.append($('span',uses?('استُخدم '+plural(uses,'مرة واحدة','مرتين','مرات','مرة')+(c.lastUsedAt?' · آخرها '+ago(c.lastUsedAt):'')):'لم يُستخدم بعد'))}
    else if(c.status==='revoked')meta.append($('span','أُلغي '+ago(c.revokedAt)));
    else meta.append($('span','انتهى '+ago(c.expiresAt)));
-   m.append(t,meta);row.append(m);
+   m.append(t,meta);
+   if(c.status==='active'){
+    const chip=$('div',undefined,'fx-codechip');
+    if(c.code){
+     const dg=$('div',undefined,'fx-code',{'aria-label':'الرمز '+c.code});[...String(c.code)].forEach(d=>dg.append($('span',d)));
+     const head=app.heads().find(x=>x.id===c.familyId);
+     const msg=codeMessage(c.familyId,c.code,c.expiresAt);
+     chip.append(dg,btn('نسخ','ghost sm',()=>copy(c.code,'تم نسخ الرمز'),'copy'),btn('نسخ الرسالة','ghost sm',()=>copy(msg,'تم نسخ الرسالة'),'send'),btn('واتساب','wa sm',()=>window.open(waLink(head?.phone,msg),'_blank','noopener'),'wa'));
+    }else chip.append($('span','الرمز غير متاح للعرض (صدر قبل تفعيل حفظ الرموز). أصدر رمزاً جديداً عند الحاجة.','na'));
+    m.append(chip);
+   }
+   row.append(m);
+   const acts=$('div',undefined,'fx-row-acts');row.append(acts);
    if(c.status==='active'){
     const rv=btn('إلغاء','danger-soft sm',async()=>{
      if(!await confirmBox({title:'إلغاء الرمز؟',text:`لن تتمكن أسرة ${nm||c.familyId} من استخدام هذا الرمز بعد الآن.`,yes:'إلغاء الرمز',danger:true,no:'تراجع'}))return;
      busy(rv,true);
      try{await authFetch('/admin/family-updates?action=revoke-code',{method:'POST',body:JSON.stringify({familyId:c.familyId})});toast('تم إلغاء الرمز','ok');S.audit=null;loadCodes(true)}
      catch(e){toast(e.message,'error');busy(rv,false)}
-    },'ban');row.append(rv);
-   }else if(c.status!=='used'){
+    },'ban');acts.append(rv);
+   }else{
     const h=app.heads().find(x=>x.id===c.familyId);
-    if(h)row.append(btn('رمز جديد','ghost sm',()=>{setTab('issue');issueSearch.value=c.familyId;issueSearch.dispatchEvent(new Event('input'));matches.querySelector('.fx-pick')?.click()},'key'));
+    if(h)acts.append(btn('رمز جديد','ghost sm',()=>{setTab('issue');issueSearch.value=c.familyId;issueSearch.dispatchEvent(new Event('input'));matches.querySelector('.fx-pick')?.click()},'key'));
    }
    return row;
   }));
