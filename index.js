@@ -18,7 +18,7 @@ function json(data, status = 200, extra = {}) {
       ...JSON_HEADERS,
       "access-control-allow-origin": ALLOWED_ORIGIN,
       "access-control-allow-methods": "GET,POST,OPTIONS",
-      "access-control-allow-headers": "Content-Type, Authorization, X-Device-Id, X-Support-Session, X-Winter-Token",
+      "access-control-allow-headers": "Content-Type, Authorization, X-Device-Id, X-Support-Session, X-Winter-Token, X-Family-Update-Session",
       ...extra
     }
   });
@@ -2311,6 +2311,320 @@ async function staffContributions(request,env){
   });
 }
 
+async function familyUpdateHash(value) {
+  const bytes = new TextEncoder().encode(String(value));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+}
+async function familyUpdateCodeHash(salt, code) {
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(code)),
+    {name:'PBKDF2'},false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',
+    salt:new TextEncoder().encode(String(salt)),iterations:120000},material,256);
+  return Array.from(new Uint8Array(bits),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function familyUpdateDigits(value) {
+  return String(value ?? '').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/\D/g,'');
+}
+const FAMILY_UPDATE_ALLOWED_FIELDS = new Set([
+  "اسم رب الأسرة","رقم هوية الأسرة","رقم هوية رب الأسرة","رقم الجوال","رقم جوال بديل",
+  "العنوان","داخل/خارج المخيم","حالة اكتمال بيانات الأسرة","المحافظة الأصلية",
+  "حالة المسكن الأصلي","نوع السكن الحالي","اسم الفرد","صلة القرابة","الجنس",
+  "الحالة الاجتماعية","تاريخ الميلاد","العمر التقريبي","رقم هوية الفرد",
+  "مرض مزمن؟","نوع المرض","إصابة؟","إصابة?","سبب الإصابة","تفاصيل الإصابة",
+  "إعاقة؟","نوع الإعاقة","يتيم/منفصل عن ذويه؟","حامل؟","مرضعة؟",
+  "ملاحظات الفرد","ملاحظات الأسرة"
+]);
+function familyUpdateCleanData(original, incoming, familyId, addition=false) {
+  if(!incoming || typeof incoming!=='object' || Array.isArray(incoming))return null;
+  const out=addition?{}:{...original};
+  for(const [key,value] of Object.entries(incoming)) {
+    if(!FAMILY_UPDATE_ALLOWED_FIELDS.has(key) &&
+      !/مرض|إصابة|اصابة|إعاقة|اعاقة|معاق|حامل|حمل|مرضعة|رضاعة|يرضع|صحي|health|injur|disab|pregnan|breastfeed/i.test(key)) return null;
+    if(key==='رقم هوية الأسرة' || key==='رقم هوية رب الأسرة')continue;
+    if(value!==null && typeof value==='object')return null;
+    if(typeof value==='string' && value.length>1000)return null;
+    out[key]=value;
+  }
+  out['رقم هوية الأسرة']=familyId;
+  if(!addition && original?.['رقم هوية رب الأسرة']!==undefined)
+    out['رقم هوية رب الأسرة']=original['رقم هوية رب الأسرة'];
+  return out;
+}
+async function familyUpdateRows(env, familyId) {
+  // لا نضع سقفاً ثابتاً عند 10,000 سجل؛ قد تتجاوز قاعدة المخيم ذلك.
+  // نقرأ على صفحات صغيرة لتجنب استهلاك الذاكرة، ونبقي المطابقة على نفس
+  // دالة التطبيع المستخدمة في بقية بوابة الأهالي.
+  const rows=[];
+  const pageSize=1000;
+  let after='';
+  while(true) {
+    const result=await env.DB.prepare(`SELECT record_id,data_json,version,updated_at,deleted FROM sync_records
+      WHERE deleted=0 AND record_id LIKE 'r-%' AND record_id>? ORDER BY record_id LIMIT ?`)
+      .bind(after,pageSize).all();
+    const page=result.results||[];
+    for(const row of page) {
+      try {
+        const data=JSON.parse(row.data_json||'{}');
+        if(supportNorm(data['رقم هوية الأسرة'])===supportNorm(familyId))
+          rows.push({recordId:String(row.record_id),version:Number(row.version),updatedAt:Number(row.updated_at),data});
+      } catch {}
+    }
+    if(page.length<pageSize)break;
+    after=String(page[page.length-1].record_id);
+  }
+  rows.sort((a,b)=>{
+    const ah=supportNorm(a.data?.['صلة القرابة'])===supportNorm('رب الأسرة');
+    const bh=supportNorm(b.data?.['صلة القرابة'])===supportNorm('رب الأسرة');
+    return ah===bh ? a.recordId.localeCompare(b.recordId) : (ah?-1:1);
+  });
+  return rows;
+}
+async function familyUpdateSession(env, request) {
+  const token=cleanString(request.headers.get('X-Family-Update-Session')||'',200);
+  if(!token)return null;
+  const tokenHash=await familyUpdateHash(token);
+  const row=await env.DB.prepare('SELECT family_id,expires_at FROM family_update_sessions WHERE token_hash=? LIMIT 1').bind(tokenHash).first();
+  if(!row || Number(row.expires_at)<now()) {
+    if(row) await env.DB.prepare('DELETE FROM family_update_sessions WHERE token_hash=?').bind(tokenHash).run();
+    return null;
+  }
+  return {familyId:String(row.family_id),expiresAt:Number(row.expires_at)};
+}
+async function familyUpdateVerify(request,env) {
+  await ensureFamilyUpdateSchema(env);
+  let body;try{body=await request.json()}catch{return json({ok:false,error:'البيانات غير صالحة'},400)}
+  const familyId=familyUpdateDigits(body.familyId),code=familyUpdateDigits(body.code);
+  if(familyId.length<5||code.length!==6)return json({ok:false,error:'أدخل رقم الهوية والرمز المكوّن من 6 أرقام.'},400);
+  const t=now();
+  const fail=await env.DB.prepare('SELECT failed_count,window_start,blocked_until FROM family_update_failures WHERE family_id=?').bind(familyId).first();
+  if(fail && Number(fail.blocked_until)>t)return json({ok:false,error:'تجاوزت محاولات التحقق. حاول بعد ساعة أو اطلب من الإدارة إصدار رمز جديد.'},429);
+  const row=await env.DB.prepare(`SELECT code_salt,code_hash,expires_at,used_at,revoked_at FROM family_update_codes WHERE family_id=? LIMIT 1`).bind(familyId).first();
+  let valid=false;
+  if(row && !row.used_at && !row.revoked_at && Number(row.expires_at)>t) {
+    valid=(await familyUpdateCodeHash(row.code_salt,code))===row.code_hash;
+  }
+  if(!valid) {
+    const count=fail ? Number(fail.failed_count)+1 : 1;
+    const start=fail ? Number(fail.window_start) : t;
+    const blocked=count>=5?t+60*60*1000:0;
+    await env.DB.prepare(`INSERT INTO family_update_failures(family_id,failed_count,window_start,blocked_until) VALUES(?,?,?,?)
+      ON CONFLICT(family_id) DO UPDATE SET failed_count=excluded.failed_count,window_start=excluded.window_start,blocked_until=excluded.blocked_until`)
+      .bind(familyId,count,start,blocked).run();
+    return json({ok:false,error:'تعذر التحقق من البيانات. راجع رقم الهوية والرمز.'},401);
+  }
+  const rows=await familyUpdateRows(env,familyId);
+  if(!rows.length)return json({ok:false,error:'تعذر العثور على سجل الأسرة.'},404);
+  const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+  const tokenHash=await familyUpdateHash(token), expires=t+2*60*60*1000;
+  let claim;
+  try {
+    claim=await env.DB.batch([
+      env.DB.prepare(`UPDATE family_update_codes SET used_at=? WHERE family_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?`).bind(t,familyId,t),
+      env.DB.prepare(`INSERT INTO family_update_sessions(token_hash,family_id,expires_at,created_at)
+        SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM family_update_codes WHERE family_id=? AND used_at=?)`)
+        .bind(tokenHash,familyId,expires,t,familyId,t)
+    ]);
+  } catch {
+    return json({ok:false,error:'تعذر إنشاء جلسة التحقق. حاول مرة أخرى.'},500);
+  }
+  if(!claim?.[0]?.meta?.changes || !claim?.[1]?.meta?.changes)
+    return json({ok:false,error:'انتهت صلاحية الرمز أو تم استخدامه. اطلب رمزًا جديدًا من الإدارة.'},409);
+  await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run();
+  return json({ok:true,sessionToken:token,expiresAt:expires});
+}
+async function familyUpdateData(request,env) {
+  await ensureFamilyUpdateSchema(env);
+  const session=await familyUpdateSession(env,request);
+  if(!session)return json({ok:false,error:'انتهت جلسة التحقق. أدخل رقم الهوية ورمز التحديث مجددًا.'},401);
+  const rows=await familyUpdateRows(env,session.familyId);
+  if(!rows.length)return json({ok:false,error:'تعذر العثور على بيانات الأسرة.'},404);
+  const pending=await env.DB.prepare(`SELECT id,status,created_at FROM family_update_requests WHERE family_id=? AND status IN ('new','reviewing') ORDER BY created_at DESC LIMIT 1`).bind(session.familyId).first();
+  return json({ok:true,records:rows.map(r=>({...r,data:supportPublicRecord(r.data)})),pendingRequest:pending?{id:pending.id,status:pending.status,createdAt:Number(pending.created_at)}:null});
+}
+async function familyUpdateSubmit(request,env) {
+  await ensureFamilyUpdateSchema(env);
+  const session=await familyUpdateSession(env,request);
+  if(!session)return json({ok:false,error:'انتهت جلسة التحقق. أعد التحقق من هويتك.'},401);
+  let body;try{body=await request.json()}catch{return json({ok:false,error:'البيانات غير صالحة'},400)}
+  const updates=Array.isArray(body.updates)?body.updates:[], additions=Array.isArray(body.additions)?body.additions:[], deletions=Array.isArray(body.deletions)?body.deletions:[];
+  if(updates.length>100||additions.length>30||deletions.length>100)return json({ok:false,error:'عدد التغييرات يتجاوز الحد المسموح.'},413);
+  if(!updates.length&&!additions.length&&!deletions.length)return json({ok:false,error:'لم يتم إجراء أي تعديلات.'},400);
+  const pending=await env.DB.prepare(`SELECT id FROM family_update_requests WHERE family_id=? AND status IN ('new','reviewing') LIMIT 1`).bind(session.familyId).first();
+  if(pending)return json({ok:false,error:'لديك طلب تحديث قيد المراجعة بالفعل.',requestId:pending.id},409);
+  const current=await familyUpdateRows(env,session.familyId), byId=new Map(current.map(r=>[r.recordId,r]));
+  const seen=new Set(), cleanUpdates=[];
+  for(const item of updates) {
+    const id=cleanString(item?.recordId,200), old=byId.get(id), data=item?.data;
+    if(!old||seen.has(id)||!data||typeof data!=='object'||Array.isArray(data))return json({ok:false,error:'أحد السجلات المطلوب تعديلها غير صالح.'},400);
+    if(supportNorm(data['رقم هوية الأسرة'])!==supportNorm(session.familyId))return json({ok:false,error:'لا يمكن تغيير رقم هوية الأسرة المرتبط بالسجل.'},400);
+    const cleaned=familyUpdateCleanData(old.data,data,session.familyId,false);
+    if(!cleaned)return json({ok:false,error:'يتضمن التعديل حقولاً غير مسموح بتغييرها أو قيماً غير صالحة.'},400);
+    seen.add(id);cleanUpdates.push({recordId:id,data:cleaned});
+  }
+  const cleanDeletes=[];
+  for(const id0 of deletions) {
+    const id=cleanString(id0,200), old=byId.get(id);
+    if(!old||seen.has(id))return json({ok:false,error:'أحد الأفراد المطلوب حذفهم غير صالح.'},400);
+    const headRecords=current.filter(r=>supportNorm(r.data?.['صلة القرابة'])===supportNorm('رب الأسرة'));
+    const isHead=supportNorm(old.data?.['صلة القرابة'])===supportNorm('رب الأسرة') ||
+      (!headRecords.length && id===current[0]?.recordId);
+    if(isHead)return json({ok:false,error:'لا يمكن تقديم طلب حذف سجل رب الأسرة.'},400);
+    seen.add(id);cleanDeletes.push(id);
+  }
+  const cleanAdds=[];
+  for(const item of additions) {
+    if(!item||typeof item!=='object'||Array.isArray(item))return json({ok:false,error:'بيانات الفرد الجديد غير صالحة.'},400);
+    const data=familyUpdateCleanData({},item,session.familyId,true);
+    if(!data)return json({ok:false,error:'بيانات الفرد الجديد تحتوي حقولاً غير مسموح بها أو قيماً غير صالحة.'},400);
+    if(!String(data['اسم الفرد']||'').trim())return json({ok:false,error:'اسم الفرد الجديد مطلوب.'},400);
+    cleanAdds.push(data);
+  }
+  const snapshot={records:current.map(r=>({recordId:r.recordId,version:r.version,updatedAt:r.updatedAt,data:r.data}))};
+  const payload={updates:cleanUpdates,additions:cleanAdds,deletions:cleanDeletes};
+  const id=crypto.randomUUID(),t=now();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO family_update_requests(id,family_id,status,snapshot_json,payload_json,created_at,updated_at)
+        VALUES(?,?,'new',?,?,?,?)`).bind(id,session.familyId,JSON.stringify(snapshot),JSON.stringify(payload),t,t),
+      env.DB.prepare(`INSERT INTO family_update_audit(id,request_id,family_id,actor,action,summary,created_at)
+        VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),id,session.familyId,'رب الأسرة','إنشاء طلب تحديث',
+          `تعديلات: ${cleanUpdates.length}، إضافات: ${cleanAdds.length}، طلبات حذف: ${cleanDeletes.length}`,t)
+    ]);
+  } catch(e) {
+    const detail=String(e?.message||e);
+    return json({ok:false,error:/unique|constraint/i.test(detail)?'يوجد طلب تحديث آخر قيد المراجعة بالفعل.':'تعذر حفظ الطلب وسجل التدقيق. لم يتم إنشاء الطلب.',code:'PENDING_REQUEST_EXISTS'},409);
+  }
+  return json({ok:true,requestId:id,status:'new',message:'تم إرسال طلب التحديث إلى الإدارة بنجاح.'});
+}
+async function familyUpdateAdmin(request,env) {
+  const auth=await requirePrimaryDevice(request,env);
+  if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||'AUTH'},auth.code==='READ_ONLY'?403:401);
+  await ensureFamilyUpdateSchema(env);
+  const url=new URL(request.url);
+  if(request.method==='POST' && url.searchParams.get('action')==='issue-code') {
+    let b;try{b=await request.json()}catch{return json({ok:false,error:'بيانات غير صالحة'},400)}
+    const familyId=familyUpdateDigits(b.familyId), hours=Math.min(168,Math.max(1,Number(b.expiryHours)||24));
+    if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
+    const rows=await familyUpdateRows(env,familyId);
+    if(!rows.length)return json({ok:false,error:'لم يتم العثور على أسرة بهذا الرقم في السجل.'},404);
+    const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
+    const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+    const hash=await familyUpdateCodeHash(salt,code),t=now();
+    await env.DB.prepare(`INSERT INTO family_update_codes(family_id,code_salt,code_hash,created_by,created_at,expires_at,used_at,revoked_at)
+      VALUES(?,?,?,?,?,?,NULL,NULL) ON CONFLICT(family_id) DO UPDATE SET code_salt=excluded.code_salt,code_hash=excluded.code_hash,
+      created_by=excluded.created_by,created_at=excluded.created_at,expires_at=excluded.expires_at,used_at=NULL,revoked_at=NULL`)
+      .bind(familyId,salt,hash,auth.username||'admin',t,t+hours*60*60*1000).run();
+    await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run();
+    await logDisplayActivity(env,auth.accountId||null,auth.username||'admin','إصدار رمز تحديث أسرة','إصدار رمز تحديث لأسرة',auth.deviceId||'');
+    return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'احفظ الرمز وشاركه مع رب الأسرة؛ لن يظهر مرة أخرى.'});
+  }
+  if(request.method==='GET') {
+    const id=cleanString(url.searchParams.get('id'),80),status=cleanString(url.searchParams.get('status')||'all',20);
+    if(id) {
+      const r=await env.DB.prepare('SELECT * FROM family_update_requests WHERE id=?').bind(id).first();
+      if(!r)return json({ok:false,error:'الطلب غير موجود.'},404);
+      return json({ok:true,request:{id:r.id,familyId:r.family_id,status:r.status,snapshot:JSON.parse(r.snapshot_json),payload:JSON.parse(r.payload_json),createdAt:Number(r.created_at),updatedAt:Number(r.updated_at),reviewedBy:r.reviewed_name,reviewedAt:r.reviewed_at?Number(r.reviewed_at):null,rejectionReason:r.rejection_reason}});
+    }
+    const rows=await env.DB.prepare(`SELECT id,family_id,status,created_at,updated_at,reviewed_name,reviewed_at,rejection_reason,payload_json,snapshot_json
+      FROM family_update_requests WHERE (?='all' OR status=?) ORDER BY created_at DESC LIMIT 500`).bind(status,status).all();
+    return json({ok:true,requests:(rows.results||[]).map(r=>{let p={},s={};try{p=JSON.parse(r.payload_json)}catch{};try{s=JSON.parse(r.snapshot_json)}catch{};const head=(s.records||[]).find(x=>supportNorm(x.data?.['صلة القرابة'])===supportNorm('رب الأسرة'))||(s.records||[])[0];return {id:r.id,familyId:r.family_id,familyName:String(head?.data?.['اسم رب الأسرة']||head?.data?.['اسم الفرد']||''),status:r.status,createdAt:Number(r.created_at),updatedAt:Number(r.updated_at),reviewedBy:r.reviewed_name,reviewedAt:r.reviewed_at?Number(r.reviewed_at):null,rejectionReason:r.rejection_reason,updates:p.updates?.length||0,additions:p.additions?.length||0,deletions:p.deletions?.length||0}})});
+  }
+  if(request.method==='POST') {
+    let b;try{b=await request.json()}catch{return json({ok:false,error:'بيانات غير صالحة'},400)}
+    const id=cleanString(url.searchParams.get('id')||b.id,80),decision=cleanString(b.decision,20);
+    const row=await env.DB.prepare('SELECT * FROM family_update_requests WHERE id=?').bind(id).first();
+    if(!row)return json({ok:false,error:'الطلب غير موجود.'},404);
+    if(!['new','reviewing'].includes(row.status))return json({ok:false,error:'تمت معالجة هذا الطلب مسبقًا.'},409);
+    const t=now(),actor=auth.username||auth.fullName||'admin';
+    if(decision==='reviewing') {
+      const result=await env.DB.batch([
+        env.DB.prepare(`UPDATE family_update_requests SET status='reviewing',updated_at=?,reviewed_by=?,reviewed_name=?,reviewed_at=NULL WHERE id=? AND status='new'`).bind(t,actor,auth.fullName||actor,id),
+        env.DB.prepare(`INSERT INTO family_update_audit(id,request_id,family_id,actor,action,summary,created_at)
+          SELECT ?,?,?,?,?,?,? WHERE changes()=1`)
+          .bind(crypto.randomUUID(),id,row.family_id,actor,'بدء مراجعة الطلب','تم تحويل الطلب إلى قيد المراجعة',t)
+      ]);
+      if(!result?.[0]?.meta?.changes||!result?.[1]?.meta?.changes)return json({ok:false,error:'تعذر تغيير حالة الطلب؛ ربما تمت معالجته.'},409);
+      await logDisplayActivity(env,auth.accountId||null,actor,'بدء مراجعة طلب تحديث أسرة',`الطلب ${id}`,auth.deviceId||'');
+      return json({ok:true,status:'reviewing'});
+    }
+    if(decision==='reject') {
+      const reason=cleanString(b.reason,1000);
+      if(reason.length<3)return json({ok:false,error:'سبب الرفض مطلوب.'},400);
+      const result=await env.DB.batch([
+        env.DB.prepare(`UPDATE family_update_requests SET status='rejected',updated_at=?,reviewed_by=?,reviewed_name=?,reviewed_at=?,rejection_reason=?
+          WHERE id=? AND status IN ('new','reviewing')`).bind(t,actor,auth.fullName||actor,t,reason,id),
+        env.DB.prepare(`INSERT INTO family_update_audit(id,request_id,family_id,actor,action,summary,created_at)
+          SELECT ?,?,?,?,?,?,? WHERE changes()=1`)
+          .bind(crypto.randomUUID(),id,row.family_id,actor,'رفض الطلب',reason,t)
+      ]);
+      if(!result?.[0]?.meta?.changes||!result?.[1]?.meta?.changes)return json({ok:false,error:'تمت معالجة الطلب من مسؤول آخر.'},409);
+      await logDisplayActivity(env,auth.accountId||null,actor,'رفض طلب تحديث أسرة',`الطلب ${id} · ${reason}`,auth.deviceId||'');
+      return json({ok:true,status:'rejected'});
+    }
+    if(decision!=='approve')return json({ok:false,error:'الإجراء غير صحيح.'},400);
+    let snapshot,payload;try{snapshot=JSON.parse(row.snapshot_json);payload=JSON.parse(row.payload_json)}catch{return json({ok:false,error:'بيانات الطلب تالفة.'},500)}
+    const current=await familyUpdateRows(env,row.family_id), currentMap=new Map(current.map(x=>[x.recordId,x]));
+    if(current.length!==(snapshot.records||[]).length)return json({ok:false,error:'تعارض في البيانات: تغير عدد سجلات الأسرة بعد تقديم الطلب. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
+    for(const old of snapshot.records||[]) {
+      const cur=currentMap.get(old.recordId);
+      if(!cur||cur.version!==old.version)return json({ok:false,error:'تعارض في البيانات: تم تعديل أحد سجلات الأسرة بعد تقديم الطلب. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
+    }
+    const statements=[],device='family-update:'+String(auth.username||'admin'),opIds=[];
+    const addExistingChange=(recordId,operation,data,currentRow)=>{
+      const version=currentRow.version+1,updatedAt=t,opId='family-update:'+id+':'+recordId;
+      const jsonData=data?JSON.stringify(data):null;opIds.push(opId);
+      statements.push(env.DB.prepare(`UPDATE sync_records SET data_json=?,updated_at=?,version=?,deleted=?,updated_by=?
+        WHERE record_id=? AND version=? AND deleted=0`)
+        .bind(jsonData??JSON.stringify(currentRow.data),updatedAt,version,operation==='delete'?1:0,device,recordId,currentRow.version));
+      statements.push(env.DB.prepare(`INSERT INTO sync_changes(op_id,record_id,operation,data_json,updated_at,version,device_id,created_at)
+        SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (
+          SELECT 1 FROM sync_records WHERE record_id=? AND version=? AND updated_at=? AND deleted=?
+        )`).bind(opId,recordId,operation,jsonData,updatedAt,version,device,t,recordId,version,updatedAt,operation==='delete'?1:0));
+    };
+    for(const item of payload.updates||[]) {
+      const cur=currentMap.get(item.recordId);
+      if(!cur||supportNorm(item.data?.['رقم هوية الأسرة'])!==supportNorm(row.family_id))return json({ok:false,error:'تعذر التحقق من سجل ضمن الطلب.'},409);
+      addExistingChange(item.recordId,'upsert',item.data,cur);
+    }
+    for(const id0 of payload.deletions||[]) {
+      const cur=currentMap.get(id0);if(!cur)return json({ok:false,error:'تعذر العثور على فرد مطلوب حذفه.'},409);
+      addExistingChange(id0,'delete',null,cur);
+    }
+    for(const data of payload.additions||[]) {
+      if(supportNorm(data?.['رقم هوية الأسرة'])!==supportNorm(row.family_id))return json({ok:false,error:'بيانات فرد جديد لا تتبع الأسرة.'},409);
+      const newId='r-'+crypto.randomUUID(),opId='family-update:'+id+':'+newId,jsonData=JSON.stringify(data);opIds.push(opId);
+      statements.push(env.DB.prepare(`INSERT INTO sync_records(record_id,data_json,updated_at,version,deleted,updated_by,created_at)
+        VALUES(?,?,?,1,0,?,?)`).bind(newId,jsonData,t,device,t));
+      statements.push(env.DB.prepare(`INSERT INTO sync_changes(op_id,record_id,operation,data_json,updated_at,version,device_id,created_at)
+        VALUES(?,?, 'upsert', ?, ?, 1, ?, ?)`).bind(opId,newId,jsonData,t,device,t));
+    }
+    statements.push(env.DB.prepare(`UPDATE family_update_requests SET status='approved',updated_at=?,reviewed_by=?,reviewed_name=?,reviewed_at=?
+      WHERE id=? AND status IN ('new','reviewing')`).bind(t,actor,auth.fullName||actor,t,id));
+    const expectedOps=opIds.length, placeholders=opIds.map(()=>'?').join(',');
+    statements.push(env.DB.prepare(`INSERT INTO family_update_audit(id,request_id,family_id,actor,action,summary,created_at)
+      VALUES(?,?,?,?,CASE WHEN changes()=1 AND (SELECT COUNT(*) FROM sync_changes WHERE op_id IN (${placeholders}))=? THEN 'اعتماد الطلب' ELSE 'ABORT' END,?,?)`)
+      .bind(crypto.randomUUID(),id,row.family_id,actor,...opIds,expectedOps,
+        `تعديلات: ${(payload.updates||[]).length}، إضافات: ${(payload.additions||[]).length}، حذف: ${(payload.deletions||[]).length}`,t));
+    try { await env.DB.batch(statements); }
+    catch(e) {
+      const detail=String(e?.message||e);
+      const conflict=/constraint failed|not null constraint|unique constraint/i.test(detail);
+      return json({ok:false,error:conflict?'تعارض أو اعتماد متزامن: لم يتم تطبيق أي تغيير. حدّث الطلب وراجع السجلات الحالية.':'تعذر اعتماد الطلب ذريًا؛ لم يتم تأكيد أي تغيير.',code:conflict?'VERSION_CONFLICT':'ATOMIC_APPLY_FAILED'},conflict?409:500);
+    }
+    const latest=await env.DB.prepare('SELECT seq FROM sync_changes ORDER BY seq DESC LIMIT 1').first();
+    await setMeta(env,'latest_seq',Number(latest?.seq||0));
+    await setMeta(env,'authoritative_generation',Number(await getMeta(env,'authoritative_generation')||0)+1);
+    await setMeta(env,'authoritative_snapshot_at',t);
+    await setMeta(env,'authoritative_record_count',await activeAuthoritativeCount(env));
+    await logDisplayActivity(env,auth.accountId||null,actor,'اعتماد طلب تحديث أسرة',`الطلب ${id}`,auth.deviceId||'');
+    return json({ok:true,status:'approved',applied:{updates:(payload.updates||[]).length,additions:(payload.additions||[]).length,deletions:(payload.deletions||[]).length}});
+  }
+  return json({ok:false,error:'طريقة الطلب غير مدعومة.'},405);
+}
+
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -2319,13 +2633,23 @@ export default {
         headers: {
           "access-control-allow-origin": ALLOWED_ORIGIN,
           "access-control-allow-methods": "GET,POST,OPTIONS",
-          "access-control-allow-headers": "Content-Type, Authorization, X-Device-Id, X-Support-Session, X-Winter-Token"
+          "access-control-allow-headers": "Content-Type, Authorization, X-Device-Id, X-Support-Session, X-Winter-Token, X-Family-Update-Session"
         }
       });
     }
 
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/update" && request.method === "GET")
+        return env.ASSETS.fetch(new Request(new URL("/update.html", request.url), request));
+      if (url.pathname === "/family-updates/verify" && request.method === "POST")
+        return await familyUpdateVerify(request, env);
+      if (url.pathname === "/family-updates/data" && request.method === "GET")
+        return await familyUpdateData(request, env);
+      if (url.pathname === "/family-updates/requests" && request.method === "POST")
+        return await familyUpdateSubmit(request, env);
+      if (url.pathname === "/admin/family-updates" && ["GET","POST"].includes(request.method))
+        return await familyUpdateAdmin(request, env);
       if (url.pathname.startsWith("/api/employment-survey/")) return await employmentSurvey(request, env, displaySession);
       if (url.pathname === "/admin/family-intake" && ["GET","POST"].includes(request.method)) {
         if(!env.ABU_OREIBAN_ADMIN)return json({ok:false,error:"ربط طلبات الأسر غير متاح حالياً"},503);
