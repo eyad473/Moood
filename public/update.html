@@ -5,270 +5,531 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f2f4a">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
 <title>تحديث بيانات الأسرة | إدارة مخيم أبو عريبان</title>
 <style>
 @font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2');font-display:swap}
 @font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-600.woff2');font-weight:600;font-display:swap}
+@font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-latin-400.woff2');font-display:swap;unicode-range:U+0000-00FF}
+@font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-latin-600.woff2');font-weight:600;font-display:swap;unicode-range:U+0000-00FF}
+:root{
+ --navy:#0f2f4a;--navy-2:#16466c;--blue:#1769aa;--blue-600:#125a92;--blue-50:#eef6ff;--blue-100:#d9eafa;
+ --gold:#c9a24a;--gold-soft:#e6c36a;
+ --bg:#f2f5f9;--card:#fff;--line:#e2e9f0;--line-2:#c9d5e1;--text:#16283c;--muted:#5d6f82;--soft:#f6f8fb;
+ --ok:#14804a;--ok-50:#e9f8f0;--warn:#9a5b00;--warn-50:#fff5e0;--err:#b42323;--err-50:#fdeeee;
+ --new:#6b3fb0;--new-50:#f3edfc;
+ --r:16px;--r-sm:11px;--shadow:0 1px 2px #0f2f4a0d,0 8px 24px #0f2f4a12;--shadow-lg:0 12px 40px #0f2f4a2b;
+ --ease:cubic-bezier(.2,.8,.2,1);
+}
+@media(prefers-color-scheme:dark){:root{
+ --bg:#0b1724;--card:#112233;--line:#1f3449;--line-2:#2c4560;--text:#e6eef6;--muted:#9fb2c5;--soft:#0f1e2e;
+ --blue:#4ea1e6;--blue-600:#3a8fd6;--blue-50:#12304a;--blue-100:#1a3d5d;
+ --ok:#4cc38a;--ok-50:#0f2e22;--warn:#f0b44c;--warn-50:#2d2410;--err:#ff7b7b;--err-50:#341617;--new:#b392f0;--new-50:#2a1f3f;
+ --shadow:0 1px 2px #0006,0 8px 24px #0005;--shadow-lg:0 12px 40px #0008;
+}}
 *{box-sizing:border-box}
-body{margin:0;font-family:IBM,Tahoma,Arial,sans-serif;background:#f2f5f9;color:#16283c;line-height:1.7}
-.top{background:#0f2f4a;color:#fff;padding:18px 16px 44px}
-.in{max-width:720px;margin:auto}
-.brand{display:flex;align-items:center;gap:12px}
-.brand img{width:48px;height:48px;border-radius:12px;background:#fff;object-fit:contain}
-.brand b{display:block;font-size:17px}.brand span{font-size:13px;color:#c5d6e6}
-main{max-width:720px;margin:-28px auto 0;padding:0 12px 32px}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff;border-radius:14px;padding:10px;box-shadow:0 6px 20px #0f2f4a14;margin:0 0 12px;list-style:none}
-.steps li{text-align:center;font-size:12px;color:#7a8a9b;border-top:3px solid #e1e8ef;padding-top:6px}
-.steps li.on{color:#0f2f4a;font-weight:600;border-color:#1769aa}
-.card{background:#fff;border:1px solid #e2e9f0;border-radius:16px;padding:18px;margin-bottom:12px}
-h1{font-size:20px;margin:0 0 6px}h2{font-size:16px;margin:0}
-p{margin:0}.muted{color:#617386;font-size:14px}
-.field{margin-top:14px}.field label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
-.field input,.field select,.field textarea{width:100%;min-height:48px;padding:10px 12px;border:1px solid #c9d5e1;border-radius:11px;font:inherit;font-size:16px;background:#fff;color:inherit}
-.field textarea{min-height:84px;resize:vertical}
-.field :focus{outline:3px solid #cfe3f6;border-color:#1769aa}
-.field [readonly]{background:#f1f4f8;color:#617386}
-.field.changed input,.field.changed select,.field.changed textarea{border-color:#1769aa;background:#f2f8fd}
-#code{letter-spacing:8px;text-align:center;font-size:22px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.wide{grid-column:1/-1}
-@media(max-width:560px){.grid{grid-template-columns:1fr}}
-.btn{border:0;border-radius:11px;min-height:48px;padding:10px 18px;font:600 15px IBM,Tahoma,sans-serif;background:#1769aa;color:#fff;cursor:pointer}
-.btn:disabled{opacity:.55;cursor:default}
-.btn.alt{background:#eaf1f8;color:#173b5a}
-.btn.warn{background:#fdf0f0;color:#a12a2a}
-.btn.full{width:100%;margin-top:16px}
-.actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.actions .btn{flex:1}
-.notice{margin-top:12px;padding:11px 14px;border-radius:11px;font-size:14px;background:#eef6ff;color:#1e4e78}
-.notice.error{background:#fdf0f0;color:#962424}.notice.ok{background:#ebf9f1;color:#14603a}
-details.card{padding:0}
-details.card>summary{cursor:pointer;padding:15px 18px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
-details.card>summary::-webkit-details-marker{display:none}
-details.card>summary small{display:block;color:#617386;font-size:13px}
-details.card>summary::after{content:'▾';color:#1769aa}details.card[open]>summary::after{content:'▴'}
-.body{padding:0 18px 18px;border-top:1px solid #edf1f5}
-.sub{margin-top:18px;font-size:13px;font-weight:600;color:#1769aa}
-.del{display:flex;gap:10px;align-items:center;margin-top:16px;color:#a12a2a;font-size:14px;min-height:44px}
-.del input{width:20px;height:20px}
-.summary{margin-top:12px;border-inline-start:3px solid #1769aa;padding:4px 12px;overflow-wrap:anywhere;font-size:14px}
-.ref{font-size:26px;font-weight:600;letter-spacing:2px;direction:ltr;margin:10px 0}
-.center{text-align:center}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:IBM,Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.i.sm{width:16px;height:16px}svg.i.lg{width:26px;height:26px}
 [hidden]{display:none!important}
-.rights{margin-top:18px;background:#0f2f4a;color:#c5d6e6;border-radius:16px;border-top:3px solid #c9a24a;padding:18px 16px;text-align:center;font-size:12px;line-height:1.9}
-.rights .own{color:#fff;font-size:15px;font-weight:600}.rights strong{color:#e6c36a}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* ---------- Header ---------- */
+.top{background:radial-gradient(1200px 300px at 100% -50%,#1d5a8a 0,transparent 60%),linear-gradient(160deg,var(--navy),#0a2236);color:#fff;padding:16px 16px 58px;padding-top:max(16px,env(safe-area-inset-top))}
+.in{max-width:760px;margin:auto}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:46px;height:46px;border-radius:13px;background:#fff;object-fit:contain;box-shadow:0 4px 12px #0004}
+.brand .t{flex:1;min-width:0}
+.brand b{display:block;font-size:16px}.brand span{font-size:12.5px;color:#c5d6e6}
+.chip-session{display:flex;align-items:center;gap:6px;background:#ffffff1a;border:1px solid #ffffff2b;color:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;transition:background .3s}
+.chip-session.warn{background:#c9a24a33;border-color:var(--gold-soft);color:#ffe3a3;animation:pulse 2s infinite}
+.icon-btn{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff2b;background:#ffffff14;color:#fff}
+.icon-btn:hover{background:#ffffff26}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #c9a24a22}}
+
+main{max-width:760px;margin:-44px auto 0;padding:0 12px 120px}
+
+/* ---------- Stepper ---------- */
+.stepper{position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-radius:var(--r);padding:14px 10px 10px;box-shadow:var(--shadow);margin:0 0 14px;list-style:none}
+.stepper .track{position:absolute;top:30px;inset-inline:16.66%;height:3px;background:var(--line);border-radius:3px;overflow:hidden}
+.stepper .track i{position:absolute;inset-block:0;inset-inline-start:0;width:0;background:linear-gradient(90deg,var(--blue),var(--gold));transition:width .6s var(--ease)}
+.stepper li{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);z-index:1}
+.stepper .dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2px solid var(--line-2);font-weight:600;font-size:14px;transition:all .35s var(--ease)}
+.stepper li.on{color:var(--text);font-weight:600}
+.stepper li.on .dot{border-color:var(--blue);background:var(--blue);color:#fff;box-shadow:0 0 0 5px var(--blue-100)}
+.stepper li.done .dot{border-color:var(--ok);background:var(--ok);color:#fff}
+.stepper li.done .num{display:none}.stepper li:not(.done) .chk{display:none}
+
+/* ---------- Cards ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:12px;box-shadow:0 1px 2px #0f2f4a08}
+.panel{animation:enter .45s var(--ease)}
+@keyframes enter{from{opacity:0;transform:translateY(10px)}}
+h1{font-size:20px;margin:0 0 4px;line-height:1.4}h2{font-size:16px;margin:0;line-height:1.5}
+h1:focus{outline:none}
+p{margin:0}.muted{color:var(--muted);font-size:14px}
+.head-row{display:flex;align-items:center;gap:12px}
+.badge-ic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--blue-50);color:var(--blue);flex:none}
+
+/* ---------- Fields ---------- */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.wide{grid-column:1/-1}
+@media(max-width:560px){.grid{grid-template-columns:1fr}}
+.field{margin-top:14px;position:relative;animation:enter .3s var(--ease)}
+.field>label,.field .lbl{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;margin-bottom:6px}
+.field .req{color:var(--err)}
+.field .aux{margin-inline-start:auto;font-weight:400;font-size:12.5px;color:var(--muted)}
+.ctl{position:relative}
+.ctl input,.ctl select,.ctl textarea{width:100%;min-height:50px;padding:11px 13px;border:1.5px solid var(--line-2);border-radius:var(--r-sm);font-size:16px;background:var(--card);transition:border-color .2s,box-shadow .2s,background .2s;appearance:none;-webkit-appearance:none}
+.ctl select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:16px 22px,21px 22px;background-size:5px 5px;background-repeat:no-repeat;padding-inline-start:36px}
+.ctl textarea{min-height:92px;resize:vertical}
+.ctl input:hover,.ctl select:hover,.ctl textarea:hover{border-color:var(--blue)}
+.ctl input:focus,.ctl select:focus,.ctl textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-100)}
+.ctl [readonly],.ctl :disabled{background:var(--soft);color:var(--muted);cursor:not-allowed}
+.ctl .lock{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.ctl input[dir=ltr]{text-align:right}
+.ctl:has(.lock) input{padding-left:40px}
+.field.missing .ctl input:not(:focus),.field.missing .ctl select:not(:focus){border-style:dashed}
+.field.changed .ctl input,.field.changed .ctl select,.field.changed .ctl textarea{border-color:var(--blue);background:var(--blue-50)}
+.field.changed>label::before,.field.changed .lbl::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px var(--blue-100)}
+.field.err .ctl input,.field.err .ctl select,.field.err .ctl textarea{border-color:var(--err);background:var(--err-50)}
+.msg{display:flex;align-items:flex-start;gap:6px;font-size:13px;margin-top:6px;line-height:1.5}
+.msg.err{color:var(--err)}.msg.warn{color:var(--warn)}.msg.ok{color:var(--ok)}.msg.hint{color:var(--muted)}
+.prev{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.prev s{color:var(--muted);overflow-wrap:anywhere}
+.link{background:none;border:0;padding:4px 6px;margin:-4px 0;border-radius:8px;color:var(--blue);font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:4px}
+.link:hover{background:var(--blue-50)}
+.link.danger{color:var(--err)}.link.danger:hover{background:var(--err-50)}
+
+/* segmented control */
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:84px;min-height:48px;border:1.5px solid var(--line-2);background:var(--card);border-radius:var(--r-sm);font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .2s var(--ease)}
+.seg button:hover:not(:disabled){border-color:var(--blue)}
+.seg button[aria-checked=true]{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;box-shadow:0 4px 12px #1769aa33}
+.seg button[aria-checked=true][data-v="نعم"]{background:var(--warn);border-color:var(--warn)}
+.seg button:disabled{opacity:.6;cursor:not-allowed}
+.field.changed .seg button[aria-checked=true]{box-shadow:0 0 0 3px var(--blue-100)}
+
+/* OTP */
+.otp{display:flex;gap:8px;justify-content:center;direction:ltr}
+.otp input{width:100%;max-width:54px;aspect-ratio:1/1.15;min-height:54px;text-align:center;font-size:24px;font-weight:600;border:1.5px solid var(--line-2);border-radius:13px;background:var(--card);transition:all .18s var(--ease);caret-color:var(--blue)}
+.otp input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-100);transform:translateY(-2px)}
+.otp input.filled{border-color:var(--blue);background:var(--blue-50)}
+.otp.shake{animation:shake .4s}
+.otp.bad input{border-color:var(--err);background:var(--err-50)}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.idbox{position:relative}
+.idbox input{padding-inline-end:46px;letter-spacing:2px;font-size:18px}
+.idbox .state{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--ok);opacity:0;transition:opacity .2s}
+.idbox.valid .state{opacity:1}
+
+/* ---------- Buttons ---------- */
+.btn{position:relative;border:0;border-radius:var(--r-sm);min-height:50px;padding:10px 18px;font:600 15px IBM,Tahoma,sans-serif;background:var(--blue);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s,background .2s,box-shadow .2s,opacity .2s;box-shadow:0 6px 16px #1769aa33}
+.btn:hover:not(:disabled){background:var(--blue-600)}
+.btn:active:not(:disabled){transform:scale(.98)}
+.btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.btn.alt{background:var(--blue-50);color:var(--blue);box-shadow:none}.btn.alt:hover:not(:disabled){background:var(--blue-100)}
+.btn.ghost{background:transparent;color:var(--text);border:1.5px solid var(--line-2);box-shadow:none}.btn.ghost:hover:not(:disabled){background:var(--soft)}
+.btn.warn{background:var(--err-50);color:var(--err);box-shadow:none}.btn.warn:hover:not(:disabled){background:var(--err);color:#fff}
+.btn.ok{background:var(--ok);box-shadow:0 6px 16px #14804a40}.btn.ok:hover:not(:disabled){background:#0f6b3d}
+.btn.full{width:100%;margin-top:18px}
+.btn.sm{min-height:40px;padding:6px 12px;font-size:14px}
+.btn.busy{color:transparent!important;pointer-events:none}
+.btn.busy::after{content:'';position:absolute;width:20px;height:20px;border:2.5px solid #fff;border-inline-end-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+.btn.alt.busy::after,.btn.ghost.busy::after{border-color:var(--blue);border-inline-end-color:transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.actions .btn{flex:1}
+
+/* ---------- Notices ---------- */
+.notice{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);font-size:14px;background:var(--blue-50);color:var(--blue-600);line-height:1.6;animation:enter .3s var(--ease)}
+.notice.error{background:var(--err-50);color:var(--err)}.notice.ok{background:var(--ok-50);color:var(--ok)}.notice.warn{background:var(--warn-50);color:var(--warn)}
+.notice .grow{flex:1}
+.notice svg{margin-top:2px}
+
+/* ---------- Family overview ---------- */
+.overview{display:flex;gap:14px;align-items:center}
+.avatar{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-weight:600;font-size:20px;color:#fff;background:linear-gradient(135deg,var(--blue),var(--navy-2))}
+.avatar.f{background:linear-gradient(135deg,#c0508a,#8a2f63)}.avatar.m{background:linear-gradient(135deg,#2a7fc4,#16466c)}
+.avatar.n{background:linear-gradient(135deg,#8a6ad0,#5a3aa0)}.avatar.x{background:linear-gradient(135deg,#9aa9b8,#6a7c8e)}
+.avatar.sm{width:44px;height:44px;border-radius:13px;font-size:17px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.stat{background:var(--soft);border:1px solid var(--line);border-radius:13px;padding:10px 6px;text-align:center}
+.stat b{display:block;font-size:20px;line-height:1.3;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+@media(max-width:340px){.stats{grid-template-columns:repeat(2,1fr)}}
+.meter{margin-top:16px}
+.meter .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:6px}
+.meter .bar{height:9px;background:var(--line);border-radius:9px;overflow:hidden}
+.meter .bar i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,var(--gold),var(--ok));transition:width .6s var(--ease)}
+
+/* toolbar */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}
+.search{flex:1 1 220px;position:relative}
+.search input{width:100%;min-height:46px;border:1.5px solid var(--line-2);border-radius:999px;padding:8px 42px 8px 14px;background:var(--card);font-size:15px}
+.search input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-100)}
+.search svg{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chipf{min-height:38px;border:1.5px solid var(--line-2);background:var(--card);border-radius:999px;padding:4px 13px;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.chipf[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+@media(prefers-color-scheme:dark){.chipf[aria-pressed=true]{background:var(--blue);border-color:var(--blue)}}
+.chipf .n{background:#0001;border-radius:999px;padding:0 7px;font-size:12px;font-variant-numeric:tabular-nums}
+.chipf[aria-pressed=true] .n{background:#fff3}
+
+/* ---------- Member cards ---------- */
+.mcard{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);margin-bottom:10px;transition:border-color .25s,box-shadow .25s,opacity .25s;overflow:hidden;animation:enter .35s var(--ease)}
+.mcard.open{box-shadow:var(--shadow);border-color:var(--blue-100)}
+.mcard.has-changes{border-inline-start:4px solid var(--blue)}
+.mcard.is-new{border-inline-start:4px solid var(--new)}
+.mcard.is-removed{border-inline-start:4px solid var(--err);background:linear-gradient(0deg,var(--err-50),var(--err-50)) padding-box}
+.mcard.is-removed .mhead h2{text-decoration:line-through;text-decoration-color:var(--err)}
+.mcard.has-errors{border-color:var(--err)}
+.mcard.flash{animation:flash 1.2s var(--ease)}
+@keyframes flash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 6px var(--blue-100)}}
+.mhead{width:100%;display:flex;align-items:center;gap:12px;padding:13px 14px;background:none;border:0;text-align:start}
+.mhead .meta{flex:1;min-width:0}
+.mhead h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mhead .sub{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:1px 9px;border-radius:999px;background:var(--soft);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.blue{background:var(--blue-50);border-color:var(--blue-100);color:var(--blue)}
+.tag.warn{background:var(--warn-50);border-color:transparent;color:var(--warn)}
+.tag.err{background:var(--err-50);border-color:transparent;color:var(--err)}
+.tag.new{background:var(--new-50);border-color:transparent;color:var(--new)}
+.tag.ok{background:var(--ok-50);border-color:transparent;color:var(--ok)}
+.tag.gold{background:#c9a24a22;border-color:transparent;color:#8a6a1c}
+@media(prefers-color-scheme:dark){.tag.gold{color:var(--gold-soft)}}
+.chev{color:var(--muted);transition:transform .3s var(--ease)}
+.mcard.open .chev{transform:rotate(180deg)}
+.mbody{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s var(--ease)}
+.mcard.open .mbody{grid-template-rows:1fr}
+.mbody>div{overflow:hidden}
+.mbody .pad{padding:0 16px 16px;border-top:1px solid var(--line)}
+.tabs{display:flex;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin-top:14px}
+.tabs button{flex:1;min-height:42px;border:0;background:none;border-radius:9px;font-size:14px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 4px #0f2f4a1a}
+.tabs .dotc{min-width:18px;height:18px;border-radius:9px;background:var(--blue);color:#fff;font-size:11px;display:inline-grid;place-items:center;padding:0 5px}
+.tabs .dotc.e{background:var(--err)}
+.mfoot{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.confirm{margin-top:14px;padding:12px 14px;border-radius:var(--r-sm);background:var(--err-50);color:var(--err);font-size:14px;animation:enter .25s var(--ease)}
+.confirm .actions{margin-top:10px}
+.removed-note{display:flex;gap:10px;align-items:center;margin-top:14px;padding:12px 14px;border-radius:var(--r-sm);background:var(--err-50);color:var(--err);font-size:14px}
+.removed-note .grow{flex:1}
+.addcard{width:100%;min-height:76px;border:2px dashed var(--line-2);border-radius:var(--r);background:transparent;color:var(--blue);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .2s}
+.addcard:hover{border-color:var(--blue);background:var(--blue-50)}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+
+/* ---------- Sticky bar ---------- */
+.dock{position:fixed;inset-inline:0;bottom:0;z-index:20;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);box-shadow:0 -8px 24px #0f2f4a14;transform:translateY(110%);transition:transform .35s var(--ease)}
+.dock:not(.show){visibility:hidden;transition:transform .35s var(--ease),visibility 0s .35s}
+.dock.show{transform:none}
+.dock .in{display:flex;gap:10px;align-items:center}
+.dock .count{flex:1;min-width:0;font-size:13.5px;line-height:1.4}
+.dock .count b{font-size:15px}
+.dock .count .e{color:var(--err)}
+.dock .btn{min-width:150px}
+@media(max-width:420px){.dock .btn.alt span{display:none}.dock .btn{min-width:0}}
+
+/* ---------- Review ---------- */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.kpi{border-radius:13px;padding:10px;text-align:center;background:var(--soft);border:1px solid var(--line)}
+.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12.5px;color:var(--muted)}
+.kpi.u b{color:var(--blue)}.kpi.a b{color:var(--new)}.kpi.d b{color:var(--err)}
+.rblock{border:1px solid var(--line);border-radius:14px;margin-top:12px;overflow:hidden}
+.rblock .rh{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--soft);border-bottom:1px solid var(--line)}
+.rblock .rh b{flex:1;min-width:0;overflow-wrap:anywhere}
+.rblock.add{border-color:var(--new-50)}.rblock.add .rh{background:var(--new-50)}
+.rblock.del{border-color:var(--err-50)}.rblock.del .rh{background:var(--err-50)}
+.diff{display:grid;grid-template-columns:minmax(110px,32%) 1fr;gap:4px 12px;padding:10px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.diff:last-child{border-bottom:0}
+.diff dt{color:var(--muted)}
+.diff dd{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;overflow-wrap:anywhere}
+.diff .old{color:var(--err);text-decoration:line-through;opacity:.85}
+.diff .new{color:var(--ok);font-weight:600}
+.diff .arrow{color:var(--muted)}
+@media(max-width:480px){.diff{grid-template-columns:1fr}}
+.consent{display:flex;gap:12px;align-items:flex-start;margin-top:16px;padding:14px;border:1.5px solid var(--line-2);border-radius:var(--r-sm);cursor:pointer;font-size:14px;transition:all .2s}
+.consent:has(input:checked){border-color:var(--ok);background:var(--ok-50)}
+.consent input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--ok);flex:none}
+
+/* ---------- Done ---------- */
+.done-ic{width:92px;height:92px;margin:6px auto 10px}
+.done-ic circle{stroke:var(--ok);stroke-width:4;fill:none;stroke-dasharray:283;stroke-dashoffset:283;animation:draw .7s .1s var(--ease) forwards}
+.done-ic path{stroke:var(--ok);stroke-width:6;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:70;stroke-dashoffset:70;animation:draw .45s .7s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.center{text-align:center}
+.refbox{display:inline-flex;align-items:center;gap:10px;margin:12px auto 4px;padding:10px 12px 10px 18px;border:2px dashed var(--gold);border-radius:14px;background:#c9a24a14}
+.ref{font-size:26px;font-weight:600;letter-spacing:3px;direction:ltr;font-variant-numeric:tabular-nums}
+.timeline{list-style:none;padding:0;margin:20px 0 0;text-align:start}
+.timeline li{position:relative;padding:0 34px 16px 0;font-size:14px}
+.timeline li::before{content:'';position:absolute;inset-inline-start:9px;top:22px;bottom:-2px;width:2px;background:var(--line)}
+.timeline li:last-child::before{display:none}
+.timeline .b{position:absolute;inset-inline-start:0;top:3px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line-2);background:var(--card)}
+.timeline li.on .b{background:var(--ok);border-color:var(--ok)}
+.timeline li.cur .b{border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-100)}
+.timeline small{display:block;color:var(--muted)}
+
+/* ---------- Toasts & dialog ---------- */
+.toasts{position:fixed;inset-inline:0;bottom:84px;z-index:50;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding:0 12px}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:520px;width:100%;background:#13263a;color:#fff;border-radius:14px;padding:11px 14px;font-size:14px;box-shadow:var(--shadow-lg);animation:toastIn .35s var(--ease)}
+.toast.out{animation:toastOut .25s ease forwards}
+.toast .grow{flex:1}
+.toast button{background:none;border:0;color:var(--gold-soft);font-weight:600;padding:4px 8px;border-radius:8px}
+.toast button:hover{background:#ffffff14}
+.toast.ok svg{color:#6ee0a6}.toast.error svg{color:#ff9b9b}.toast.warn svg{color:var(--gold-soft)}
+@keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
+@keyframes toastOut{to{opacity:0;transform:translateY(10px)}}
+dialog{border:0;border-radius:20px;padding:22px;max-width:400px;width:calc(100% - 32px);background:var(--card);color:var(--text);box-shadow:var(--shadow-lg)}
+dialog::backdrop{background:#0b1724a6;backdrop-filter:blur(3px)}
+dialog[open]{animation:enter .3s var(--ease)}
+dialog .ic{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;margin-bottom:10px;background:var(--warn-50);color:var(--warn)}
+dialog .ic.e{background:var(--err-50);color:var(--err)}
+
+.help{margin-top:14px;font-size:13.5px;color:var(--muted)}
+.help summary{cursor:pointer;color:var(--blue);font-weight:600;list-style:none;display:inline-flex;align-items:center;gap:6px}
+.help summary::-webkit-details-marker{display:none}
+.help p{margin-top:8px}
+.trust{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:12.5px;color:var(--muted)}
+.skeleton{border-radius:var(--r);height:76px;margin-bottom:10px;background:linear-gradient(90deg,var(--line) 0,var(--soft) 50%,var(--line) 100%);background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.rights{margin-top:22px;background:var(--navy);color:#c5d6e6;border-radius:var(--r);border-top:3px solid var(--gold);padding:18px 16px;text-align:center;font-size:12px;line-height:1.9}
+.rights .own{color:#fff;font-size:15px;font-weight:600}.rights strong{color:var(--gold-soft)}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media print{
+ body{background:#fff}.top,.stepper,.dock,.toasts,.no-print,.rights{display:none!important}
+ main{margin:0;padding:0}.card{box-shadow:none;border-color:#ccc}
+}
 </style>
 </head>
 <body>
-<header class="top"><div class="in brand">
-  <img src="/assets/camp-logo.webp" alt="شعار المخيم">
-  <div><b>إدارة مخيم أبو عريبان</b><span>خدمة تحديث بيانات الأسر المسجلة</span></div>
-</div></header>
-<main>
-<ol class="steps" aria-label="مراحل الطلب"><li class="on">التحقق</li><li>البيانات</li><li>الإرسال</li></ol>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+ <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+ <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+ <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+ <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+ <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2"/></symbol>
+ <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+ <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/><path d="M8 12h2l1.2-2 1.6 4 1.2-2h2"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+ <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+ <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+ <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+ <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+ <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/></symbol>
+ <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+ <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></symbol>
+ <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+ <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L3 10.5l7 3 3 7z"/><path d="M10 13.5L21 3"/></symbol>
+ <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+ <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
 
-<section class="card" id="verifyPanel">
-  <h1>التحقق من الأسرة</h1>
-  <p class="muted">أدخل رقم هوية رب الأسرة ورمز التحديث الذي استلمته من إدارة المخيم.</p>
-  <form id="verifyForm" novalidate>
-    <div class="field"><label for="familyId">رقم هوية رب الأسرة</label><input id="familyId" inputmode="numeric" autocomplete="off" maxlength="20" dir="ltr"></div>
-    <div class="field"><label for="code">رمز التحديث (6 أرقام)</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></div>
-    <button class="btn full" id="verifyBtn">متابعة</button>
+<header class="top"><div class="in brand">
+  <img src="/assets/camp-logo.webp" alt="شعار المخيم" width="46" height="46">
+  <div class="t"><b>إدارة مخيم أبو عريبان</b><span>خدمة تحديث بيانات الأسر المسجلة</span></div>
+  <div id="sessionChip" class="chip-session" role="timer" aria-live="off" hidden title="الوقت المتبقي للجلسة"><svg class="i sm"><use href="#i-clock"/></svg><span id="sessionLeft">--:--</span></div>
+  <button type="button" class="icon-btn" id="logoutBtn" hidden aria-label="إنهاء الجلسة" title="إنهاء الجلسة"><svg class="i"><use href="#i-logout"/></svg></button>
+</div></header>
+
+<main>
+<ol class="stepper" aria-label="مراحل الطلب">
+ <span class="track" aria-hidden="true"><i id="track"></i></span>
+ <li class="on" aria-current="step"><span class="dot"><span class="num">1</span><svg class="i sm chk"><use href="#i-check"/></svg></span>التحقق</li>
+ <li><span class="dot"><span class="num">2</span><svg class="i sm chk"><use href="#i-check"/></svg></span>البيانات</li>
+ <li><span class="dot"><span class="num">3</span><svg class="i sm chk"><use href="#i-check"/></svg></span>المراجعة والإرسال</li>
+</ol>
+
+<!-- 1. التحقق -->
+<section class="card panel" id="verifyPanel" aria-labelledby="vTitle">
+  <div class="head-row">
+    <span class="badge-ic"><svg class="i lg"><use href="#i-shield"/></svg></span>
+    <div><h1 id="vTitle" tabindex="-1">التحقق من الأسرة</h1>
+    <p class="muted">أدخل رقم هوية رب الأسرة ورمز التحديث المؤقت الذي استلمته من إدارة المخيم.</p></div>
+  </div>
+  <form id="verifyForm" novalidate autocomplete="off">
+    <div class="field">
+      <label for="familyId">رقم هوية رب الأسرة <span class="aux" id="idCount">0 / 9</span></label>
+      <div class="ctl idbox" id="idBox"><input id="familyId" inputmode="numeric" autocomplete="off" maxlength="20" dir="ltr" placeholder="مثال: 801234567" aria-describedby="idMsg"><svg class="i state"><use href="#i-check"/></svg></div>
+      <div class="msg hint" id="idMsg">الرقم المكوّن من 9 أرقام كما في بطاقة الهوية.</div>
+    </div>
+    <div class="field">
+      <span class="lbl" id="codeLbl">رمز التحديث <span class="aux">6 أرقام</span></span>
+      <div class="otp" id="otp" role="group" aria-labelledby="codeLbl"></div>
+    </div>
+    <button class="btn full" id="verifyBtn" type="submit" disabled>متابعة<svg class="i sm" style="transform:scaleX(-1)"><use href="#i-send"/></svg></button>
   </form>
   <div id="verifyMsg" class="notice" role="alert" hidden></div>
+  <details class="help"><summary><svg class="i sm"><use href="#i-info"/></svg>لم يصلك رمز أو انتهت صلاحيته؟</summary>
+    <p>رمز التحديث يُصدر من إدارة المخيم لكل أسرة، ويُستخدم مرة واحدة خلال مدة محددة. تواصل مع الإدارة لطلب رمز جديد. بعد 5 محاولات خاطئة يُوقف التحقق لمدة ساعة حفاظاً على أمان بياناتكم.</p>
+  </details>
+  <p class="trust"><svg class="i sm"><use href="#i-lock"/></svg>اتصال آمن · لا تتغير البيانات قبل اعتماد الإدارة</p>
 </section>
 
-<section id="dataPanel" hidden>
-  <div class="card"><h1>بيانات الأسرة</h1><p class="muted">افتح القسم المطلوب وعدّل ما يلزم فقط. تُعتمد التعديلات بعد مراجعة إدارة المخيم.</p><div id="pendingMsg" class="notice" role="status" hidden></div></div>
-  <div id="records"></div>
-  <div class="actions"><button type="button" class="btn alt" id="addPerson">إضافة فرد جديد</button><button type="button" class="btn" id="reviewBtn">مراجعة التعديلات</button></div>
+<!-- 2. البيانات -->
+<section id="dataPanel" class="panel" hidden>
+  <div class="card">
+    <div class="overview">
+      <div class="avatar" id="famAvatar" aria-hidden="true">؟</div>
+      <div style="flex:1;min-width:0">
+        <h1 id="dTitle" tabindex="-1">بيانات الأسرة</h1>
+        <p class="muted" id="famSub"></p>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="meter" id="meter">
+      <div class="row"><span>اكتمال البيانات الأساسية</span><b id="meterPct">0%</b></div>
+      <div class="bar" role="progressbar" aria-label="اكتمال البيانات" aria-valuemin="0" aria-valuemax="100" id="meterBar"><i></i></div>
+      <div class="msg hint" id="meterHint"></div>
+    </div>
+    <div id="pendingBox" hidden></div>
+    <div id="draftMsg" class="notice" role="status" hidden></div>
+  </div>
+
+  <div class="notice" id="guide" style="margin:0 0 12px"><svg class="i"><use href="#i-info"/></svg><div class="grow">اضغط على أي فرد لعرض بياناته وتعديلها. الحقول المعدّلة تظهر باللون الأزرق ويمكنك التراجع عنها في أي وقت. تُحفظ تعديلاتك تلقائياً على هذا الجهاز حتى الإرسال.</div><button type="button" class="link" id="guideX" aria-label="إخفاء"><svg class="i sm"><use href="#i-x"/></svg></button></div>
+
+  <div class="toolbar" id="toolbar">
+    <div class="search"><svg class="i sm"><use href="#i-search"/></svg><input id="search" type="search" placeholder="ابحث بالاسم أو رقم الهوية" aria-label="بحث في أفراد الأسرة"></div>
+    <div class="chips" role="group" aria-label="تصفية الأفراد">
+      <button type="button" class="chipf" data-f="all" aria-pressed="true">الكل <span class="n" id="nAll">0</span></button>
+      <button type="button" class="chipf" data-f="changed" aria-pressed="false">المعدّل <span class="n" id="nChanged">0</span></button>
+      <button type="button" class="chipf" data-f="missing" aria-pressed="false">ناقص <span class="n" id="nMissing">0</span></button>
+    </div>
+  </div>
+
+  <div id="records" aria-live="polite"></div>
+  <p class="empty" id="noMatch" hidden>لا يوجد أفراد مطابقون للبحث أو التصفية.</p>
+  <button type="button" class="addcard" id="addPerson"><svg class="i"><use href="#i-plus"/></svg>إضافة فرد جديد إلى الأسرة</button>
   <div id="dataMsg" class="notice" role="alert" hidden></div>
 </section>
 
-<section class="card" id="reviewPanel" hidden>
-  <h1>مراجعة الطلب</h1><p class="muted">تأكد من صحة التعديلات قبل الإرسال.</p>
+<!-- 3. المراجعة -->
+<section class="card panel" id="reviewPanel" hidden aria-labelledby="rTitle">
+  <div class="head-row">
+    <span class="badge-ic"><svg class="i lg"><use href="#i-eye"/></svg></span>
+    <div><h1 id="rTitle" tabindex="-1">مراجعة الطلب</h1><p class="muted">راجع التغييرات بعناية. يمكنك العودة لتعديل أي بند قبل الإرسال.</p></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div id="reviewWarn"></div>
   <div id="reviewList"></div>
-  <div class="actions"><button type="button" class="btn alt" id="backBtn">رجوع للتعديل</button><button type="button" class="btn" id="submitBtn">إرسال الطلب</button></div>
+  <label class="consent"><input type="checkbox" id="consent"><span>أقرّ بأن البيانات المُدخلة صحيحة وكاملة، وأعلم أنها لن تُعتمد إلا بعد مراجعة إدارة المخيم.</span></label>
+  <div class="actions no-print"><button type="button" class="btn ghost" id="backBtn"><svg class="i sm" style="transform:scaleX(-1)"><use href="#i-edit"/></svg>رجوع للتعديل</button><button type="button" class="btn ok" id="submitBtn" disabled><svg class="i sm"><use href="#i-send"/></svg>إرسال الطلب</button></div>
   <div id="reviewMsg" class="notice" role="alert" hidden></div>
 </section>
 
-<section class="card center" id="donePanel" hidden>
-  <h1>تم استلام طلبكم</h1>
-  <p class="muted">رقم المتابعة</p><p class="ref" id="ref"></p>
-  <p class="muted">ستراجع إدارة المخيم الطلب، ولا تتغير البيانات المسجلة قبل اعتماده. يُرجى الاحتفاظ برقم المتابعة.</p>
+<!-- 4. تم -->
+<section class="card panel center" id="donePanel" hidden aria-labelledby="okTitle">
+  <svg class="done-ic" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><path d="M30 52l13 13 27-29"/></svg>
+  <h1 id="okTitle" tabindex="-1">تم استلام طلبكم بنجاح</h1>
+  <p class="muted">احتفظوا برقم المتابعة التالي للاستفسار عن حالة الطلب</p>
+  <div class="refbox"><span class="ref" id="ref"></span><button type="button" class="btn alt sm no-print" id="copyRef" aria-label="نسخ رقم المتابعة"><svg class="i sm"><use href="#i-copy"/></svg>نسخ</button></div>
+  <p class="muted" id="doneWhen"></p>
+  <ol class="timeline">
+    <li class="on"><span class="b"></span><b>استلام الطلب</b><small>تم تسجيل طلبكم لدى إدارة المخيم.</small></li>
+    <li class="cur"><span class="b"></span><b>المراجعة</b><small>تراجع الإدارة التعديلات وتتحقق منها.</small></li>
+    <li><span class="b"></span><b>الاعتماد</b><small>تُحدَّث البيانات المسجلة بعد الاعتماد فقط.</small></li>
+  </ol>
+  <details class="help" style="text-align:start"><summary><svg class="i sm"><use href="#i-eye"/></svg>ملخص ما تم إرساله</summary><div id="doneList"></div></details>
+  <div class="actions no-print"><button type="button" class="btn ghost" id="printBtn"><svg class="i sm"><use href="#i-print"/></svg>طباعة / حفظ PDF</button><button type="button" class="btn" id="finishBtn">إنهاء</button></div>
 </section>
+
 <footer class="rights">
   <p class="own">© 2026 جميع الحقوق محفوظة لدى <strong>أبو عمر البيك</strong></p>
 </footer>
 </main>
+
+<div class="dock" id="dock" aria-hidden="true">
+  <div class="in">
+    <div class="count" id="dockCount" aria-live="polite"></div>
+    <button type="button" class="btn alt" id="dockAdd" aria-label="إضافة فرد"><svg class="i sm"><use href="#i-plus"/></svg><span>إضافة فرد</span></button>
+    <button type="button" class="btn" id="reviewBtn">مراجعة التعديلات</button>
+  </div>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+  <div class="ic" id="dlgIc"><svg class="i lg"><use href="#i-alert"/></svg></div>
+  <h2 id="dlgT"></h2><p class="muted" id="dlgP" style="margin-top:6px"></p>
+  <div class="actions"><button type="button" class="btn ghost" id="dlgNo">إلغاء</button><button type="button" class="btn" id="dlgYes">موافق</button></div>
+</dialog>
+
+<datalist id="dl-home"><option value="سليم"><option value="متضرر جزئياً"><option value="متضرر بشكل بليغ"><option value="مدمر كلياً"></datalist>
+<datalist id="dl-current"><option value="خيمة"><option value="كرفان"><option value="غرفة مستأجرة"><option value="لدى أقارب"><option value="مركز إيواء"><option value="منزل"></datalist>
+
 <script>
 (()=>{
 'use strict';
+/* ===================== ثوابت ومخطط الحقول ===================== */
 const $=id=>document.getElementById(id);
-const KEY='familyUpdateSession';
+const KEY='familyUpdateSession', DRAFT='familyUpdateDraft:';
 const YESNO=['نعم','لا'];
+const HEAD_REL='رب الأسرة';
+const RELATIONS=['رب الأسرة','زوج','زوجة','ابن','ابنة','أب','أم','أخ','أخت','جد','جدة','حفيد','حفيدة','حما','حماة','قريب','أخرى'];
 const FAMILY=[
- ['اسم رب الأسرة'],['رقم هوية الأسرة',{readonly:true,label:'رقم هوية رب الأسرة'}],
- ['رقم الجوال',{type:'tel'}],['رقم جوال بديل',{type:'tel'}],
- ['داخل/خارج المخيم',{label:'مكان الإقامة',options:['داخل المخيم','خارج المخيم']}],
+ ['اسم رب الأسرة',{wide:true,important:true,v:'name'}],
+ ['رقم هوية الأسرة',{readonly:true,label:'رقم هوية رب الأسرة',kind:'id'}],
+ ['رقم الجوال',{kind:'tel',important:true,v:'phone',hint:'مثال: 0591234567'}],
+ ['رقم جوال بديل',{kind:'tel',v:'phone'}],
+ ['داخل/خارج المخيم',{label:'مكان الإقامة',kind:'seg',options:['داخل المخيم','خارج المخيم'],wide:true}],
  ['المحافظة الأصلية',{options:['محافظة شمال غزة','محافظة غزة','محافظة الوسطى','محافظة خانيونس','محافظة رفح']}],
- ['حالة المسكن الأصلي'],['نوع السكن الحالي'],['العنوان',{wide:true}],['ملاحظات الأسرة',{type:'textarea',wide:true}]
+ ['حالة المسكن الأصلي',{list:'dl-home',placeholder:'اختر أو اكتب'}],
+ ['نوع السكن الحالي',{list:'dl-current',placeholder:'اختر أو اكتب'}],
+ ['العنوان',{wide:true,important:true,placeholder:'المنطقة، الشارع، أقرب معلم'}],
+ ['ملاحظات الأسرة',{kind:'textarea',wide:true}]
 ];
 const PERSON=[
- ['اسم الفرد',{label:'الاسم الرباعي'}],['رقم هوية الفرد',{type:'tel',label:'رقم الهوية'}],
- ['صلة القرابة',{options:['رب الأسرة','زوج','زوجة','ابن','ابنة','أب','أم','أخ','أخت','جد','جدة','حفيد','حفيدة','حما','حماة','قريب','أخرى']}],
- ['الجنس',{options:['ذكر','أنثى']}],
+ ['اسم الفرد',{label:'الاسم الرباعي',wide:true,important:true,required:true,v:'fullname'}],
+ ['رقم هوية الفرد',{kind:'id',label:'رقم الهوية',important:true,v:'pid'}],
+ ['صلة القرابة',{options:RELATIONS,important:true,required:true,v:'rel'}],
+ ['الجنس',{kind:'seg',options:['ذكر','أنثى'],important:true}],
  ['الحالة الاجتماعية',{options:['أعزب/عزباء','متزوج/متزوجة','مطلق/مطلقة','أرمل/أرملة','منفصل/منفصلة']}],
- ['تاريخ الميلاد',{type:'date'}]
+ ['تاريخ الميلاد',{kind:'date',important:true,v:'birth'}]
 ];
 const HEALTH=[
- ['مرض مزمن؟',{label:'هل يوجد مرض مزمن؟',options:YESNO}],['نوع المرض'],
- ['إصابة؟',{label:'هل توجد إصابة؟',options:YESNO}],['سبب الإصابة'],['تفاصيل الإصابة',{type:'textarea',wide:true}],
- ['إعاقة؟',{label:'هل توجد إعاقة؟',options:YESNO}],['نوع الإعاقة'],
- ['يتيم/منفصل عن ذويه؟',{label:'هل هو يتيم أو منفصل عن ذويه؟',options:YESNO}],
- ['حامل؟',{label:'هل هي حامل؟',options:YESNO,female:true}],['مرضعة؟',{label:'هل هي مرضعة؟',options:YESNO,female:true}],
- ['ملاحظات الفرد',{type:'textarea',wide:true,label:'ملاحظات'}]
+ ['مرض مزمن؟',{label:'هل يوجد مرض مزمن؟',kind:'seg',options:YESNO,flag:'مرض مزمن'}],
+ ['نوع المرض',{dep:'مرض مزمن؟',placeholder:'مثال: سكري، ضغط'}],
+ ['إصابة؟',{label:'هل توجد إصابة؟',kind:'seg',options:YESNO,flag:'إصابة'}],
+ ['سبب الإصابة',{dep:'إصابة؟'}],
+ ['تفاصيل الإصابة',{kind:'textarea',wide:true,dep:'إصابة؟'}],
+ ['إعاقة؟',{label:'هل توجد إعاقة؟',kind:'seg',options:YESNO,flag:'إعاقة'}],
+ ['نوع الإعاقة',{dep:'إعاقة؟'}],
+ ['يتيم/منفصل عن ذويه؟',{label:'هل هو يتيم أو منفصل عن ذويه؟',kind:'seg',options:YESNO,flag:'يتيم'}],
+ ['حامل؟',{label:'هل هي حامل؟',kind:'seg',options:YESNO,female:true,flag:'حامل'}],
+ ['مرضعة؟',{label:'هل هي مرضعة؟',kind:'seg',options:YESNO,female:true,flag:'مرضعة'}],
+ ['ملاحظات الفرد',{kind:'textarea',wide:true,label:'ملاحظات'}]
 ];
 const SHARED=FAMILY.map(f=>f[0]);
-const LABELS=Object.fromEntries([...FAMILY,...PERSON,...HEALTH].map(([k,o])=>[k,o?.label||k]));
+const SPEC=Object.fromEntries([...FAMILY,...PERSON,...HEALTH].map(([k,o])=>[k,o||{}]));
+const LABELS=Object.fromEntries(Object.entries(SPEC).map(([k,o])=>[k,o.label||k]));
+const SKIP_EXTRA=new Set(['العمر التقريبي','رقم هوية رب الأسرة','حالة اكتمال بيانات الأسرة']);
 
-let token='',records=[],additions=[],familyEdits={},pending=false;
-const store={get(){try{return sessionStorage.getItem(KEY)||''}catch{return ''}},set(v){try{v?sessionStorage.setItem(KEY,v):sessionStorage.removeItem(KEY)}catch{}}};
+/* ===================== الحالة ===================== */
+const S={token:'',expiresAt:0,familyId:'',records:[],additions:[],familyEdits:{},familyView:{},pending:null,headId:'',filter:'all',query:'',cards:[],famCard:null,submitted:false,lastPayload:null,warned10:false};
+let uidSeq=0,pointerDown=false;
+addEventListener('pointerdown',()=>{pointerDown=true},true);
+addEventListener('pointerup',()=>{setTimeout(()=>{pointerDown=false},0)},true);
+addEventListener('pointercancel',()=>{pointerDown=false},true);
+
+/* ===================== أدوات ===================== */
+const ss={get(k){try{return sessionStorage.getItem(k)||''}catch{return ''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch{}}};
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
-const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-const say=(id,text,kind='')=>{const n=$(id);n.textContent=text;n.className='notice '+kind;n.hidden=!text};
-const isHead=(r,i)=>r.data['صلة القرابة']==='رب الأسرة'||(i===0&&!records.some(x=>x.data['صلة القرابة']==='رب الأسرة'));
-
-function show(panel){
- ['verifyPanel','dataPanel','reviewPanel','donePanel'].forEach(p=>$(p).hidden=p!==panel);
- const step={verifyPanel:0,dataPanel:1,reviewPanel:2,donePanel:2}[panel];
- document.querySelectorAll('.steps li').forEach((li,i)=>li.classList.toggle('on',i<=step));
- scrollTo(0,0);
-}
-async function api(path,body){
- const headers={'Content-Type':'application/json'};if(token)headers['X-Family-Update-Session']=token;
- let r;
- try{r=await fetch(path,{method:body?'POST':'GET',headers,body:body&&JSON.stringify(body),cache:'no-store'})}
- catch{throw Error('تعذر الاتصال. تأكد من الإنترنت ثم حاول مرة أخرى.')}
- const j=await r.json().catch(()=>({}));
- if(!r.ok||j.ok!==true){const e=Error(j.error||'تعذر إتمام العملية، حاول لاحقاً.');e.status=r.status;throw e}
- return j;
-}
-
-async function openData(){
- const d=await api('/family-updates/data');
- records=d.records.map(r=>({recordId:r.recordId,original:r.data,data:{...r.data},remove:false}));
- additions=[];familyEdits={};pending=!!d.pendingRequest;
- say('pendingMsg',pending?'يوجد طلب سابق قيد المراجعة. يمكنكم الاطلاع على البيانات، ويُتاح إرسال طلب جديد بعد معالجته.':'');
- $('addPerson').hidden=$('reviewBtn').hidden=pending;
- render();show('dataPanel');
-}
-
-$('verifyForm').onsubmit=async e=>{
- e.preventDefault();
- const familyId=digits($('familyId').value),code=digits($('code').value),b=$('verifyBtn');
- if(!token){
-  if(familyId.length<5)return say('verifyMsg','أدخل رقم هوية صحيحاً.','error');
-  if(code.length!==6)return say('verifyMsg','رمز التحديث يتكون من 6 أرقام.','error');
- }
- b.disabled=true;say('verifyMsg','جارٍ التحقق…');
- try{
-  // الرمز يُستخدم مرة واحدة: إن نجح التحقق وانقطع الاتصال نكمل بالجلسة نفسها
-  if(!token){token=(await api('/family-updates/verify',{familyId,code})).sessionToken;store.set(token)}
-  await openData();say('verifyMsg','');
- }catch(err){
-  if(err.status===401){token='';store.set('')}
-  say('verifyMsg',err.message,'error');
- }finally{b.disabled=false}
-};
-
-// المفتاح الفعلي في السجل (بعض السجلات القديمة تستخدم علامة الاستفهام اللاتينية)
+const toLatin=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const el=(tag,text,cls,attrs)=>{const n=document.createElement(tag);if(text!=null&&text!=='')n.textContent=text;if(cls)n.className=cls;if(attrs)for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n};
+const icon=(name,cls='sm')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','i '+cls);s.setAttribute('aria-hidden','true');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+name);s.append(u);return s};
 const variant=k=>k.replace('؟','?');
-const valueOf=(data,k)=>data[k]??data[variant(k)]??'';
-
-function field(data,original,key,opts={},onChange){
- const wrap=el('div',undefined,'field'+(opts.wide?' wide':''));
- const id='f'+Math.random().toString(36).slice(2);
- const label=el('label',opts.label||key);label.htmlFor=id;
- const value=String(valueOf(data,key));
- let input;
- if(opts.options){
-  input=el('select');
-  const list=['',...opts.options];if(value&&!list.includes(value))list.push(value);
-  list.forEach(v=>{const o=el('option',v||'غير محدد');o.value=v;input.append(o)});
- }else if(opts.type==='textarea')input=el('textarea');
- else{
-  input=el('input');
-  // لا نفرض حقل تاريخ على قيمة قديمة بصيغة مختلفة حتى لا تُمسح
-  input.type=opts.type==='date'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value)?'text':(opts.type||'text');
-  if(opts.type==='date')input.max=new Date().toISOString().slice(0,10);
- }
- input.id=id;input.value=value;input.maxLength=1000;input.readOnly=!!opts.readonly;
- if(pending)input.disabled=true;
- const mark=()=>wrap.classList.toggle('changed',!!original&&input.value!==String(valueOf(original,key)));
- input.addEventListener(opts.options?'change':'input',()=>{
-  data[key]=input.value;
-  if(variant(key)!==key&&variant(key) in data)data[variant(key)]=input.value;
-  mark();onChange?.(input.value);
- });
- mark();wrap.append(label,input);return wrap;
-}
-
-function section(title,subtitle,open){
- const d=el('details',undefined,'card');d.open=open;
- const s=el('summary'),t=el('div');t.append(el('h2',title),el('small',subtitle));s.append(t);
- const body=el('div',undefined,'body');d.append(s,body);return {d,body};
-}
-function personFields(body,data,original){
- const female=[];
- const toggle=()=>female.forEach(n=>n.hidden=data['الجنس']==='ذكر'&&!valueOf(data,n.dataset.key));
- const grid=el('div',undefined,'grid');
- PERSON.forEach(([k,o])=>grid.append(field(data,original,k,o,k==='الجنس'?toggle:undefined)));
- const health=el('div',undefined,'grid');
- const known=new Set(HEALTH.flatMap(([k])=>[k,variant(k)]));
- HEALTH.forEach(([k,o])=>{const n=field(data,original,k,o);if(o?.female){n.dataset.key=k;female.push(n)}health.append(n)});
- // أي حقول صحية إضافية موجودة في السجل
- Object.keys(data).filter(k=>!known.has(k)&&!PERSON.some(f=>f[0]===k)&&!SHARED.includes(k)&&k!=='العمر التقريبي'&&k!=='رقم هوية رب الأسرة')
-  .forEach(k=>health.append(field(data,original,k)));
- toggle();body.append(grid,el('p','الحالة الصحية والملاحظات','sub'),health);
-}
-
-function render(){
- const root=$('records');
- const opened=new Set([...root.querySelectorAll('details[open]')].map(d=>d.dataset.key));
- root.replaceChildren();
- const head=records.find(isHead)||records[0];
- const family={...head.data,...familyEdits};
- const fam=section('بيانات الأسرة العامة','الجوال والعنوان والسكن',!root.dataset.ready||opened.has('family'));fam.d.dataset.key='family';
- const grid=el('div',undefined,'grid');
- FAMILY.forEach(([k,o])=>grid.append(field(family,head.original,k,o,v=>{
-  if(v===String(head.original[k]??''))delete familyEdits[k];else familyEdits[k]=v;
- })));
- fam.body.append(grid);root.append(fam.d);
-
- records.forEach((r,i)=>{
-  const s=section(r.data['اسم الفرد']||'فرد '+(i+1),(r.data['صلة القرابة']||'صلة القرابة غير محددة')+(r.remove?' · مطلوب حذفه':''),opened.has(r.recordId));
-  s.d.dataset.key=r.recordId;
-  personFields(s.body,r.data,r.original);
-  if(!isHead(r,i)&&!pending){
-   const label=el('label',undefined,'del'),box=el('input');box.type='checkbox';box.checked=r.remove;
-   box.onchange=()=>{r.remove=box.checked;render()};
-   label.append(box,'طلب حذف هذا الفرد من سجل الأسرة');s.body.append(label);
-  }
-  root.append(s.d);
- });
- additions.forEach((p,i)=>{
-  const s=section('فرد جديد',p['اسم الفرد']||'أدخل بياناته',true);s.d.dataset.key='new'+i;
-  personFields(s.body,p,null);
-  const remove=el('button','إلغاء الإضافة','btn warn full');remove.type='button';
-  remove.onclick=()=>{additions.splice(i,1);render()};
-  s.body.append(remove);root.append(s.d);
- });
- root.dataset.ready='1';
-}
-
-$('addPerson').onclick=()=>{
- additions.push({});render();say('dataMsg','');
- $('records').lastElementChild.scrollIntoView({behavior:'smooth'});
-};
+const valueOf=(data,k)=>data?.[k]??data?.[variant(k)]??'';
+const sv=(data,k)=>String(valueOf(data,k)??'');
+const blank=v=>String(v??'').trim()==='';
+const plural=(n,one,two,few,many)=>n===0?'لا '+many:n===1?one:n===2?two:(n<=10?n+' '+few:n+' '+many);
+const debounce=(fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+const say=(id,text,kind='')=>{const n=$(id);n.replaceChildren();if(text){n.append(icon(kind==='error'?'alert':kind==='ok'?'check':'info','sm'),el('div',text,'grow'))}n.className='notice '+kind;n.hidden=!text};
+const initials=name=>{const p=String(name||'').trim().split(/\s+/).filter(Boolean);return p.length?p[0][0]:'؟'};
+const fmtDate=t=>{try{return new Intl.DateTimeFormat('ar-EG-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(t))}catch{return new Date(t).toLocaleString()}};
 
 function age(birth){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(birth||''))return null;
@@ -276,61 +537,801 @@ function age(birth){
  if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))y--;
  return y>=0?String(y):null;
 }
+const ageText=a=>{a=Number(a);if(!Number.isFinite(a)||a<0)return '';if(a===0)return 'أقل من سنة';if(a===1)return 'سنة';if(a===2)return 'سنتان';return a+(a<=10?' سنوات':' سنة')};
+function idChecksum(id){
+ if(!/^\d{9}$/.test(id))return false;
+ let s=0;for(let i=0;i<9;i++){let v=+id[i]*(i%2?2:1);if(v>9)v-=9;s+=v}
+ return s%10===0;
+}
+const validPhone=p=>/^0?5\d{8}$/.test(p)||/^(00|\+)?97[02]5\d{8}$/.test(p);
+
+/* ===================== Toast & Dialog ===================== */
+function toast(text,kind='',action){
+ const t=el('div',undefined,'toast '+kind,{role:kind==='error'?'alert':'status'});
+ t.append(icon(kind==='error'?'alert':kind==='warn'?'clock':kind==='ok'?'check':'info'),el('div',text,'grow'));
+ let timer;
+ const close=()=>{clearTimeout(timer);t.classList.add('out');setTimeout(()=>t.remove(),260)};
+ if(action){const b=el('button',action.label);b.type='button';b.onclick=()=>{action.run();close()};t.append(b)}
+ $('toasts').append(t);while($('toasts').children.length>3)$('toasts').firstElementChild.remove();
+ timer=setTimeout(close,action?7000:4200);
+}
+function ask({title,text,yes='موافق',no='إلغاء',danger=false,noCancel=false}){
+ return new Promise(res=>{
+  const d=$('dlg');$('dlgT').textContent=title;$('dlgP').textContent=text||'';
+  $('dlgYes').textContent=yes;$('dlgYes').className='btn'+(danger?' warn':'');
+  $('dlgNo').textContent=no;$('dlgNo').hidden=noCancel;$('dlgIc').className='ic'+(danger?' e':'');
+  const done=v=>{d.close();res(v)};
+  $('dlgYes').onclick=()=>done(true);$('dlgNo').onclick=()=>done(false);
+  d.oncancel=e=>{e.preventDefault();done(false)};
+  if(typeof d.showModal==='function')d.showModal();else res(confirm(title+'\n'+(text||'')));
+ });
+}
+
+/* ===================== الجلسة ===================== */
+function loadSession(){
+ const raw=ss.get(KEY);if(!raw)return;
+ try{const o=JSON.parse(raw);if(o&&o.t){S.token=o.t;S.expiresAt=+o.e||0;S.familyId=o.f||'';return}}catch{}
+ S.token=raw; // صيغة قديمة: الرمز فقط
+}
+function saveSession(){ss.set(KEY,S.token?JSON.stringify({t:S.token,e:S.expiresAt,f:S.familyId}):'')}
+function endSession(){S.token='';S.expiresAt=0;saveSession();$('sessionChip').hidden=$('logoutBtn').hidden=true}
+
+let tickTimer=0;
+function tick(){
+ const chip=$('sessionChip');
+ if(!S.token||!S.expiresAt||S.submitted){chip.hidden=true;return}
+ const left=S.expiresAt-Date.now();
+ chip.hidden=false;
+ if(left<=0){chip.hidden=true;sessionExpired();return}
+ const m=Math.floor(left/60000),s=Math.floor(left/1000)%60;
+ const h=Math.floor(m/60);
+ $('sessionLeft').textContent=(h?h+':'+String(m%60).padStart(2,'0'):String(m).padStart(2,'0'))+':'+String(s).padStart(2,'0');
+ chip.classList.toggle('warn',left<10*60000);
+ if(left<10*60000&&!S.warned10){S.warned10=true;toast('تبقّى أقل من 10 دقائق على انتهاء الجلسة. يُنصح بإرسال الطلب قريباً.','warn')}
+}
+async function sessionExpired(msg){
+ if(!S.token)return;
+ endSession();saveDraftNow();
+ await ask({title:'انتهت جلسة التحقق',text:msg||'لحماية بياناتكم تنتهي الجلسة تلقائياً. تعديلاتكم محفوظة على هذا الجهاز وستُستعاد بعد التحقق برمز جديد من إدارة المخيم.',yes:'حسناً',noCancel:true});
+ show('verifyPanel');
+}
+
+/* ===================== التنقل بين المراحل ===================== */
+function show(panel){
+ ['verifyPanel','dataPanel','reviewPanel','donePanel'].forEach(p=>$(p).hidden=p!==panel);
+ const step={verifyPanel:0,dataPanel:1,reviewPanel:2,donePanel:3}[panel];
+ document.querySelectorAll('.stepper li').forEach((li,i)=>{
+  li.classList.toggle('on',i===step);li.classList.toggle('done',i<step);
+  if(i===step)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');
+ });
+ $('track').style.width=Math.min(step,2)*50+'%';
+ const dockOn=panel==='dataPanel'&&!S.pending;
+ $('dock').classList.toggle('show',dockOn);$('dock').setAttribute('aria-hidden',String(!dockOn));
+ $('logoutBtn').hidden=!S.token||panel==='donePanel';
+ if(panel!=='dataPanel')$('toasts').replaceChildren();
+ const p=$(panel);p.classList.remove('panel');void p.offsetWidth;p.classList.add('panel');
+ scrollTo({top:0,behavior:'instant'in window?'instant':'auto'});
+ const h=p.querySelector('h1');h&&h.focus({preventScroll:true});
+}
+
+/* ===================== الاتصال بالخادم ===================== */
+async function api(path,body){
+ const headers={'Content-Type':'application/json'};if(S.token)headers['X-Family-Update-Session']=S.token;
+ let r;
+ try{r=await fetch(path,{method:body?'POST':'GET',headers,body:body&&JSON.stringify(body),cache:'no-store'})}
+ catch{throw Object.assign(Error('تعذر الاتصال. تأكد من الإنترنت ثم حاول مرة أخرى.'),{status:0})}
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok||j.ok!==true){const e=Error(j.error||'تعذر إتمام العملية، حاول لاحقاً.');e.status=r.status;e.body=j;throw e}
+ return j;
+}
+
+/* ===================== التحقق (OTP) ===================== */
+const otpBoxes=[];
+(function buildOtp(){
+ const wrap=$('otp');
+ for(let i=0;i<6;i++){
+  const b=el('input',undefined,'',{inputmode:'numeric',maxlength:'6','aria-label':'الرقم '+(i+1)+' من 6',autocomplete:i===0?'one-time-code':'off',dir:'ltr'});
+  b.addEventListener('input',()=>{
+   const d=digits(b.value);
+   if(d.length>1){fillOtp(d,i);return}
+   b.value=d;b.classList.toggle('filled',!!d);
+   if(d&&i<5)otpBoxes[i+1].focus();
+   otpChanged();
+  });
+  b.addEventListener('keydown',e=>{
+   if(e.key==='Backspace'&&!b.value&&i>0){otpBoxes[i-1].value='';otpBoxes[i-1].classList.remove('filled');otpBoxes[i-1].focus();e.preventDefault();otpChanged()}
+   else if(e.key==='ArrowLeft'&&i<5){otpBoxes[i+1].focus();e.preventDefault()}
+   else if(e.key==='ArrowRight'&&i>0){otpBoxes[i-1].focus();e.preventDefault()}
+  });
+  b.addEventListener('focus',()=>b.select());
+  b.addEventListener('paste',e=>{const d=digits(e.clipboardData?.getData('text'));if(d){e.preventDefault();fillOtp(d,0)}});
+  otpBoxes.push(b);wrap.append(b);
+ }
+})();
+function fillOtp(d,from){
+ d=d.slice(0,6);const start=d.length>=6?0:from;
+ for(let k=0;k<d.length&&start+k<6;k++){otpBoxes[start+k].value=d[k];otpBoxes[start+k].classList.add('filled')}
+ otpBoxes[Math.min(5,start+d.length)]?.focus();
+ otpChanged();
+}
+const otpValue=()=>otpBoxes.map(b=>b.value).join('');
+function otpChanged(){
+ $('otp').classList.remove('bad');
+ updateVerifyBtn();
+ if(otpValue().length===6&&digits($('familyId').value).length>=9&&!$('verifyBtn').disabled)$('verifyForm').requestSubmit?.();
+}
+function idChanged(){
+ const inp=$('familyId'),d=digits(inp.value);
+ if(inp.value!==d)inp.value=d;
+ $('idCount').textContent=d.length+' / 9';
+ const box=$('idBox'),msg=$('idMsg');
+ box.classList.toggle('valid',d.length===9&&idChecksum(d));
+ if(d.length===9&&!idChecksum(d)){msg.className='msg warn';msg.textContent='تأكد من الرقم؛ يبدو أن أحد الأرقام غير صحيح.'}
+ else if(d.length>9){msg.className='msg warn';msg.textContent='رقم الهوية الفلسطيني يتكون عادة من 9 أرقام.'}
+ else if(d.length===9){msg.className='msg ok';msg.textContent='رقم هوية صالح.'}
+ else{msg.className='msg hint';msg.textContent='الرقم المكوّن من 9 أرقام كما في بطاقة الهوية.'}
+ updateVerifyBtn();
+}
+function updateVerifyBtn(){
+ $('verifyBtn').disabled=!S.token&&(digits($('familyId').value).length<5||otpValue().length!==6);
+}
+$('familyId').addEventListener('input',idChanged);
+$('familyId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();otpBoxes.find(b=>!b.value)?.focus()}});
+
+$('verifyForm').onsubmit=async e=>{
+ e.preventDefault();
+ const b=$('verifyBtn');if(b.classList.contains('busy'))return;
+ const familyId=digits($('familyId').value),code=otpValue();
+ if(!S.token){
+  if(familyId.length<5)return say('verifyMsg','أدخل رقم هوية صحيحاً.','error');
+  if(code.length!==6)return say('verifyMsg','رمز التحديث يتكون من 6 أرقام.','error');
+ }
+ b.classList.add('busy');b.disabled=true;say('verifyMsg','');
+ try{
+  // الرمز يُستخدم مرة واحدة: إن نجح التحقق وانقطع الاتصال نكمل بالجلسة نفسها
+  if(!S.token){
+   const r=await api('/family-updates/verify',{familyId,code});
+   S.token=r.sessionToken;S.expiresAt=+r.expiresAt||Date.now()+2*3600e3;S.familyId=familyId;S.warned10=false;saveSession();
+  }
+  await openData();
+ }catch(err){
+  if(err.status===401||err.status===409||err.status===429){
+   if(S.token&&err.status===401)endSession();
+   const box=$('otp');box.classList.add('bad','shake');setTimeout(()=>box.classList.remove('shake'),450);
+   otpBoxes.forEach(x=>{x.value='';x.classList.remove('filled')});otpBoxes[0].focus();
+  }
+  say('verifyMsg',err.message+(err.status===0&&S.token?' اضغط «متابعة» لإعادة المحاولة.':''),'error');
+ }finally{b.classList.remove('busy');updateVerifyBtn()}
+};
+
+/* ===================== تحميل البيانات ===================== */
+async function openData(){
+ $('records').replaceChildren(...Array.from({length:3},()=>el('div',undefined,'skeleton')));
+ const d=await api('/family-updates/data');
+ if(!Array.isArray(d.records)||!d.records.length)throw Error('تعذر العثور على بيانات الأسرة.');
+ S.records=d.records.map(r=>({recordId:String(r.recordId),original:r.data||{},data:{...(r.data||{})},remove:false,stash:{}}));
+ S.additions=[];S.familyEdits={};S.pending=d.pendingRequest||null;
+ const headRec=S.records.find(r=>sv(r.original,'صلة القرابة')===HEAD_REL)||S.records[0];
+ S.headId=headRec.recordId;
+ if(!S.familyId)S.familyId=digits(sv(headRec.original,'رقم هوية الأسرة'));
+ saveSession();
+ let restored=false;
+ if(!S.pending)restored=restoreDraft();
+ render();
+ renderPending();
+ show('dataPanel');
+ $('logoutBtn').hidden=false;
+ clearInterval(tickTimer);tick();tickTimer=setInterval(tick,1000);
+ if(restored){
+  say('draftMsg','تمت استعادة تعديلاتكم السابقة غير المرسلة من هذا الجهاز.','ok');
+  toast('استعدنا تعديلاتك غير المرسلة','ok',{label:'تجاهلها',run:discardDraft});
+ }else say('draftMsg','');
+}
+
+function renderPending(){
+ const box=$('pendingBox');box.replaceChildren();
+ const ro=!!S.pending;
+ box.hidden=!ro;$('addPerson').hidden=ro;$('guide').hidden=ro||ss.get('fuGuideHidden')==='1';
+ if(!ro)return;
+ const n=el('div',undefined,'notice warn');
+ const g=el('div',undefined,'grow');
+ g.append(el('b',S.pending.status==='reviewing'?'طلبكم السابق قيد المراجعة الآن':'لديكم طلب سابق بانتظار المراجعة'));
+ g.append(el('div','يمكنكم الاطلاع على البيانات فقط، ويُتاح إرسال طلب جديد بعد أن تنتهي الإدارة من معالجة الطلب الحالي.'));
+ const meta=[];if(S.pending.id)meta.push('رقم المتابعة: '+String(S.pending.id).slice(0,8).toUpperCase());if(S.pending.createdAt)meta.push('أُرسل في '+fmtDate(S.pending.createdAt));
+ if(meta.length)g.append(el('small',meta.join(' · ')));
+ n.append(icon('clock'),g);box.append(n);
+}
+
+/* ===================== المسودة ===================== */
+const draftKey=()=>S.familyId?DRAFT+S.familyId:'';
+function diffObj(data,orig){const o={};for(const k of Object.keys(data))if(String(data[k]??'')!==String(orig[k]??''))o[k]=data[k];return o}
+function saveDraftNow(){
+ const k=draftKey();if(!k||S.pending||S.submitted)return;
+ const recs={};
+ S.records.forEach(r=>{const d=diffObj(r.data,r.original);if(r.remove||Object.keys(d).length)recs[r.recordId]={d,rm:r.remove}});
+ const adds=S.additions.map(a=>a.data).filter(a=>Object.values(a).some(v=>!blank(v)));
+ if(!Object.keys(recs).length&&!adds.length&&!Object.keys(S.familyEdits).length){ss.set(k,'');return}
+ ss.set(k,JSON.stringify({v:1,at:Date.now(),recs,adds,fam:S.familyEdits}));
+}
+const saveDraft=debounce(saveDraftNow,350);
+function restoreDraft(){
+ const k=draftKey();if(!k)return false;
+ let o;try{o=JSON.parse(ss.get(k)||'null')}catch{return false}
+ if(!o||o.v!==1)return false;
+ let any=false;
+ for(const r of S.records){
+  const x=o.recs?.[r.recordId];if(!x)continue;
+  Object.assign(r.data,x.d||{});r.remove=!!x.rm&&r.recordId!==S.headId;any=true;
+ }
+ const head=S.records.find(r=>r.recordId===S.headId);
+ for(const [kk,v] of Object.entries(o.fam||{}))if(SHARED.includes(kk)&&!SPEC[kk].readonly&&String(v)!==sv(head.original,kk)){S.familyEdits[kk]=v;any=true}
+ (o.adds||[]).slice(0,30).forEach(a=>{if(a&&typeof a==='object'){S.additions.push({uid:++uidSeq,data:{...a},stash:{}});any=true}});
+ return any;
+}
+function discardDraft(){
+ ss.set(draftKey(),'');
+ S.records.forEach(r=>{r.data={...r.original};r.remove=false;r.stash={}});
+ S.additions=[];S.familyEdits={};
+ render();say('draftMsg','');toast('تم الرجوع إلى البيانات المسجلة');
+}
+
+/* ===================== التحقق من الحقول ===================== */
+function allIds(){
+ const m=new Map();
+ const add=(id,owner)=>{if(!id)return;if(!m.has(id))m.set(id,[]);m.get(id).push(owner)};
+ S.records.forEach(r=>{if(!r.remove)add(digits(sv(r.data,'رقم هوية الفرد')),r)});
+ S.additions.forEach(a=>add(digits(sv(a.data,'رقم هوية الفرد')),a));
+ return m;
+}
+let ID_MAP=new Map();
+function validate(key,value,ctx){
+ const spec=SPEC[key]||{},v=String(value??'').trim(),changed=ctx.changed,isNew=ctx.isNew;
+ const strict=changed||isNew; // نمنع الإرسال فقط عند قيمة عدّلها المستخدم
+ const lv=strict?'err':'warn';
+ if(spec.required&&isNew&&!v)return {lv:'err',msg:'هذا الحقل مطلوب للفرد الجديد.'};
+ if(!v)return null;
+ switch(spec.v){
+  case 'phone':{const d=digits(v);if(!validPhone(d))return {lv,msg:'رقم الجوال يتكون من 10 أرقام ويبدأ بـ 05 (مثال: 0591234567).'};break}
+  case 'pid':{
+   const d=digits(v);
+   if(d.length!==9)return {lv,msg:'رقم الهوية يتكون من 9 أرقام.'};
+   if((ID_MAP.get(d)||[]).length>1)return {lv,msg:'رقم الهوية مكرر لفرد آخر في الأسرة.'};
+   if(d===S.familyId&&ctx.owner&&ctx.owner.recordId!==S.headId)return {lv,msg:'هذا رقم هوية رب الأسرة؛ أدخل رقم هوية هذا الفرد.'};
+   if(!idChecksum(d))return {lv:'warn',msg:'تأكد من الرقم؛ يبدو أن أحد الأرقام غير صحيح.'};
+   break}
+  case 'birth':{
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return changed?{lv:'err',msg:'أدخل التاريخ بالصيغة الصحيحة.'}:null;
+   const dt=new Date(v+'T00:00:00');
+   if(dt>new Date())return {lv,msg:'تاريخ الميلاد لا يمكن أن يكون في المستقبل.'};
+   if(dt.getFullYear()<1900)return {lv,msg:'تاريخ الميلاد غير منطقي.'};
+   break}
+  case 'fullname':{if(v.length<3)return {lv,msg:'الاسم قصير جداً.'};if(v.split(/\s+/).length<3)return {lv:'warn',msg:'يُفضل كتابة الاسم الرباعي كاملاً كما في الهوية.'};break}
+  case 'name':{if(v.length<3)return {lv,msg:'الاسم قصير جداً.'};break}
+  case 'rel':{if(v===HEAD_REL&&ctx.owner&&ctx.owner.recordId!==S.headId)return {lv:strict?'err':'warn',msg:'يوجد رب أسرة مسجل بالفعل؛ اختر صلة قرابة أخرى.'};break}
+ }
+ return null;
+}
+
+/* ===================== مكوّن الحقل ===================== */
+function buildField(ctx,key,spec={}){
+ const {data,original}=ctx;
+ const wrap=el('div',undefined,'field'+(spec.wide||spec.kind==='textarea'?' wide':''));
+ const id='f'+(++uidSeq);
+ const kind=spec.kind||(spec.options?'select':'text');
+ const ro=!!spec.readonly||!!S.pending||(ctx.lockRelation&&key==='صلة القرابة');
+ const labelText=spec.label||key;
+ let label,input,segBtns=[];
+ const ctl=el('div',undefined,'ctl');
+ const read=()=>sv(data,key);
+ if(kind==='seg'){
+  label=el('span',undefined,'lbl',{id:id+'l'});label.append(labelText);
+  input=el('div',undefined,'seg',{role:'radiogroup','aria-labelledby':id+'l'});
+  const opts=[...spec.options];const cur=read();if(cur&&!opts.includes(cur))opts.push(cur);
+  opts.forEach(o=>{const b=el('button',o,'',{type:'button',role:'radio','data-v':o,'aria-checked':'false'});b.disabled=ro;
+   b.onclick=()=>{if(ro)return;commit(read()===o?'':o)};
+   b.onkeydown=e=>{const i=segBtns.indexOf(b);let j=-1;if(e.key==='ArrowLeft')j=(i+1)%segBtns.length;if(e.key==='ArrowRight')j=(i-1+segBtns.length)%segBtns.length;if(j>=0){e.preventDefault();segBtns[j].focus();segBtns[j].click()}};
+   segBtns.push(b);input.append(b)});
+  ctl.append(input);
+ }else{
+  label=el('label');label.htmlFor=id;label.append(labelText);
+  if(kind==='select'){
+   input=el('select');
+   let list=['',...spec.options];const cur=read();
+   if(key==='صلة القرابة'&&!ctx.lockRelation&&cur!==HEAD_REL)list=list.filter(x=>x!==HEAD_REL);
+   if(cur&&!list.includes(cur))list.push(cur);
+   list.forEach(v=>{const o=el('option',v||'— اختر —');o.value=v;input.append(o)});
+  }else if(kind==='textarea'){input=el('textarea');input.rows=3}
+  else{
+   input=el('input');
+   const cur=read();
+   if(kind==='date'){input.type=cur&&!/^\d{4}-\d{2}-\d{2}$/.test(cur)?'text':'date';input.max=new Date().toISOString().slice(0,10);input.min='1900-01-01'}
+   else if(kind==='tel'||kind==='id'){input.type='text';input.inputMode='numeric';input.dir='ltr';input.maxLength=kind==='id'?12:16;input.autocomplete='off'}
+   else input.type='text';
+   if(spec.list)input.setAttribute('list',spec.list);
+  }
+  input.id=id;input.value=read();if(!input.maxLength||input.maxLength<0)input.maxLength=1000;
+  if(spec.placeholder)input.placeholder=spec.placeholder;else if(spec.hint)input.placeholder=spec.hint;
+  if(ro){if(input.tagName==='SELECT')input.disabled=true;else input.readOnly=true;if(S.pending)input.disabled=true}
+  input.addEventListener(kind==='select'?'change':'input',()=>{
+   let v=input.value;
+   if(kind==='tel'||kind==='id'){const d=toLatin(v).replace(/[^\d+]/g,'');if(d!==v){const p=input.selectionStart;input.value=v=d;try{input.setSelectionRange(p,p)}catch{}}}
+   commit(v,true);
+  });
+  // نؤجل إظهار رسائل التحقق حتى يكتمل النقر كي لا تزيح العناصر تحت مؤشر المستخدم
+  input.addEventListener('blur',()=>{const run=()=>{wrap.dataset.touched='1';refresh()};
+   if(pointerDown)addEventListener('pointerup',()=>setTimeout(run,0),{once:true});else run()});
+  ctl.append(input);
+  if(ro&&spec.readonly){const l=icon('lock');l.classList.add('lock');ctl.append(l)}
+ }
+ if(spec.required&&ctx.isNew){label.append(el('span','*','req',{'aria-hidden':'true'}));input.setAttribute('aria-required','true')}
+ const aux=el('span','','aux');label.append(aux);
+ const msg=el('div',undefined,'msg',{id:id+'m','aria-live':'polite'});msg.hidden=true;
+ if(input.setAttribute)input.setAttribute('aria-describedby',id+'m');
+ const prev=el('div',undefined,'prev');prev.hidden=true;
+ wrap.append(label,ctl,msg,prev);
+
+ function commit(v,fromInput){
+  data[key]=v;
+  if(variant(key)!==key&&variant(key) in data)data[variant(key)]=v;
+  if(!fromInput&&input.tagName)input.value=v;
+  ctx.onChange?.(key,v);
+  refresh();
+ }
+ const isChanged=()=>!!original&&read()!==sv(original,key);
+ let result=null;
+ function refresh(){
+  const v=read(),changed=isChanged();
+  if(segBtns.length)segBtns.forEach(b=>b.setAttribute('aria-checked',String(b.dataset.v===v)));
+  wrap.classList.toggle('changed',changed);
+  wrap.classList.toggle('missing',!!spec.important&&blank(v)&&!ro);
+  // القيمة السابقة + تراجع
+  prev.replaceChildren();prev.hidden=!changed;
+  if(changed){
+   const old=sv(original,key);
+   prev.append(el('span','القيمة المسجلة:'),old?el('s',old):el('span','فارغة'));
+   const u=el('button',undefined,'link',{type:'button'});u.append(icon('undo'),'تراجع');
+   u.onclick=()=>{commit(old);(input.focus?input:segBtns[0])?.focus?.();toast('تمت استعادة القيمة المسجلة');};
+   prev.append(u);
+  }
+  // العمر
+  if(spec.v==='birth'){const a=age(v);aux.textContent=a!==null?'العمر: '+ageText(a):''}
+  else if(spec.kind==='id'&&!spec.readonly){const d=digits(v);aux.textContent=d?d.length+' / 9':''}
+  // الرسائل
+  result=ro?null:validate(key,v,{changed,isNew:ctx.isNew,owner:ctx.owner});
+  const showErr=result&&(result.lv==='warn'||changed||wrap.dataset.touched||ctx.showAll?.());
+  wrap.classList.toggle('err',!!showErr&&result.lv==='err');
+  msg.replaceChildren();
+  if(showErr){msg.hidden=false;msg.className='msg '+result.lv;msg.append(icon(result.lv==='err'?'alert':'info'),el('span',result.msg))}
+  else if(spec.hint&&document.activeElement===input&&!v){msg.hidden=false;msg.className='msg hint';msg.append(el('span',spec.hint))}
+  else msg.hidden=true;
+ }
+ const api={key,spec,wrap,refresh,isChanged,read,
+  error:()=>result&&result.lv==='err'?result:null,
+  warn:()=>result&&result.lv==='warn'?result:null,
+  focus:()=>{(input.tagName?input:segBtns[0])?.focus()},
+  setHidden:h=>{wrap.hidden=h}};
+ refresh();
+ return api;
+}
+
+/* ===================== بطاقة الأسرة العامة ===================== */
+function buildFamilyCard(){
+ const head=S.records.find(r=>r.recordId===S.headId);
+ S.familyView={...head.data,...S.familyEdits};
+ const card=makeCard({title:'بيانات الأسرة العامة',kind:'family'});
+ const grid=el('div',undefined,'grid');
+ const ctx={data:S.familyView,original:head.original,owner:head,onChange:(k,v)=>{
+  if(v===sv(head.original,k))delete S.familyEdits[k];else S.familyEdits[k]=v;
+  onAnyChange(card);
+ }};
+ card.fields=FAMILY.map(([k,o])=>{const f=buildField(ctx,k,o||{});grid.append(f.wrap);return f});
+ card.pad.append(grid);
+ card.update=()=>{
+  const n=card.fields.filter(f=>f.isChanged()).length,e=card.fields.filter(f=>f.error()).length;
+  const tags=[el('span','الجوال والعنوان والسكن','tag')];
+  const ph=sv(S.familyView,'رقم الجوال');if(ph){const t=el('span',undefined,'tag');t.append(icon('phone'),el('bdi',ph));tags[0]=t}
+  if(n)tags.push(el('span',n+' تعديل','tag blue'));
+  if(e)tags.push(el('span',e+' خطأ','tag err'));
+  card.sub.replaceChildren(...tags);
+  card.el.classList.toggle('has-changes',n>0);card.el.classList.toggle('has-errors',e>0);
+ };
+ card.changes=()=>Object.keys(S.familyEdits).length;
+ card.matches=()=>true;
+ card.update();
+ return card;
+}
+
+/* ===================== بطاقات الأفراد ===================== */
+function makeCard({title,kind}){
+ const c={kind,fields:[]};
+ c.el=el('article',undefined,'mcard');
+ c.head=el('button',undefined,'mhead',{type:'button','aria-expanded':'false'});
+ c.avatar=el('div','؟','avatar sm',{'aria-hidden':'true'});
+ if(kind==='family'){c.avatar.replaceChildren(icon('home','lg'));c.avatar.style.background='linear-gradient(135deg,var(--gold),#8a6a1c)'}
+ const meta=el('div',undefined,'meta');c.title=el('h2',title);c.sub=el('div',undefined,'sub');meta.append(c.title,c.sub);
+ const ch=icon('chev');ch.classList.add('chev');
+ c.head.append(c.avatar,meta,ch);
+ const body=el('div',undefined,'mbody');const inner=el('div');c.pad=el('div',undefined,'pad');inner.append(c.pad);body.append(inner);
+ const bid='b'+(++uidSeq);body.id=bid;c.head.setAttribute('aria-controls',bid);
+ c.el.append(c.head,body);
+ c.setOpen=o=>{c.el.classList.toggle('open',o);c.head.setAttribute('aria-expanded',String(o));inner.inert=!o;if(!o)inner.setAttribute('inert','');else inner.removeAttribute('inert')};
+ c.head.onclick=()=>c.setOpen(!c.el.classList.contains('open'));
+ c.setOpen(false);
+ return c;
+}
+
+function buildMemberCard(ref,isNew){
+ const isHead=!isNew&&ref.recordId===S.headId;
+ const card=makeCard({title:'',kind:isNew?'add':'record'});
+ card.ref=ref;card.isNew=isNew;card.isHead=isHead;
+ const data=ref.data,original=isNew?null:ref.original;
+ const ctx={data,original,owner:isNew?{recordId:'new'}:ref,isNew,lockRelation:isHead,
+  showAll:()=>card.showAll,
+  onChange:(k,v)=>{handleDeps(k,v);onAnyChange(card)}};
+ // تبويبات
+ const tabs=el('div',undefined,'tabs',{role:'tablist'});
+ const t1=el('button',undefined,'',{type:'button',role:'tab','aria-selected':'true'});t1.append(icon('user'),'البيانات الأساسية');
+ const t2=el('button',undefined,'',{type:'button',role:'tab','aria-selected':'false'});t2.append(icon('heart'),'الصحة والملاحظات');
+ const b1=el('span','','dotc');b1.hidden=true;t1.append(b1);const b2=el('span','','dotc');b2.hidden=true;t2.append(b2);
+ tabs.append(t1,t2);
+ const g1=el('div',undefined,'grid',{role:'tabpanel'}),g2=el('div',undefined,'grid',{role:'tabpanel'});g2.hidden=true;
+ const pick=i=>{t1.setAttribute('aria-selected',String(i===0));t2.setAttribute('aria-selected',String(i===1));g1.hidden=i!==0;g2.hidden=i!==1};
+ t1.onclick=()=>pick(0);t2.onclick=()=>pick(1);
+ tabs.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const i=t1.getAttribute('aria-selected')==='true'?1:0;pick(i);(i?t2:t1).focus()}};
+ card.pick=pick;
+ const basic=PERSON.map(([k,o])=>{const f=buildField(ctx,k,o||{});f.tab=0;g1.append(f.wrap);return f});
+ const known=new Set(HEALTH.flatMap(([k])=>[k,variant(k)]));
+ const health=HEALTH.map(([k,o])=>{const f=buildField(ctx,k,o||{});f.tab=1;g2.append(f.wrap);return f});
+ // أي حقول صحية إضافية موجودة في السجل
+ const extras=Object.keys(data).filter(k=>!known.has(k)&&!PERSON.some(f=>f[0]===k)&&!SHARED.includes(k)&&!SKIP_EXTRA.has(k))
+  .map(k=>{const f=buildField(ctx,k,{});f.tab=1;g2.append(f.wrap);return f});
+ card.fields=[...basic,...health,...extras];
+ card.pad.append(tabs,g1,g2);
+
+ function handleDeps(k,v){
+  // إخفاء الحقول التابعة عند «لا» مع حفظ قيمها لاستعادتها
+  HEALTH.forEach(([dk,o])=>{
+   if(o?.dep!==k)return;
+   const f=card.fields.find(x=>x.key===dk);
+   if(v==='لا'&&!blank(sv(data,dk))){ref.stash[dk]=sv(data,dk);data[dk]='';if(variant(dk) in data)data[variant(dk)]=''}
+   else if(v==='نعم'&&ref.stash[dk]!=null&&blank(sv(data,dk))){data[dk]=ref.stash[dk];delete ref.stash[dk]}
+   rebuildField(f);
+  });
+ }
+ function rebuildField(f){
+  const i=card.fields.indexOf(f);if(i<0)return;
+  const nf=buildField(ctx,f.key,f.spec);nf.tab=f.tab;f.wrap.replaceWith(nf.wrap);card.fields[i]=nf;
+ }
+ // التذييل
+ const foot=el('div',undefined,'mfoot');
+ const undoAll=el('button',undefined,'link',{type:'button'});undoAll.append(icon('undo'),'التراجع عن تعديلات هذا الفرد');
+ undoAll.onclick=async()=>{
+  if(!await ask({title:'التراجع عن التعديلات؟',text:'ستعود جميع بيانات هذا الفرد إلى القيم المسجلة.',yes:'تراجع'}))return;
+  for(const k of Object.keys(data))delete data[k];Object.assign(data,ref.original);ref.stash={};
+  card.fields.forEach(f=>rebuildField(f));onAnyChange(card);toast('تمت استعادة البيانات المسجلة لهذا الفرد');
+ };
+ const left=el('div');
+ if(isNew){
+  const rm=el('button',undefined,'btn warn sm',{type:'button'});rm.append(icon('trash'),'إلغاء الإضافة');
+  rm.onclick=()=>{
+   const i=S.additions.indexOf(ref);if(i<0)return;
+   S.additions.splice(i,1);S.cards.splice(S.cards.indexOf(card),1);card.el.remove();onAnyChange();
+   toast('تم إلغاء إضافة الفرد','',{label:'تراجع',run:()=>{S.additions.splice(Math.min(i,S.additions.length),0,ref);const c=buildMemberCard(ref,true);S.cards.push(c);$('records').append(c.el);c.setOpen(true);onAnyChange(c)}});
+  };
+  foot.append(el('span','فرد جديد — سيُضاف بعد اعتماد الإدارة','tag new'),rm);
+ }else if(!isHead&&!S.pending){
+  const del=el('button',undefined,'link danger',{type:'button'});del.append(icon('trash'),'طلب حذف هذا الفرد');
+  del.onclick=()=>confirmBox();
+  left.append(undoAll);foot.append(left,del);
+ }else if(!S.pending){left.append(undoAll);foot.append(left,el('span','رب الأسرة — لا يمكن طلب حذفه','tag gold'))}
+ if(!S.pending)card.pad.append(foot);
+ const conf=el('div');card.pad.append(conf);
+ function confirmBox(){
+  conf.replaceChildren();
+  const c=el('div',undefined,'confirm',{role:'alertdialog'});
+  c.append(el('b','تأكيد طلب الحذف'),el('div','سيُرسل طلب بحذف «'+(sv(ref.original,'اسم الفرد')||'هذا الفرد')+'» من سجل الأسرة. لن يُحذف إلا بعد موافقة الإدارة.'));
+  const a=el('div',undefined,'actions');
+  const no=el('button','إلغاء','btn ghost sm',{type:'button'}),yes=el('button',undefined,'btn warn sm',{type:'button'});yes.append(icon('trash'),'نعم، اطلب الحذف');
+  no.onclick=()=>conf.replaceChildren();yes.onclick=()=>{conf.replaceChildren();setRemoved(true)};
+  a.append(no,yes);c.append(a);conf.append(c);yes.focus();
+ }
+ const removedNote=el('div',undefined,'removed-note');removedNote.hidden=true;
+ card.pad.prepend(removedNote);
+ function setRemoved(on){
+  ref.remove=on;onAnyChange(card);
+  if(on){card.setOpen(false);toast('تم تسجيل طلب حذف '+(sv(ref.original,'اسم الفرد')||'الفرد'),'',{label:'تراجع',run:()=>setRemoved(false)})}
+ }
+ card.update=()=>{
+  const name=sv(data,'اسم الفرد').trim()||(isNew?'فرد جديد':'فرد بدون اسم');
+  card.title.textContent=name;
+  const g=sv(data,'الجنس');
+  card.avatar.textContent=initials(sv(data,'اسم الفرد'));
+  card.avatar.className='avatar sm '+(isNew?'n':ref.remove?'x':g==='أنثى'?'f':g==='ذكر'?'m':'');
+  const tags=[];
+  const rel=sv(data,'صلة القرابة');tags.push(el('span',rel||'صلة القرابة غير محددة',isHead?'tag gold':'tag'));
+  const a=age(sv(data,'تاريخ الميلاد'))??(blank(data['العمر التقريبي'])?null:String(data['العمر التقريبي']));
+  if(a!==null&&a!=='')tags.push(el('span',ageText(a),'tag'));
+  const flags=HEALTH.filter(([k,o])=>o?.flag&&sv(data,k)==='نعم').map(([,o])=>o.flag);
+  flags.slice(0,3).forEach(f=>tags.push(el('span',f,'tag warn')));if(flags.length>3)tags.push(el('span','+'+(flags.length-3),'tag warn'));
+  const n=isNew?0:card.fields.filter(f=>f.isChanged()).length;
+  const errs=card.fields.filter(f=>f.error());
+  if(isNew)tags.push(el('span','جديد','tag new'));
+  if(ref.remove)tags.push(el('span','مطلوب حذفه','tag err'));
+  else if(n)tags.push(el('span',n+' تعديل','tag blue'));
+  if(errs.length&&!ref.remove)tags.push(el('span',errs.length+' بحاجة لتصحيح','tag err'));
+  card.sub.replaceChildren(...tags);
+  card.el.classList.toggle('has-changes',n>0&&!ref.remove);card.el.classList.toggle('is-new',isNew);
+  card.el.classList.toggle('is-removed',!!ref.remove);card.el.classList.toggle('has-errors',errs.length>0&&!ref.remove);
+  // إظهار حقول الأنثى والحقول التابعة
+  card.fields.forEach(f=>{
+   let hide=false;
+   if(f.spec.female)hide=g==='ذكر'&&blank(f.read());
+   if(f.spec.dep)hide=sv(data,f.spec.dep)!=='نعم'&&blank(f.read());
+   f.setHidden(hide);
+  });
+  const c1=card.fields.filter(f=>f.tab===0&&f.isChanged()).length,c2=card.fields.filter(f=>f.tab===1&&f.isChanged()).length;
+  const e1=errs.some(f=>f.tab===0),e2=errs.some(f=>f.tab===1);
+  b1.hidden=!(c1||e1);b1.textContent=e1?'!':c1;b1.className='dotc'+(e1?' e':'');
+  b2.hidden=!(c2||e2);b2.textContent=e2?'!':c2;b2.className='dotc'+(e2?' e':'');
+  // ملاحظة الحذف
+  removedNote.hidden=!ref.remove;removedNote.replaceChildren();
+  if(ref.remove){const u=el('button',undefined,'btn ghost sm',{type:'button'});u.append(icon('undo'),'إلغاء طلب الحذف');u.onclick=()=>setRemoved(false);
+   removedNote.append(icon('trash'),el('div','تم طلب حذف هذا الفرد. لن تُرسل أي تعديلات أخرى عليه.','grow'),u)}
+  g1.hidden=g2.hidden=tabs.hidden=!!ref.remove;if(!ref.remove){pick(t2.getAttribute('aria-selected')==='true'?1:0)}
+  foot.hidden=!!ref.remove;
+ };
+ card.changes=()=>isNew?1:ref.remove?1:card.fields.filter(f=>f.isChanged()).length;
+ card.missing=()=>!ref.remove&&PERSON.some(([k,o])=>o?.important&&blank(sv(data,k)));
+ card.matches=q=>{if(!q)return true;const hay=(sv(data,'اسم الفرد')+' '+digits(sv(data,'رقم هوية الفرد'))+' '+sv(data,'صلة القرابة')).toLowerCase();return hay.includes(q)};
+ card.update();
+ return card;
+}
+
+/* ===================== العرض الكامل ===================== */
+function render(){
+ const root=$('records');root.replaceChildren();
+ ID_MAP=allIds();
+ S.famCard=buildFamilyCard();
+ S.cards=[S.famCard];
+ root.append(S.famCard.el);
+ S.records.forEach(r=>{const c=buildMemberCard(r,false);S.cards.push(c);root.append(c.el)});
+ S.additions.forEach(a=>{const c=buildMemberCard(a,true);S.cards.push(c);root.append(c.el)});
+ // افتح أول بطاقة تحتاج انتباهاً
+ const first=S.cards.find(c=>c.changes()>0&&c.kind!=='family')||S.famCard;first.setOpen(true);
+ onAnyChange();
+}
+
+/* يُستدعى بعد أي تعديل */
+function onAnyChange(card){
+ ID_MAP=allIds();
+ // تحديث شامل خفيف: إعادة تقييم حقول الهوية في كل البطاقات (لاكتشاف التكرار) وتحديث رؤوس البطاقات
+ S.cards.forEach(c=>{if(c!==card)c.fields.forEach(f=>{if(f.spec.v==='pid'||f.spec.v==='rel')f.refresh()});else c.fields.forEach(f=>f.refresh());c.update()});
+ updateOverview();applyFilter();updateDock();saveDraft();
+}
+
+function memberStats(){
+ const live=[...S.records.filter(r=>!r.remove).map(r=>r.data),...S.additions.map(a=>a.data)];
+ const males=live.filter(d=>sv(d,'الجنس')==='ذكر').length,females=live.filter(d=>sv(d,'الجنس')==='أنثى').length;
+ const kids=live.filter(d=>{const a=age(sv(d,'تاريخ الميلاد'))??d['العمر التقريبي'];return a!==''&&a!=null&&Number(a)<18}).length;
+ const health=live.filter(d=>HEALTH.some(([k,o])=>o?.flag&&sv(d,k)==='نعم')).length;
+ return {live,males,females,kids,health};
+}
+function updateOverview(){
+ const head=S.records.find(r=>r.recordId===S.headId);
+ const name=sv(S.familyView,'اسم رب الأسرة')||sv(head.data,'اسم الفرد')||'الأسرة';
+ $('dTitle').textContent='أسرة '+name;
+ $('famAvatar').textContent=initials(name);
+ $('famSub').textContent='رقم الهوية: '+(S.familyId||sv(head.original,'رقم هوية الأسرة'))+(sv(S.familyView,'داخل/خارج المخيم')?' · '+sv(S.familyView,'داخل/خارج المخيم'):'');
+ const st=memberStats();
+ const items=[[st.live.length,'أفراد'],[st.males,'ذكور'],[st.females,'إناث'],[st.kids,'أطفال']];
+ $('stats').replaceChildren(...items.map(([n,l])=>{const d=el('div',undefined,'stat');d.append(el('b',String(n)),el('span',l));return d}));
+ // الاكتمال
+ const famKeys=['رقم الجوال','العنوان','داخل/خارج المخيم','المحافظة الأصلية'];
+ const memKeys=PERSON.filter(([,o])=>o?.important).map(([k])=>k);
+ let total=famKeys.length,filled=famKeys.filter(k=>!blank(sv(S.familyView,k))).length;
+ st.live.forEach(d=>{total+=memKeys.length;filled+=memKeys.filter(k=>!blank(sv(d,k))).length});
+ const pct=total?Math.round(filled/total*100):100;
+ $('meterPct').textContent=pct+'%';$('meterBar').firstElementChild.style.width=pct+'%';$('meterBar').setAttribute('aria-valuenow',pct);
+ const miss=total-filled;
+ $('meterHint').textContent=S.pending?'':miss?('يوجد '+plural(miss,'حقل واحد','حقلان','حقول','حقلاً')+' أساسي غير مكتمل. استكمالها يساعد الإدارة في تقديم الخدمات بدقة.'):'جميع البيانات الأساسية مكتملة. شكراً لكم!';
+}
+
+function applyFilter(){
+ const q=S.query.trim().toLowerCase(),f=S.filter;
+ let shown=0,nChanged=0,nMissing=0,nAll=0;
+ S.cards.forEach(c=>{
+  if(c.kind==='family'){c.el.hidden=!!q||!(f==='all'||f==='changed'&&c.changes()>0);if(!c.el.hidden)shown++;return}
+  nAll++;const ch=c.changes()>0,ms=c.missing();if(ch)nChanged++;if(ms)nMissing++;
+  const ok=c.matches(q)&&(f==='all'||f==='changed'&&ch||f==='missing'&&ms);
+  c.el.hidden=!ok;if(ok)shown++;
+ });
+ if(S.famCard.changes()>0)nChanged++;
+ $('nAll').textContent=nAll;$('nChanged').textContent=nChanged;$('nMissing').textContent=nMissing;
+ $('noMatch').hidden=shown>0;
+ $('toolbar').hidden=nAll<2&&!q&&f==='all';
+}
+$('search').addEventListener('input',debounce(e=>{S.query=toLatin(e.target.value);applyFilter()},120));
+document.querySelectorAll('.chipf').forEach(b=>b.onclick=()=>{
+ S.filter=b.dataset.f;document.querySelectorAll('.chipf').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));applyFilter();
+});
+$('guideX').onclick=()=>{$('guide').hidden=true;ss.set('fuGuideHidden','1')};
+
+function totals(){
+ const upd=S.cards.filter(c=>c.kind!=='add').reduce((n,c)=>n+(c.kind==='record'&&c.ref.remove?0:c.changes()),0);
+ const add=S.additions.length,del=S.records.filter(r=>r.remove).length;
+ const errors=S.cards.filter(c=>!(c.ref&&c.ref.remove)).flatMap(c=>c.fields.filter(f=>f.error()).map(f=>({c,f})));
+ return {upd,add,del,errors,all:upd+add+del};
+}
+function updateDock(){
+ const t=totals(),box=$('dockCount');box.replaceChildren();
+ if(!t.all){box.append(el('b','لا توجد تعديلات بعد'),el('br'),el('span','عدّل ما يلزم ثم راجع الطلب','muted'))}
+ else{
+  const parts=[];if(t.upd)parts.push(plural(t.upd,'تعديل واحد','تعديلان','تعديلات','تعديلاً'));if(t.add)parts.push(plural(t.add,'إضافة واحدة','إضافتان','إضافات','إضافة'));if(t.del)parts.push(plural(t.del,'طلب حذف','طلبا حذف','طلبات حذف','طلب حذف'));
+  box.append(el('b',parts.join(' · ')));
+  if(t.errors.length){box.append(el('br'));box.append(el('span',plural(t.errors.length,'حقل واحد بحاجة لتصحيح','حقلان بحاجة لتصحيح','حقول بحاجة لتصحيح','حقلاً بحاجة لتصحيح'),'e'))}
+  else{box.append(el('br'),el('span','محفوظة تلقائياً على هذا الجهاز','muted'))}
+ }
+ $('reviewBtn').disabled=!t.all;
+}
+
+/* ===================== إضافة فرد ===================== */
+function addPerson(){
+ if(S.pending)return;
+ if(S.additions.length>=30)return toast('لا يمكن إضافة أكثر من 30 فرداً في طلب واحد.','error');
+ const a={uid:++uidSeq,data:{},stash:{}};S.additions.push(a);
+ if(S.filter!=='all'||S.query){S.filter='all';S.query='';$('search').value='';document.querySelectorAll('.chipf').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f==='all')))}
+ const c=buildMemberCard(a,true);S.cards.push(c);$('records').append(c.el);c.setOpen(true);onAnyChange(c);
+ say('dataMsg','');
+ c.el.scrollIntoView({behavior:'smooth',block:'start'});
+ setTimeout(()=>c.fields[0].focus(),350);
+}
+$('addPerson').onclick=addPerson;$('dockAdd').onclick=addPerson;
+
+/* ===================== تجميع الطلب ===================== */
 const changedKeys=(a,b)=>Object.keys(a).filter(k=>String(a[k]??'')!==String(b[k]??''));
 function collect(){
  const updates=[],deletions=[];
- records.forEach(r=>{
+ S.records.forEach(r=>{
   if(r.remove)return deletions.push(r.recordId);
-  const data={...r.data,...familyEdits};
-  if(data['تاريخ الميلاد']!==r.original['تاريخ الميلاد']){const y=age(data['تاريخ الميلاد']);if(y!==null)data['العمر التقريبي']=y}
+  const data={...r.data,...S.familyEdits};
+  if(String(data['تاريخ الميلاد']??'')!==String(r.original['تاريخ الميلاد']??'')){const y=age(data['تاريخ الميلاد']);if(y!==null)data['العمر التقريبي']=y}
   if(changedKeys(data,r.original).length)updates.push({recordId:r.recordId,data});
  });
- const head=records.find(isHead)||records[0];
- const shared={};SHARED.forEach(k=>{const v=familyEdits[k]??head.data[k];if(v!==undefined)shared[k]=v});
- const added=additions.map(p=>{
-  const data={...shared,...Object.fromEntries(Object.entries(p).filter(([,v])=>String(v).trim()!==''))};
+ const head=S.records.find(r=>r.recordId===S.headId);
+ const shared={};SHARED.forEach(k=>{const v=S.familyEdits[k]??head.data[k];if(v!==undefined)shared[k]=v});
+ const added=S.additions.map(p=>{
+  const data={...shared,...Object.fromEntries(Object.entries(p.data).filter(([,v])=>String(v).trim()!==''))};
   const y=age(data['تاريخ الميلاد']);if(y!==null)data['العمر التقريبي']=y;
   return data;
  });
  return {updates,additions:added,deletions};
 }
 
+/* ===================== المراجعة ===================== */
+function jumpTo(card,field){
+ show('dataPanel');
+ if(S.filter!=='all'||S.query){S.filter='all';S.query='';$('search').value='';document.querySelectorAll('.chipf').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f==='all')));applyFilter()}
+ card.setOpen(true);if(field&&card.pick)card.pick(field.tab||0);
+ setTimeout(()=>{(field?field.wrap:card.el).scrollIntoView({behavior:'smooth',block:'center'});card.el.classList.remove('flash');void card.el.offsetWidth;card.el.classList.add('flash');field&&setTimeout(()=>field.focus(),300)},60);
+}
+function diffRows(rows){
+ const dl=el('dl');dl.style.margin='0';
+ rows.forEach(([label,oldV,newV])=>{
+  const d=el('div',undefined,'diff');const dd=el('dd');
+  if(oldV!==undefined){dd.append(el('span',blank(oldV)?'فارغ':oldV,'old'),el('span','←','arrow'))}
+  dd.append(el('span',blank(newV)?'فارغ':newV,'new'));
+  d.append(el('dt',label),dd);dl.append(d);
+ });
+ return dl;
+}
+function rblock(title,cls,avatar,rows,card){
+ const b=el('div',undefined,'rblock '+cls);
+ const h=el('div',undefined,'rh');h.append(avatar,el('b',title));
+ if(card){const e=el('button',undefined,'link no-print',{type:'button'});e.append(icon('edit'),'تعديل');e.onclick=()=>jumpTo(card);h.append(e)}
+ b.append(h);if(rows&&rows.length)b.append(diffRows(rows));return b;
+}
+function buildReview(target,withEdit){
+ const list=target;list.replaceChildren();
+ const head=S.records.find(r=>r.recordId===S.headId);
+ const famKeys=Object.keys(S.familyEdits);
+ if(famKeys.length){
+  const av=el('div',undefined,'avatar sm');av.append(icon('home'));av.style.background='linear-gradient(135deg,var(--gold),#8a6a1c)';
+  list.append(rblock('بيانات الأسرة العامة','',av,famKeys.map(k=>[LABELS[k]||k,sv(head.original,k),S.familyEdits[k]]),withEdit&&S.famCard));
+ }
+ S.cards.filter(c=>c.kind==='record'&&!c.ref.remove).forEach(c=>{
+  const rows=c.fields.filter(f=>f.isChanged()).map(f=>[LABELS[f.key]||f.key,sv(c.ref.original,f.key),f.read()]);
+  if(!rows.length)return;
+  const av=el('div',initials(sv(c.ref.data,'اسم الفرد')),'avatar sm '+(sv(c.ref.data,'الجنس')==='أنثى'?'f':'m'));
+  list.append(rblock('تعديل: '+(sv(c.ref.data,'اسم الفرد')||'فرد'),'',av,rows,withEdit&&c));
+ });
+ S.cards.filter(c=>c.kind==='add').forEach(c=>{
+  const rows=c.fields.filter(f=>!blank(f.read())).map(f=>[LABELS[f.key]||f.key,undefined,f.read()]);
+  const av=el('div',initials(sv(c.ref.data,'اسم الفرد')),'avatar sm n');
+  list.append(rblock('إضافة: '+(sv(c.ref.data,'اسم الفرد')||'فرد جديد'),'add',av,rows,withEdit&&c));
+ });
+ S.cards.filter(c=>c.kind==='record'&&c.ref.remove).forEach(c=>{
+  const av=el('div',initials(sv(c.ref.original,'اسم الفرد')),'avatar sm x');
+  list.append(rblock('طلب حذف: '+(sv(c.ref.original,'اسم الفرد')||'فرد')+' ('+(sv(c.ref.original,'صلة القرابة')||'—')+')','del',av,[],withEdit&&c));
+ });
+}
 $('reviewBtn').onclick=()=>{
  say('dataMsg','');
- if(additions.some(p=>!String(p['اسم الفرد']||'').trim()||!p['صلة القرابة']))return say('dataMsg','أدخل الاسم وصلة القرابة لكل فرد جديد.','error');
+ S.cards.forEach(c=>{c.showAll=true;c.fields.forEach(f=>f.refresh());c.update()});
+ const t=totals();
+ if(t.errors.length){
+  const {c,f}=t.errors[0];
+  toast('يرجى تصحيح '+plural(t.errors.length,'حقل واحد','حقلين','حقول','حقلاً')+' قبل المتابعة','error');
+  jumpTo(c,f);updateDock();return;
+ }
  const c=collect();
- if(!c.updates.length&&!c.additions.length&&!c.deletions.length)return say('dataMsg','لم يتم إجراء أي تعديل.','error');
- const list=$('reviewList');list.replaceChildren();
- const block=(title,lines)=>{const d=el('div',undefined,'summary');d.append(el('b',title),...lines.map(x=>el('div',x)));list.append(d)};
- const line=(k,v)=>(LABELS[k]||k)+': '+(String(v??'').trim()||'فارغ');
- const familyKeys=Object.keys(familyEdits);
- if(familyKeys.length)block('بيانات الأسرة العامة',familyKeys.map(k=>line(k,familyEdits[k])));
- c.updates.forEach(u=>{
-  const r=records.find(x=>x.recordId===u.recordId);
-  const keys=changedKeys(u.data,r.original).filter(k=>!SHARED.includes(k)&&!k.endsWith('?'));
-  if(keys.length)block('تعديل: '+(u.data['اسم الفرد']||''),keys.map(k=>line(k,u.data[k])));
- });
- c.additions.forEach(a=>block('إضافة: '+a['اسم الفرد'],[line('صلة القرابة',a['صلة القرابة'])]));
- c.deletions.forEach(id=>block('طلب حذف: '+(records.find(x=>x.recordId===id).original['اسم الفرد']||''),[]));
+ if(!c.updates.length&&!c.additions.length&&!c.deletions.length){toast('لم يتم إجراء أي تعديل فعلي على البيانات.','warn');return}
+ $('kpis').replaceChildren(...[['u',t.upd,'تعديل'],['a',t.add,'إضافة'],['d',t.del,'حذف']].map(([k,n,l])=>{const d=el('div',undefined,'kpi '+k);d.append(el('b',String(n)),el('span',l));return d}));
+ // تحذيرات غير مانعة
+ const warns=S.cards.filter(x=>!(x.ref&&x.ref.remove)).flatMap(x=>x.fields.filter(f=>f.warn()&&(f.isChanged()||x.isNew)).map(f=>f.warn().msg+' ('+(LABELS[f.key]||f.key)+(x.kind!=='family'?' — '+(sv(x.ref.data,'اسم الفرد')||'فرد جديد'):'')+')'));
+ const wbox=$('reviewWarn');wbox.replaceChildren();
+ if(warns.length){const n=el('div',undefined,'notice warn');const g=el('div',undefined,'grow');g.append(el('b','ملاحظات للتأكد منها (لا تمنع الإرسال):'));[...new Set(warns)].slice(0,6).forEach(w=>g.append(el('div','• '+w)));n.append(icon('alert'),g);wbox.append(n)}
+ buildReview($('reviewList'),true);
+ $('consent').checked=false;$('submitBtn').disabled=true;
  say('reviewMsg','');show('reviewPanel');
 };
+$('consent').onchange=()=>{$('submitBtn').disabled=!$('consent').checked};
 $('backBtn').onclick=()=>show('dataPanel');
 $('submitBtn').onclick=async()=>{
- const b=$('submitBtn');b.disabled=true;say('reviewMsg','جارٍ إرسال الطلب…');
+ const b=$('submitBtn');if(b.classList.contains('busy')||!$('consent').checked)return;
+ b.classList.add('busy');b.disabled=true;$('backBtn').disabled=true;say('reviewMsg','');
  try{
-  const r=await api('/family-updates/requests',collect());
-  $('ref').textContent=r.requestId.slice(0,8).toUpperCase();
-  token='';store.set('');show('donePanel');
+  const payload=collect();
+  const r=await api('/family-updates/requests',payload);
+  S.submitted=true;
+  buildReview($('doneList'),false);
+  ss.set(draftKey(),'');
+  $('ref').textContent=String(r.requestId).slice(0,8).toUpperCase();
+  $('doneWhen').textContent='تاريخ الإرسال: '+fmtDate(Date.now());
+  endSession();clearInterval(tickTimer);show('donePanel');
  }catch(err){
-  say('reviewMsg',err.status===401?'انتهت مدة الجلسة. اطلبوا رمزاً جديداً من إدارة المخيم.':err.message,'error');
-  if(err.status===401){token='';store.set('')}
-  b.disabled=false;
- }
+  if(err.status===401){await sessionExpired('انتهت مدة الجلسة قبل الإرسال. تعديلاتكم محفوظة على هذا الجهاز؛ اطلبوا رمزاً جديداً من إدارة المخيم لإكمال الإرسال.');return}
+  if(err.status===409){say('reviewMsg',err.message,'error');toast('يوجد طلب قيد المراجعة بالفعل','error');try{saveDraftNow();await openData()}catch{}return}
+  say('reviewMsg',err.message,'error');
+ }finally{b.classList.remove('busy');b.disabled=!$('consent').checked;$('backBtn').disabled=false}
 };
 
-// استئناف الجلسة بعد إعادة تحميل الصفحة
-token=store.get();
-if(token)openData().catch(err=>{if(err.status===401){token='';store.set('')}else say('verifyMsg',err.message+' اضغط «متابعة» لإعادة المحاولة.','error')});
+/* ===================== الإنهاء ===================== */
+$('copyRef').onclick=async()=>{
+ const t=$('ref').textContent;
+ try{await navigator.clipboard.writeText(t);toast('تم نسخ رقم المتابعة','ok')}
+ catch{const r=document.createRange();r.selectNodeContents($('ref'));const s=getSelection();s.removeAllRanges();s.addRange(r);toast('حدد الرقم وانسخه يدوياً')}
+};
+$('printBtn').onclick=()=>{$('donePanel').querySelector('details').open=true;print()};
+$('finishBtn').onclick=()=>{location.replace(location.pathname)};
+$('logoutBtn').onclick=async()=>{
+ const t=S.records.length?totals():{all:0};
+ if(!await ask({title:'إنهاء الجلسة؟',text:t.all?'لم يتم إرسال تعديلاتك بعد. سيتم حذفها من هذا الجهاز، وستحتاج رمزاً جديداً للدخول مرة أخرى.':'ستحتاج رمز تحديث جديداً من الإدارة للدخول مرة أخرى.',yes:'إنهاء الجلسة',danger:true}))return;
+ ss.set(draftKey(),'');endSession();S.submitted=true;location.replace(location.pathname);
+};
+addEventListener('beforeunload',e=>{
+ if(S.submitted||!S.token||S.pending||!S.records.length)return;
+ if(totals().all){saveDraftNow();e.preventDefault();e.returnValue=''}
+});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveDraftNow();else tick()});
+
+/* ===================== البدء ===================== */
+(function init(){
+ const q=new URLSearchParams(location.search);
+ const pre=digits(q.get('id')||'');if(pre){$('familyId').value=pre}
+ idChanged();
+ loadSession();
+ if(S.token){
+  $('verifyBtn').disabled=false;
+  $('records').replaceChildren(...Array.from({length:3},()=>el('div',undefined,'skeleton')));
+  openData().catch(err=>{
+   if(err.status===401){endSession();say('verifyMsg','انتهت جلسة التحقق السابقة. أدخل رقم الهوية ورمزاً جديداً.','error')}
+   else say('verifyMsg',err.message+' اضغط «متابعة» لإعادة المحاولة.','error');
+   updateVerifyBtn();
+  });
+ }else{
+  setTimeout(()=>(pre.length>=9?otpBoxes[0]:$('familyId')).focus({preventScroll:true}),200);
+ }
+})();
 })();
 </script>
 </body>
