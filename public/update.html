@@ -293,8 +293,29 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
 .trust{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:12.5px;color:var(--muted)}
 .skeleton{border-radius:var(--r);height:76px;margin-bottom:10px;background:linear-gradient(90deg,var(--line) 0,var(--soft) 50%,var(--line) 100%);background-size:200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
-.rights{margin-top:22px;background:var(--navy);color:#c5d6e6;border-radius:var(--r);border-top:3px solid var(--gold);padding:18px 16px;text-align:center;font-size:12px;line-height:1.9}
-.rights .own{color:#fff;font-size:15px;font-weight:600}.rights strong{color:var(--gold-soft)}
+.rights{position:relative;overflow:hidden;isolation:isolate;margin-top:26px;padding:26px 18px 20px;border-radius:22px;text-align:center;color:#c5d6e6;
+ background:radial-gradient(420px 160px at 50% -40px,#c9a24a40,transparent 70%),linear-gradient(160deg,#123a5c 0%,var(--navy) 45%,#0a2236 100%);
+ border:1px solid #c9a24a59;box-shadow:0 18px 40px #0f2f4a33,inset 0 1px 0 #ffffff14}
+.rights::before{content:'';position:absolute;inset:0;z-index:-1;opacity:.07;
+ background-image:repeating-linear-gradient(45deg,#e6c36a 0 1px,transparent 1px 18px),repeating-linear-gradient(-45deg,#e6c36a 0 1px,transparent 1px 18px)}
+.rights::after{content:'';position:absolute;top:0;inset-inline:18%;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,transparent,var(--gold-soft),transparent)}
+.rights-brand{display:inline-flex;align-items:center;gap:11px;text-align:start}
+.rights-brand img{width:44px;height:44px;border-radius:13px;background:#fff;object-fit:contain;padding:3px;box-shadow:0 0 0 2px #c9a24a80,0 6px 16px #0006}
+.rights-brand b{display:block;color:#fff;font-size:15px;line-height:1.4}
+.rights-brand span{display:block;font-size:12px;color:#9fb7cc}
+.rights .orn{display:flex;align-items:center;justify-content:center;gap:10px;margin:16px auto 12px;max-width:260px}
+.rights .orn i{flex:1;height:1px;background:linear-gradient(90deg,transparent,#c9a24a99)}
+.rights .orn i:last-child{background:linear-gradient(270deg,transparent,#c9a24a99)}
+.rights .orn svg{width:14px;height:14px;fill:var(--gold-soft);filter:drop-shadow(0 0 6px #e6c36a80)}
+.rights .own{margin:0;font-size:13px;letter-spacing:.3px;color:#b9cde0}
+.rights .name{margin:4px 0 0;font-size:24px;font-weight:600;line-height:1.5;
+ background:linear-gradient(90deg,#c9a24a,#f6dc94 45%,#c9a24a 90%);-webkit-background-clip:text;background-clip:text;color:transparent;
+ text-shadow:0 2px 18px #c9a24a33}
+.rights .meta{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:14px 0 0;padding-top:12px;border-top:1px dashed #ffffff1f;font-size:12px;color:#8fa9c0}
+.rights .meta span{display:inline-flex;align-items:center;gap:5px}
+.rights .meta .dot{width:4px;height:4px;border-radius:50%;background:#c9a24a99}
+.rights .meta svg{width:13px;height:13px}
+@media(max-width:380px){.rights .name{font-size:21px}}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 @media print{
@@ -438,8 +459,19 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
   <div class="actions no-print"><button type="button" class="btn ghost" id="printBtn"><svg class="i sm"><use href="#i-print"/></svg>طباعة / حفظ PDF</button><button type="button" class="btn" id="finishBtn">إنهاء</button></div>
 </section>
 
-<footer class="rights">
-  <p class="own">© 2026 جميع الحقوق محفوظة لدى <strong>أبو عمر البيك</strong></p>
+<footer class="rights" aria-label="حقوق الملكية">
+  <div class="rights-brand">
+    <img src="/assets/camp-logo.webp" alt="" width="44" height="44" loading="lazy">
+    <div><b>إدارة مخيم أبو عريبان</b><span>خدمة تحديث بيانات الأسر المسجلة</span></div>
+  </div>
+  <div class="orn" aria-hidden="true"><i></i><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg><i></i></div>
+  <p class="own">جميع الحقوق محفوظة لدى</p>
+  <p class="name">أبو عمر البيك</p>
+  <p class="meta">
+    <span>© <bdi id="rightsYear">2026</bdi></span><span class="dot" aria-hidden="true"></span>
+    <span><svg class="i sm" aria-hidden="true"><use href="#i-lock"/></svg>اتصال آمن</span><span class="dot" aria-hidden="true"></span>
+    <span>إدارة مخيم أبو عريبان</span>
+  </p>
 </footer>
 </main>
 
@@ -1316,6 +1348,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ===================== البدء ===================== */
 (function init(){
+ const yr=new Date().getFullYear();if(yr>2026)$('rightsYear').textContent='2026–'+yr;
  const q=new URLSearchParams(location.search);
  const pre=digits(q.get('id')||'');if(pre){$('familyId').value=pre}
  idChanged();
