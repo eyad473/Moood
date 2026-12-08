@@ -2340,7 +2340,7 @@ async function familyUpdateCodeHash(salt, code) {
   const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(code)),
     {name:'PBKDF2'},false,['deriveBits']);
   const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',
-    salt:new TextEncoder().encode(String(salt)),iterations:120000},material,256);
+    salt:new TextEncoder().encode(String(salt)),iterations:PBKDF2_ITERATIONS},material,256); // حد Cloudflare Workers: 100000
   return Array.from(new Uint8Array(bits),b=>b.toString(16).padStart(2,'0')).join('');
 }
 function familyUpdateDigits(value) {
@@ -2422,8 +2422,9 @@ async function familyUpdateVerify(request,env) {
     valid=(await familyUpdateCodeHash(row.code_salt,code))===row.code_hash;
   }
   if(!valid) {
-    const count=fail ? Number(fail.failed_count)+1 : 1;
-    const start=fail ? Number(fail.window_start) : t;
+    const stale=!fail || t-Number(fail.window_start)>60*60*1000 || (Number(fail.blocked_until)>0 && Number(fail.blocked_until)<=t);
+    const count=stale ? 1 : Number(fail.failed_count)+1;
+    const start=stale ? t : Number(fail.window_start);
     const blocked=count>=5?t+60*60*1000:0;
     await env.DB.prepare(`INSERT INTO family_update_failures(family_id,failed_count,window_start,blocked_until) VALUES(?,?,?,?)
       ON CONFLICT(family_id) DO UPDATE SET failed_count=excluded.failed_count,window_start=excluded.window_start,blocked_until=excluded.blocked_until`)
