@@ -127,6 +127,7 @@ function showView(id){
  const current=document.querySelector(".view.active");
  if(!target?.classList.contains("view")||target===current)return;
  if(current?.id==="familyIntake")document.getElementById("familyIntakeResults")?.replaceChildren();
+ if(current?.id==="familyUpdates")document.getElementById("familyUpdatesResults")?.replaceChildren();
  cancelAnimationFrame(viewRenderFrame);
  current?.classList.remove("active");
  document.querySelectorAll(".tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.view===id));
@@ -134,7 +135,7 @@ function showView(id){
  const render={
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
-  campFund:fundLoad,familyIntake:renderFamilyIntake,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,familySearch:()=>document.getElementById("familySearchInput")?.focus()
  }[id];
  if(render){
   // Let the navigation state paint before building the section.
@@ -5083,6 +5084,16 @@ async function renderFamilyIntake(){
   const {render}=await import("./scripts/family-intake.js?v=93");
   if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
  }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
+}
+
+async function renderFamilyUpdates(){
+ const view=document.getElementById("familyUpdates"),root=document.getElementById("familyUpdatesResults");
+ if(!view?.classList.contains("active")||!root)return;
+ root.textContent="جارٍ تحميل طلبات تحديث الأسر…";
+ try{
+  const {render}=await import("./scripts/family-updates-admin.js?v=1");
+  if(view.classList.contains("active"))await render(root,authFetch,renderFamilyUpdates);
+ }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
 }
 
 async function refreshApprovedIntake(payload, requestId){
