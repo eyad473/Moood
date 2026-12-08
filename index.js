@@ -2328,7 +2328,6 @@ async function ensureFamilyUpdateSchema(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_audit_request ON family_update_audit(request_id,created_at)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_code_audit (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_created ON family_update_code_audit(created_at DESC)`)
-    ,env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_records_family_update_lookup ON sync_records(CASE WHEN json_valid(data_json) THEN CAST(json_extract(data_json, '$.\"رقم هوية الأسرة\"') AS TEXT) END) WHERE deleted=0 AND record_id LIKE 'r-%'`)
   ]);
 }
 
@@ -2374,24 +2373,20 @@ function familyUpdateCleanData(original, incoming, familyId, addition=false) {
   return out;
 }
 async function familyUpdateRows(env, familyId) {
-  // بحث مباشر مفهرس عن الأسرة بدل قراءة جميع سجلات المخيم في كل إصدار رمز.
-  // هذا يقلل استهلاك D1 ووقت التنفيذ ويحافظ على نفس مطابقة الأرقام العربية.
-  const normalized=familyUpdateDigits(familyId);
-  const arabic=normalized.replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]);
-  const persian=normalized.replace(/\\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
-  const variants=[...new Set([normalized,arabic,persian])];
-  const placeholders=variants.map(()=>'?').join(',');
+  // بحث مباشر برقم هوية الأسرة باستخدام الفهرس الجزئي المشترك مع خدمات المخيم.
+  // يمنع مسح sync_records بالكامل عند إصدار كل رمز، ويقلل استهلاك حصة D1.
+  await ensureFundFamilyIndex(env);
   const result=await env.DB.prepare(`SELECT record_id,data_json,version,updated_at,deleted
     FROM sync_records
-    WHERE deleted=0 AND record_id LIKE 'r-%'
-      AND CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT) IN (${placeholders})
-    ORDER BY record_id`)
-    .bind(...variants).all();
+    WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json)
+      AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=?
+    ORDER BY record_id LIMIT 1000`).bind(String(familyId)).all();
   const rows=[];
   for(const row of result.results||[]) {
     try {
       const data=JSON.parse(row.data_json||'{}');
-      if(supportNorm(data['رقم هوية الأسرة'])===supportNorm(normalized))
+      // تحقق إضافي بعد التطبيع، ولا نسمح بمطابقة رقم هوية مختلف.
+      if(supportNorm(data['رقم هوية الأسرة'])===supportNorm(familyId))
         rows.push({recordId:String(row.record_id),version:Number(row.version),updatedAt:Number(row.updated_at),data});
     } catch {}
   }
@@ -2533,12 +2528,17 @@ async function familyUpdateAdmin(request,env) {
     const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
     const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
     const hash=await familyUpdateCodeHash(salt,code),t=now();
-    await env.DB.prepare(`INSERT INTO family_update_codes(family_id,code_salt,code_hash,created_by,created_at,expires_at,used_at,revoked_at)
+    const saved=await env.DB.prepare(`INSERT INTO family_update_codes(family_id,code_salt,code_hash,created_by,created_at,expires_at,used_at,revoked_at)
       VALUES(?,?,?,?,?,?,NULL,NULL) ON CONFLICT(family_id) DO UPDATE SET code_salt=excluded.code_salt,code_hash=excluded.code_hash,
       created_by=excluded.created_by,created_at=excluded.created_at,expires_at=excluded.expires_at,used_at=NULL,revoked_at=NULL`)
       .bind(familyId,salt,hash,auth.username||'admin',t,t+hours*60*60*1000).run();
-    await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run();
-    await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(),familyId,auth.username||'admin','إصدار رمز',`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run();
+    if(saved?.success===false || saved?.meta?.changes===0)
+      throw new Error('لم تؤكد قاعدة البيانات حفظ رمز تحديث الأسرة');
+    // حذف محاولات الفشل والتدقيق نشاطان مساعدان؛ فشلهما لا يحوّل إصداراً محفوظاً
+    // إلى رسالة فشل مضللة بعد إنشاء الرمز فعلياً.
+    await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run().catch(()=>null);
+    await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`)
+      .bind(crypto.randomUUID(),familyId,auth.username||'admin','إصدار رمز',`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run().catch(()=>null);
     await logDisplayActivity(env,auth.accountId||null,auth.username||'admin','إصدار رمز تحديث أسرة','إصدار رمز تحديث لأسرة',auth.deviceId||'');
     return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'احفظ الرمز وشاركه مع رب الأسرة؛ لن يظهر مرة أخرى.'});
   }
