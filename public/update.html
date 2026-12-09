@@ -146,6 +146,10 @@ p{margin:0}.muted{color:var(--muted);font-size:14px}
 .notice{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);font-size:14px;background:var(--blue-50);color:var(--blue-600);line-height:1.6;animation:enter .3s var(--ease)}
 .notice.error{background:var(--err-50);color:var(--err)}.notice.ok{background:var(--ok-50);color:var(--ok)}.notice.warn{background:var(--warn-50);color:var(--warn)}
 .notice .grow{flex:1}
+#phBanner{align-items:center;flex-wrap:wrap}#phBanner .grow{flex:1 1 200px}#phBanner .btn{flex:none;margin-inline-start:auto}
+.ph-note{margin:0 0 12px}
+.tag.ph{background:var(--warn-50);color:var(--warn)}
+.mcard.is-placeholder{border-style:dashed}
 .notice svg{margin-top:2px}
 
 /* ---------- Family overview ---------- */
@@ -391,6 +395,7 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
     </div>
     <div id="pendingBox" hidden></div>
     <div id="draftMsg" class="notice" role="status" hidden></div>
+    <div id="phBanner" class="notice warn" role="status" hidden></div>
   </div>
 
   <div class="notice" id="guide" style="margin:0 0 12px"><svg class="i"><use href="#i-info"/></svg><div class="grow">اضغط على أي فرد لعرض بياناته وتعديلها. الحقول المعدّلة تظهر باللون الأزرق ويمكنك التراجع عنها في أي وقت. تُحفظ تعديلاتك تلقائياً على هذا الجهاز حتى الإرسال.</div><button type="button" class="link" id="guideX" aria-label="إخفاء"><svg class="i sm"><use href="#i-x"/></svg></button></div>
@@ -477,7 +482,6 @@ const FAMILY=[
  ['رقم هوية الأسرة',{readonly:true,label:'رقم هوية رب الأسرة',kind:'id'}],
  ['رقم الجوال',{kind:'tel',important:true,v:'phone',hint:'مثال: 0591234567'}],
  ['رقم جوال بديل',{kind:'tel',v:'phone'}],
- ['داخل/خارج المخيم',{label:'مكان الإقامة',kind:'seg',options:['داخل المخيم','خارج المخيم'],wide:true}],
  ['المحافظة الأصلية',{options:['محافظة شمال غزة','محافظة غزة','محافظة الوسطى','محافظة خانيونس','محافظة رفح']}],
  ['حالة المسكن الأصلي',{list:'dl-home',placeholder:'اختر أو اكتب'}],
  ['نوع السكن الحالي',{list:'dl-current',placeholder:'اختر أو اكتب'}],
@@ -508,7 +512,8 @@ const HEALTH=[
 const SHARED=FAMILY.map(f=>f[0]);
 const SPEC=Object.fromEntries([...FAMILY,...PERSON,...HEALTH].map(([k,o])=>[k,o||{}]));
 const LABELS=Object.fromEntries(Object.entries(SPEC).map(([k,o])=>[k,o.label||k]));
-const SKIP_EXTRA=new Set(['العمر التقريبي','رقم هوية رب الأسرة','حالة اكتمال بيانات الأسرة']);
+// «داخل/خارج المخيم» شأن إداري: لا يظهر للأسرة ولا تستطيع تعديله.
+const SKIP_EXTRA=new Set(['العمر التقريبي','رقم هوية رب الأسرة','حالة اكتمال بيانات الأسرة','داخل/خارج المخيم']);
 
 /* ===================== الحالة ===================== */
 const S={token:'',expiresAt:0,familyId:'',records:[],additions:[],familyEdits:{},familyView:{},pending:null,headId:'',filter:'all',query:'',cards:[],famCard:null,submitted:false,lastPayload:null,warned10:false};
@@ -527,6 +532,12 @@ const variant=k=>k.replace('؟','?');
 const valueOf=(data,k)=>data?.[k]??data?.[variant(k)]??'';
 const sv=(data,k)=>String(valueOf(data,k)??'');
 const blank=v=>String(v??'').trim()==='';
+/* الإدارة تسجّل أحياناً فرداً بنقطة «.» مكان بياناته حتى يكون عدد أفراد الأسرة صحيحاً.
+   هذا المكان لفرد حقيقي من الأسرة: نعرضه فارغاً لتكتب الأسرة بياناته فيه، فتحلّ بياناته محل النقطة بعد الاعتماد. */
+const DOT_ONLY=/^[\s.\u060C\u061B,;:\-_·•…ـ*/\\|]+$/;
+const isDot=v=>typeof v==='string'&&DOT_ONLY.test(v);
+const undot=d=>Object.fromEntries(Object.entries(d).map(([k,v])=>[k,isDot(v)?'':v]));
+const isPlaceholder=d=>{const n=String(d?.['اسم الفرد']??'');return !n.trim()||isDot(n)};
 const plural=(n,one,two,few,many)=>n===0?'لا '+many:n===1?one:n===2?two:(n<=10?n+' '+few:n+' '+many);
 const debounce=(fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
 const say=(id,text,kind='')=>{const n=$(id);n.replaceChildren();if(text){n.append(icon(kind==='error'?'alert':kind==='ok'?'check':'info','sm'),el('div',text,'grow'))}n.className='notice '+kind;n.hidden=!text};
@@ -711,7 +722,7 @@ async function openData(){
  $('records').replaceChildren(...Array.from({length:3},()=>el('div',undefined,'skeleton')));
  const d=await api('/family-updates/data');
  if(!Array.isArray(d.records)||!d.records.length)throw Error('تعذر العثور على بيانات الأسرة.');
- S.records=d.records.map(r=>({recordId:String(r.recordId),original:r.data||{},data:{...(r.data||{})},remove:false,stash:{}}));
+ S.records=d.records.map(r=>{const o=undot(r.data||{});delete o['داخل/خارج المخيم'];return {recordId:String(r.recordId),original:o,data:{...o},remove:false,stash:{},placeholder:isPlaceholder(r.data||{})}});
  S.additions=[];S.familyEdits={};S.pending=d.pendingRequest||null;
  const headRec=S.records.find(r=>sv(r.original,'صلة القرابة')===HEAD_REL)||S.records[0];
  S.headId=headRec.recordId;
@@ -791,6 +802,7 @@ function validate(key,value,ctx){
  const strict=changed||isNew; // نمنع الإرسال فقط عند قيمة عدّلها المستخدم
  const lv=strict?'err':'warn';
  if(spec.required&&isNew&&!v)return {lv:'err',msg:'هذا الحقل مطلوب للفرد الجديد.'};
+ if(spec.required&&!v&&ctx.owner?.placeholder&&ctx.edited?.())return {lv:'err',msg:'أكمل هذا الحقل حتى تحلّ بيانات هذا الفرد محل المكان المحجوز.'};
  if(!v)return null;
  switch(spec.v){
   case 'phone':{const d=digits(v);if(!validPhone(d))return {lv,msg:'رقم الجوال يتكون من 10 أرقام ويبدأ بـ 05 (مثال: 0591234567).'};break}
@@ -968,6 +980,7 @@ function buildMemberCard(ref,isNew){
  card.ref=ref;card.isNew=isNew;card.isHead=isHead;
  const data=ref.data,original=isNew?null:ref.original;
  const ctx={data,original,owner:isNew?{recordId:'new'}:ref,isNew,lockRelation:isHead,
+  edited:()=>!isNew&&changedKeys(data,ref.original).length>0,
   showAll:()=>card.showAll,
   onChange:(k,v)=>{handleDeps(k,v);onAnyChange(card)}};
  // تبويبات
@@ -1039,12 +1052,17 @@ function buildMemberCard(ref,isNew){
  }
  const removedNote=el('div',undefined,'removed-note');removedNote.hidden=true;
  card.pad.prepend(removedNote);
+ if(!isNew&&ref.placeholder){
+  const ph=el('div',undefined,'notice warn ph-note');
+  ph.append(icon('info'),el('div','هذا المكان محجوز لأحد أفراد أسرتكم: سجّلته الإدارة بنقطة «.» حتى يكون عدد أفراد الأسرة صحيحاً إلى أن تصل بياناته. اكتب هنا بيانات هذا الفرد (الاسم الرباعي، رقم الهوية، صلة القرابة، الجنس، تاريخ الميلاد)، ولا تُضِفه كفرد جديد. بعد اعتماد الإدارة تحلّ بياناته محل النقطة.','grow'));
+  card.pad.prepend(ph);card.phNote=ph;
+ }
  function setRemoved(on){
   ref.remove=on;onAnyChange(card);
   if(on){card.setOpen(false);toast('تم تسجيل طلب حذف '+(sv(ref.original,'اسم الفرد')||'الفرد'),'',{label:'تراجع',run:()=>setRemoved(false)})}
  }
  card.update=()=>{
-  const name=sv(data,'اسم الفرد').trim()||(isNew?'فرد جديد':'فرد بدون اسم');
+  const name=sv(data,'اسم الفرد').trim()||(isNew?'فرد جديد':ref.placeholder?'فرد بانتظار بياناته':'فرد بدون اسم');
   card.title.textContent=name;
   const g=sv(data,'الجنس');
   card.avatar.textContent=initials(sv(data,'اسم الفرد'));
@@ -1058,6 +1076,8 @@ function buildMemberCard(ref,isNew){
   const n=isNew?0:card.fields.filter(f=>f.isChanged()).length;
   const errs=card.fields.filter(f=>f.error());
   if(isNew)tags.push(el('span','جديد','tag new'));
+  if(!isNew&&ref.placeholder&&!ref.remove)tags.push(el('span',sv(data,'اسم الفرد').trim()?'تُستكمل بياناته':'مكان محجوز — أدخل بياناته','tag ph'));
+  card.el.classList.toggle('is-placeholder',!isNew&&!!ref.placeholder&&!sv(data,'اسم الفرد').trim()&&!ref.remove);
   if(ref.remove)tags.push(el('span','مطلوب حذفه','tag err'));
   else if(n)tags.push(el('span',n+' تعديل','tag blue'));
   if(errs.length&&!ref.remove)tags.push(el('span',errs.length+' بحاجة لتصحيح','tag err'));
@@ -1118,17 +1138,29 @@ function memberStats(){
  const health=live.filter(d=>HEALTH.some(([k,o])=>o?.flag&&sv(d,k)==='نعم')).length;
  return {live,males,females,kids,health};
 }
+const openPlaceholders=()=>S.cards.filter(c=>c.kind==='record'&&c.ref.placeholder&&!c.ref.remove&&!sv(c.ref.data,'اسم الفرد').trim());
+function openCard(c){
+ if(S.filter!=='all'||S.query){S.filter='all';S.query='';$('search').value='';document.querySelectorAll('.chipf').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f==='all')));applyFilter()}
+ c.setOpen(true);c.pick?.(0);c.el.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>c.fields[0]?.focus(),350);
+}
+function updatePlaceholderBanner(){
+ const box=$('phBanner');if(!box)return;
+ const list=S.pending?[]:openPlaceholders();box.hidden=!list.length;box.replaceChildren();if(!list.length)return;
+ const b=el('button',undefined,'btn sm',{type:'button'});b.append(icon('user'),'أكمل بياناته');b.onclick=()=>openCard(list[0]);
+ box.append(icon('alert'),el('div',(list.length===1?'في سجل أسرتكم فرد واحد مسجّل بنقطة «.» بدون بيانات.':'في سجل أسرتكم '+plural(list.length,'فرد','فردان','أفراد','فرداً')+' مسجّلون بنقطة «.» بدون بيانات.')+' هذه أماكن محجوزة لأفراد حقيقيين من أسرتكم حتى يكون عددكم صحيحاً. افتح كل واحد منها واكتب بيانات الفرد فيه بدل إضافته كفرد جديد.','grow'),b);
+}
 function updateOverview(){
+ updatePlaceholderBanner();
  const head=S.records.find(r=>r.recordId===S.headId);
  const name=sv(S.familyView,'اسم رب الأسرة')||sv(head.data,'اسم الفرد')||'الأسرة';
  $('dTitle').textContent='أسرة '+name;
  $('famAvatar').textContent=initials(name);
- $('famSub').textContent='رقم الهوية: '+(S.familyId||sv(head.original,'رقم هوية الأسرة'))+(sv(S.familyView,'داخل/خارج المخيم')?' · '+sv(S.familyView,'داخل/خارج المخيم'):'');
+ $('famSub').textContent='رقم الهوية: '+(S.familyId||sv(head.original,'رقم هوية الأسرة'));
  const st=memberStats();
  const items=[[st.live.length,'أفراد'],[st.males,'ذكور'],[st.females,'إناث'],[st.kids,'أطفال']];
  $('stats').replaceChildren(...items.map(([n,l])=>{const d=el('div',undefined,'stat');d.append(el('b',String(n)),el('span',l));return d}));
  // الاكتمال
- const famKeys=['رقم الجوال','العنوان','داخل/خارج المخيم','المحافظة الأصلية'];
+ const famKeys=['رقم الجوال','العنوان','المحافظة الأصلية'];
  const memKeys=PERSON.filter(([,o])=>o?.important).map(([k])=>k);
  let total=famKeys.length,filled=famKeys.filter(k=>!blank(sv(S.familyView,k))).length;
  st.live.forEach(d=>{total+=memKeys.length;filled+=memKeys.filter(k=>!blank(sv(d,k))).length});
@@ -1177,8 +1209,10 @@ function updateDock(){
 }
 
 /* ===================== إضافة فرد ===================== */
-function addPerson(){
+async function addPerson(){
  if(S.pending)return;
+ const ph=openPlaceholders();
+ if(ph.length&&await ask({title:'هل هو أحد الأفراد المحجوزين؟',text:'في سجل أسرتكم '+(ph.length===1?'فرد مسجّل':plural(ph.length,'فرد','فردان','أفراد','فرداً')+' مسجّلون')+' بنقطة «.» بدون بيانات. إذا كان الفرد الذي تريد إضافته واحداً منهم، فاكتب بياناته في مكانه حتى لا يتكرر في عدد أفراد الأسرة.',yes:'نعم، أكمل بياناته في مكانه',no:'لا، فرد جديد'}))return openCard(ph[0]);
  if(S.additions.length>=30)return toast('لا يمكن إضافة أكثر من 30 فرداً في طلب واحد.','error');
  const a={uid:++uidSeq,data:{},stash:{}};S.additions.push(a);
  if(S.filter!=='all'||S.query){S.filter='all';S.query='';$('search').value='';document.querySelectorAll('.chipf').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f==='all')))}
