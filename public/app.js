@@ -3690,6 +3690,8 @@ function startProtectedApp(){
       try{run()}catch(error){console.error("MOODD startup / "+name,error);}
       if(n)await startupYield();
     }
+    // The distribution log is first fetched 1.2 s after the page loads, which can be before sign-in; fetch it again once the app is really open.
+    setTimeout(()=>{try{if(navigator.onLine)distSync()}catch(_){}},600);
   })();
   return protectedAppReady;
 }
