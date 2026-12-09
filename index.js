@@ -2247,6 +2247,20 @@ const lookupInactive=r=>/ملغ|معلق|معلّق|مرشح|مرشّح|قيد �
 const lookupFuzzy=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;if(a===b)return true;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(a.length<b.length)j++;else{i++;j++}}return d+Math.max(a.length-i,b.length-j)<=1};
 const lookupNameMatch=(name,q)=>{const words=lookupNormalize(name).split(/\s+/),terms=lookupNormalize(q).split(/\s+/).filter(Boolean);return terms.every(t=>words.some(w=>w.includes(t)||(t.length>=4&&lookupFuzzy(w,t))))};
 const lookupRecord=(r,p)=>({type:String(r.type||''),date:String(r.date||''),quantity:r.quantity,unit:String(r.unit||''),reference:String(r.reference||''),campaign:String(r.campaign||''),distributedBy:String(r.distributedBy||''),details:String(r.details||'').slice(0,5000),beneficiaryName:String(r.beneficiaryName||'').slice(0,160),beneficiaryType:String(r.beneficiaryType||'').slice(0,40),status:String(r.statusLabel||r.workflowStatus||'تم التسليم'),inactive:lookupInactive(r),deliveredAt:r.deliveredAt||null,...(p.notes?{notes:r.notes||''}:{})});
+const lookupDigest=async v=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+// Partial offline download for the distribution lookup app (كاشف التوزيعات).
+// `known` lists what the device holds: per family 10 hex of its selection key + 10 of its digest.
+// Returns null (send everything) when there is nothing usable to compare against.
+function offlineDelta(entries,known){
+ if(typeof known!=='string'||!known||known.length%20!==0||known.length>2000000||!/^[0-9a-f]+$/.test(known))return null;
+ const have=new Map(),ambiguous=new Set();
+ for(let i=0;i<known.length;i+=20){const k=known.slice(i,i+10);if(have.has(k))ambiguous.add(k);have.set(k,known.slice(i+10,i+20))}
+ const seen=new Set();
+ for(const e of entries){const k=e.family.selectionKey.slice(0,10);if(seen.has(k))return null;seen.add(k)}
+ const keep=[],changed=[];
+ for(const e of entries){const k=e.family.selectionKey.slice(0,10);if(!ambiguous.has(k)&&have.get(k)===e.digest.slice(0,10))keep.push(k);else changed.push(e)}
+ return {keep,changed};
+}
 async function staffDistributionLookup(request,env,offline=false){
  const origin=request.headers.get('Origin')||'';const allowed=String(env.STAFF_LOOKUP_ORIGIN||'');
  const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','vary':'Origin'};
@@ -2305,7 +2319,11 @@ async function staffDistributionLookup(request,env,offline=false){
    records:histories.get(f.id),
    ...(p.ids?{idKey:await lookupKey(f.id,token)}:{})
   })));
-  return respond({ok:true,version:1,downloadedAt:t,expiresAt:auth.expiresAt,permissions:{search:!!p.search,ids:!!p.ids},families});
+  // Each family carries a digest of its content so a device can download only what changed.
+  await Promise.all(families.map(async e=>{e.digest=(await lookupDigest(JSON.stringify(e))).slice(0,20)}));
+  const base={ok:true,version:1,downloadedAt:t,expiresAt:auth.expiresAt,permissions:{search:!!p.search,ids:!!p.ids}};
+  const delta=offlineDelta(families,body.known);
+  return respond(delta?{...base,delta:true,keep:delta.keep,families:delta.changed}:{...base,families});
  }
  if(!selected&&(mode==='name'||mode==='size'))return respond({ok:true,kind:'candidates',items:await Promise.all(candidates.map(serialize)),permissions:{ids:!!p.ids,notes:!!p.notes,lookupInside:scope.inside,lookupOutside:scope.outside}});
  const id=selected?((await Promise.all(allowedFamilies.map(async f=>({id:f.id,key:await lookupKey(f.id,env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY)})))).find(x=>x.key===selected)?.id||''):(mode==='id'?lookupDigits(q):'');
