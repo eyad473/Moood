@@ -274,7 +274,11 @@ async function setDisplayAccount(request,env){const auth=await requirePrimaryDev
 async function setDisplayPermissions(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0);const row=await env.DB.prepare(`SELECT id,username FROM display_accounts WHERE id=? AND role!='admin'`).bind(id).first();if(!row)return json({ok:false,error:"حساب جهاز العرض غير موجود"},404);const perms=normalizeDisplayPermissions(body.permissions);await env.DB.prepare(`UPDATE display_accounts SET permissions_json=?,updated_at=? WHERE id=?`).bind(JSON.stringify(perms),now(),id).run();await logDisplayActivity(env,id,row.username,"تغيير الصلاحيات",JSON.stringify(perms),request.headers.get("X-Device-Id")||"");return json({ok:true,permissions:perms})}
 async function setDisplayEmergencyLock(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0),locked=body.locked===true;const row=await env.DB.prepare(`SELECT id,username FROM display_accounts WHERE id=? AND role!='admin'`).bind(id).first();if(!row)return json({ok:false,error:"حساب جهاز العرض غير موجود"},404);await env.DB.prepare(`UPDATE display_accounts SET emergency_locked=?,session_hash=CASE WHEN ?=1 THEN NULL ELSE session_hash END,session_expires_at=CASE WHEN ?=1 THEN NULL ELSE session_expires_at END,updated_at=? WHERE id=?`).bind(locked?1:0,locked?1:0,locked?1:0,now(),id).run();await logDisplayActivity(env,id,row.username,locked?"قفل طوارئ":"إلغاء قفل الطوارئ",locked?"تم إيقاف الوصول فوراً":"تم السماح بالدخول",request.headers.get("X-Device-Id")||"");return json({ok:true,locked})}
 async function listDisplayActivity(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);const url=new URL(request.url),id=Number(url.searchParams.get("accountId")||0),limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||30)));const q=id?env.DB.prepare(`SELECT id,account_id,username,action,details,device_id,created_at FROM display_activity WHERE account_id=? ORDER BY id DESC LIMIT ?`).bind(id,limit):env.DB.prepare(`SELECT id,account_id,username,action,details,device_id,created_at FROM display_activity ORDER BY id DESC LIMIT ?`).bind(limit);const r=await q.all();return json({ok:true,items:(r.results||[]).map(x=>({id:Number(x.id),accountId:x.account_id?Number(x.account_id):null,username:x.username,action:x.action,details:x.details,deviceId:x.device_id,createdAt:Number(x.created_at)}))})}
-async function ensureSchema(env) {
+/* D1 quota: schema setup runs once per worker instance, not before every query. */
+const __schemaOnce=new Map();
+function once(key,fn){let p=__schemaOnce.get(key);if(!p){p=Promise.resolve().then(fn).catch(e=>{__schemaOnce.delete(key);throw e});__schemaOnce.set(key,p)}return p}
+function ensureSchema(env){return once("schema",()=>ensureSchemaRun(env))}
+async function ensureSchemaRun(env) {
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sync_records (
       record_id TEXT PRIMARY KEY,
@@ -307,7 +311,36 @@ async function ensureSchema(env) {
       purged_by TEXT NOT NULL DEFAULT ''
     )`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_changes_seq ON sync_changes(seq)`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_records_updated ON sync_records(updated_at)`)
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_records_updated ON sync_records(updated_at)`),
+    // The trash lists deleted records only; this index holds just those, so listing never reads the active records.
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_records_trash ON sync_records(updated_at) WHERE deleted=1`),
+    /* D1 quota: the number of active family records is kept by the database itself, so the frequent
+       pulse reads one row instead of counting every record. The triggers follow every writer
+       (this worker, the admin worker, the console), and the count is taken once, in the same transaction. */
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS sync_counters (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`),
+    env.DB.prepare(`INSERT INTO sync_counters(key,n) SELECT 'active_r',(SELECT COUNT(*) FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%')
+      WHERE NOT EXISTS (SELECT 1 FROM sync_counters WHERE key='active_r')`),
+    env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_sync_records_count_ins AFTER INSERT ON sync_records
+      WHEN NEW.deleted=0 AND NEW.record_id LIKE 'r-%' BEGIN UPDATE sync_counters SET n=n+1 WHERE key='active_r'; END`),
+    env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_sync_records_count_del AFTER DELETE ON sync_records
+      WHEN OLD.deleted=0 AND OLD.record_id LIKE 'r-%' BEGIN UPDATE sync_counters SET n=n-1 WHERE key='active_r'; END`),
+    env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_sync_records_count_upd AFTER UPDATE OF deleted,record_id ON sync_records
+      WHEN (NEW.deleted=0 AND NEW.record_id LIKE 'r-%')<>(OLD.deleted=0 AND OLD.record_id LIKE 'r-%')
+      BEGIN UPDATE sync_counters SET n=n+(CASE WHEN NEW.deleted=0 AND NEW.record_id LIKE 'r-%' THEN 1 ELSE -1 END) WHERE key='active_r'; END`),
+    /* Revisions of the family records (rev_r) and of the distributions (rev_d): any insert, change or removal by any
+       writer moves the matching one forward. Read-heavy endpoints keep these rows in memory and reread them only after a move. */
+    env.DB.prepare(`INSERT OR IGNORE INTO sync_counters(key,n) VALUES('rev_r',1)`),
+    env.DB.prepare(`INSERT OR IGNORE INTO sync_counters(key,n) VALUES('rev_d',1)`),
+    env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_sync_records_rev_ins AFTER INSERT ON sync_records
+      WHEN NEW.record_id LIKE 'r-%' OR NEW.record_id LIKE 'dist:%'
+      BEGIN UPDATE sync_counters SET n=n+1 WHERE key=(CASE WHEN NEW.record_id LIKE 'r-%' THEN 'rev_r' ELSE 'rev_d' END); END`),
+    env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_sync_records_rev_upd AFTER UPDATE ON sync_records
+      WHEN NEW.record_id LIKE 'r-%' OR NEW.record_id LIKE 'dist:%' OR OLD.record_id LIKE 'r-%' OR OLD.record_id LIKE 'dist:%'
+      BEGIN UPDATE sync_counters SET n=n+1 WHERE (key='rev_r' AND (NEW.record_id LIKE 'r-%' OR OLD.record_id LIKE 'r-%'))
+        OR (key='rev_d' AND (NEW.record_id LIKE 'dist:%' OR OLD.record_id LIKE 'dist:%')); END`),
+    env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_sync_records_rev_del AFTER DELETE ON sync_records
+      WHEN OLD.record_id LIKE 'r-%' OR OLD.record_id LIKE 'dist:%'
+      BEGIN UPDATE sync_counters SET n=n+1 WHERE key=(CASE WHEN OLD.record_id LIKE 'r-%' THEN 'rev_r' ELSE 'rev_d' END); END`)
   ]);
 }
 
@@ -527,9 +560,8 @@ async function push(request, env) {
   };
   const campaignActive = new Map();
   if (hasDistributionChanges) {
-    const stored = await env.DB.prepare(
-      "SELECT record_id, data_json FROM sync_records WHERE record_id LIKE 'dist:%' AND deleted = 0"
-    ).all();
+    // D1 quota: the shared in-memory copy (one row read while nothing changed) instead of every distribution.
+    const stored = { results: (await cachedActiveRows(env, 'd')).dists };
     for (const row of (stored.results || [])) {
       try {
         const value = row.data_json ? JSON.parse(row.data_json) : null;
@@ -721,8 +753,50 @@ async function push(request, env) {
    - kill switch: المتغير PRIMARY_RECONCILE_MODE=off أو sync_meta.primary_reconcile_mode=off => لا كتابة إطلاقاً.
    - body.dryRun=true => تقرير مقارنة فقط دون أي كتابة. */
 async function activeAuthoritativeCount(env) {
-  const r = await env.DB.prepare("SELECT COUNT(*) AS c FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%'").first();
-  return Number(r?.c || 0);
+  await ensureSchema(env);
+  const k = await env.DB.prepare("SELECT n FROM sync_counters WHERE key='active_r'").first();
+  if (k && Number.isFinite(Number(k.n)) && Number(k.n) >= 0) return Number(k.n);
+  return await recountActiveRecords(env);
+}
+/* Active family rows (r-) and distribution rows (dist:), kept in this worker's memory between requests.
+   One small read of the two revisions checks them; a kind is reread only after it changed. */
+const __rowsCache = { r: null, d: null }, __rowsLoading = { r: null, d: null };
+const ROW_KINDS = {
+  r: { key: 'rev_r', sql: "SELECT record_id,data_json,updated_at,version FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' ORDER BY record_id" },
+  d: { key: 'rev_d', sql: "SELECT record_id,data_json,updated_at,version FROM sync_records WHERE deleted=0 AND record_id >= 'dist:' AND record_id < 'dist;' AND record_id LIKE 'dist:%' ORDER BY record_id" }
+};
+async function recordRevisions(env) {
+  await ensureSchema(env);
+  const r = await env.DB.prepare("SELECT key,n FROM sync_counters WHERE key IN ('rev_r','rev_d')").all();
+  const out = { r: 0, d: 0 };
+  for (const x of r.results || []) out[x.key === 'rev_r' ? 'r' : 'd'] = Number(x.n || 0);
+  return out;
+}
+async function cachedRowsOf(env, kind, rev) {
+  const hit = __rowsCache[kind];
+  if (hit && rev > 0 && hit.rev === rev) return hit.rows;
+  const loading = __rowsLoading[kind];
+  if (loading && loading.rev === rev) return loading.p;
+  const p = env.DB.prepare(ROW_KINDS[kind].sql).all().then(res => {
+    const rows = res.results || [];
+    if (rev > 0) __rowsCache[kind] = { rev, rows };
+    return rows;
+  });
+  __rowsLoading[kind] = { rev, p };
+  try { return await p; } finally { if (__rowsLoading[kind]?.p === p) __rowsLoading[kind] = null; }
+}
+async function cachedActiveRows(env, kinds = 'rd') {
+  const rev = await recordRevisions(env);
+  const [rows, dists] = await Promise.all([kinds.includes('r') ? cachedRowsOf(env, 'r', rev.r) : [], kinds.includes('d') ? cachedRowsOf(env, 'd', rev.d) : []]);
+  return { rows, dists };
+}
+/* Full recount (reads every record): only for repair and the admin refresh, never on the frequent paths. */
+async function recountActiveRecords(env) {
+  await ensureSchema(env);
+  const r = await env.DB.prepare("SELECT COUNT(*) AS c FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%'").first();
+  const c = Number(r?.c || 0);
+  await env.DB.prepare("INSERT INTO sync_counters(key,n) VALUES('active_r',?) ON CONFLICT(key) DO UPDATE SET n=excluded.n").bind(c).run();
+  return c;
 }
 async function primaryReconcileMode(env) {
   const fromEnv = cleanString(env.PRIMARY_RECONCILE_MODE || "", 20).toLowerCase();
@@ -742,7 +816,7 @@ async function primaryReconcile(request, env) {
   const mode = await primaryReconcileMode(env);
   const dryRun = body.dryRun === true || mode === "off";
 
-  const current=await env.DB.prepare("SELECT record_id,data_json,version,deleted FROM sync_records WHERE record_id LIKE 'r-%'").all();
+  const current=await env.DB.prepare("SELECT record_id,data_json,version,deleted FROM sync_records WHERE record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%'").all();
   const existing=new Map((current.results||[]).map(r=>[String(r.record_id),r]));
   const incoming=new Map();
   for(const item of records){
@@ -816,7 +890,7 @@ async function refreshAuthoritativeMeta(request, env) {
   if (!auth.ok) return json({ok:false,error:auth.error,code:auth.code||"AUTH"}, auth.code==="READ_ONLY"?403:409);
   await ensureSchema(env);
   let body={}; try { body=await request.json(); } catch {}
-  const actual=await activeAuthoritativeCount(env);
+  const actual=await recountActiveRecords(env);
   const before={ generation:Number(await getMeta(env,"authoritative_generation")||0), recordCount:Number(await getMeta(env,"authoritative_record_count")||0) };
   if(body.confirm!=="REFRESH_AUTHORITATIVE_META") return json({ok:true,applied:false,before,actualActiveCount:actual,note:"تقرير فقط. أرسل confirm=REFRESH_AUTHORITATIVE_META للتطبيق (يكتب metadata فقط)."});
   const generation=before.generation+1;
@@ -869,7 +943,7 @@ async function recoveryDeletedList(request,env) {
   const u = new URL(request.url);
   const after = cleanString(u.searchParams.get('after')||'',200);
   const limit = Math.max(1,Math.min(50,Number(u.searchParams.get('limit')||25)||25));
-  const r = await env.DB.prepare(`SELECT record_id,version,updated_at FROM sync_records WHERE deleted=1 AND record_id LIKE 'r-%' AND record_id>? ORDER BY record_id LIMIT ?`).bind(after,limit).all();
+  const r = await env.DB.prepare(`SELECT record_id,version,updated_at FROM sync_records WHERE deleted=1 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' AND record_id>? ORDER BY record_id LIMIT ?`).bind(after,limit).all();
   const rows = r.results||[];
   return json({ok:true,items:rows,nextAfter:rows.length===limit?rows[rows.length-1].record_id:null,readOnly:true});
 }
@@ -946,11 +1020,12 @@ async function trashFillData(env, items) {
   }
 }
 async function trashActiveIdentities(env) {
-  const r = await env.DB.prepare(`SELECT json_extract(data_json,'$."رقم هوية الأسرة"') AS fid, json_extract(data_json,'$."رقم هوية الفرد"') AS pid
-    FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json)`).all();
+  // D1 quota: uses the shared in-memory copy of the active records (one row read while nothing changed).
+  const { rows } = await cachedActiveRows(env, 'r');
   const families = new Set(), people = new Set();
-  for (const row of r.results || []) {
-    const f = trashIdentity(row.fid), p = trashIdentity(row.pid);
+  for (const row of rows) {
+    let d; try { d = JSON.parse(row.data_json || '{}'); } catch { continue; }
+    const f = trashIdentity(d?.['رقم هوية الأسرة']), p = trashIdentity(d?.['رقم هوية الفرد']);
     if (f) families.add(f);
     if (p) people.add(p);
   }
@@ -962,7 +1037,8 @@ async function trashList(request, env) {
   if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code || "AUTH" }, 403);
   await ensureSchema(env);
   const LIMIT = 5000;
-  const rows = (await env.DB.prepare(`SELECT record_id,data_json,updated_at FROM sync_records
+  // D1 quota: the deleted-records index holds only the trash, so the active records are never read here.
+  const rows = (await env.DB.prepare(`SELECT record_id,data_json,updated_at FROM sync_records INDEXED BY idx_sync_records_trash
     WHERE deleted=1 AND (record_id LIKE 'r-%' OR record_id LIKE 'dist:%') ORDER BY updated_at DESC LIMIT ?`).bind(LIMIT).all()).results || [];
   const items = rows.map(r => ({ id:String(r.record_id), data:trashData(r.data_json), at:Number(r.updated_at) || 0 }));
   await trashFillData(env, items);
@@ -1108,9 +1184,11 @@ async function authoritativeSnapshot(request, env) {
   const url = new URL(request.url);
   const after = cleanString(url.searchParams.get("after"),200);
   const limit = Math.min(300, Math.max(1, Number(url.searchParams.get("limit") || 250)));
-  const result = after
-    ? await env.DB.prepare(`SELECT record_id,data_json,updated_at,version FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND record_id > ? ORDER BY record_id ASC LIMIT ?`).bind(after,limit).all()
-    : await env.DB.prepare(`SELECT record_id,data_json,updated_at,version FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' ORDER BY record_id ASC LIMIT ?`).bind(limit).all();
+  // D1 quota: pages come from the in-memory copy of the family records (one small read while nothing changed).
+  const all = (await cachedActiveRows(env, 'r')).rows;
+  let lo = 0, hi = all.length;
+  if (after) { while (lo < hi) { const mid = (lo + hi) >> 1; if (String(all[mid].record_id) <= after) lo = mid + 1; else hi = mid; } } else lo = 0;
+  const result = { results: all.slice(lo, lo + limit) };
   const rows = (result.results || []).map(r => ({
     recordId:String(r.record_id),
     data:r.data_json ? (auth.role === "display" ? redactDisplayData(JSON.parse(r.data_json), auth.permissions) : JSON.parse(r.data_json)) : {},
@@ -1190,7 +1268,8 @@ async function bootstrap(request, env) {
 }
 
 /* Abu Oreiban Support Portal API — additive endpoints; existing sync routes/schema remain unchanged. */
-async function ensureSupportSchema(env) {
+function ensureSupportSchema(env){return once("ensureSupportSchema",()=>ensureSupportSchemaRun(env))}
+async function ensureSupportSchemaRun(env) {
   await ensureSchema(env);
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_requests (
@@ -1267,7 +1346,20 @@ function supportYear(v) {
   return '';
 }
 async function supportRowsForFamily(env, familyId) {
-  const result=await env.DB.prepare(`SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' ORDER BY record_id ASC LIMIT 5000`).all();
+  // D1 quota: the family-id index finds the family's members directly (a few rows, not every family).
+  const key=supportNorm(familyId);
+  if(/^\d{5,12}$/.test(key)){
+    await ensureFundFamilyIndex(env);
+    const hit=await env.DB.prepare(`SELECT record_id,data_json FROM sync_records
+      WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%'
+        AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=?
+      ORDER BY record_id ASC LIMIT 5000`).bind(key).all();
+    const found=[];
+    for(const item of (hit.results||[])){try{const r=JSON.parse(item.data_json||'{}');if(supportNorm(r['رقم هوية الأسرة'])===key)found.push(r)}catch{}}
+    if(found.length)return found;
+  }
+  // Fallback for ids stored in another form (Arabic digits, separators): the full comparison as before.
+  const result=await env.DB.prepare(`SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' ORDER BY record_id ASC LIMIT 5000`).all();
   const rows=[];
   for(const item of (result.results||[])) {
     try { const r=JSON.parse(item.data_json||'{}'); if(supportNorm(r['رقم هوية الأسرة'])===supportNorm(familyId)) rows.push(r); } catch {}
@@ -1402,6 +1494,8 @@ async function supportSession(env, token, refresh=true) {
   if(!row || Number(row.expires_at)<now()) { if(row) await env.DB.prepare('DELETE FROM support_sessions WHERE token=?').bind(token).run(); return null; }
   if(!refresh)return row;
   // Sliding 30-day expiry: refreshing the portal does not require a new identity check.
+  // D1 quota: renewed at most once a day instead of a write on every portal request.
+  if(Number(row.expires_at)-now()>29*24*60*60*1000)return row;
   const expiresAt=now()+30*24*60*60*1000;
   await env.DB.prepare('UPDATE support_sessions SET expires_at=? WHERE token=?').bind(expiresAt,token).run();
   return {...row,expires_at:expiresAt};
@@ -1416,7 +1510,8 @@ async function supportLogout(request, env) {
   return json({ok:true,message:'تم تسجيل الخروج وإنهاء الجلسة.'});
 }
 
-async function ensureAnnouncementsSchema(env){
+function ensureAnnouncementsSchema(env){return once("ann",()=>ensureAnnouncementsSchemaRun(env))}
+async function ensureAnnouncementsSchemaRun(env){
  await ensureSchema(env);
  await env.DB.batch([
   env.DB.prepare(`CREATE TABLE IF NOT EXISTS camp_announcements (
@@ -1466,7 +1561,8 @@ async function supportNotifications(request, env) {
 }
 
 /* ===== واتساب العائلات: رقم واحد إلزامي لكل أسرة ===== */
-async function ensureFamilyWhatsappSchema(env) {
+function ensureFamilyWhatsappSchema(env){return once("wa",()=>ensureFamilyWhatsappSchemaRun(env))}
+async function ensureFamilyWhatsappSchemaRun(env) {
   await ensureSupportSchema(env);
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_whatsapp (
     family_id TEXT PRIMARY KEY,
@@ -1510,7 +1606,7 @@ async function listFamilyWhatsapp(request, env) {
   const auth = await requirePrimaryDevice(request, env);
   if (!auth.ok) return json({ok:false,error:auth.error,code:auth.code||'AUTH'},auth.code==='READ_ONLY'?403:401);
   await ensureFamilyWhatsappSchema(env);
-  const records = await env.DB.prepare(`SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' ORDER BY record_id ASC LIMIT 10000`).all();
+  const records = await env.DB.prepare(`SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' ORDER BY record_id ASC LIMIT 10000`).all();
   const families = new Map();
   for (const item of (records.results || [])) {
     try {
@@ -1553,6 +1649,7 @@ async function supportDistributionHistory(request, env) {
   const familyId=String(session.family_id||'').trim();
   if(!familyId)return json({ok:false,error:'تعذر تحديد الأسرة المتحقق منها.'},403);
   // Do not match by names: names are non-unique and can leak another household's aid history.
+  await ensureDistFamilyIndex(env);
   const result=await env.DB.prepare(`SELECT record_id,data_json FROM sync_records
     WHERE deleted=0 AND record_id LIKE 'dist:%' AND json_valid(data_json)
     AND CAST(json_extract(data_json,'$.familyId') AS TEXT)=?
@@ -1924,7 +2021,7 @@ async function fundAutoApply(env,eventId){
   const norm=s=>String(s||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
   const sender=norm(event.sender_name);
   if(!sender||/[^\u0600-\u06FF ]/.test(sender))return;
-  const rows=await env.DB.prepare(`SELECT json_extract(data_json,'$."رقم هوية الأسرة"') AS family_id,json_extract(data_json,'$."اسم رب الأسرة"') AS family_name FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json) AND json_extract(data_json,'$."اسم رب الأسرة"') IS NOT NULL LIMIT 5000`).all();
+  const rows=await env.DB.prepare(`SELECT json_extract(data_json,'$."رقم هوية الأسرة"') AS family_id,json_extract(data_json,'$."اسم رب الأسرة"') AS family_name FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' AND json_valid(data_json) AND json_extract(data_json,'$."اسم رب الأسرة"') IS NOT NULL LIMIT 5000`).all();
   const matches=new Map();
   for(const r of rows.results||[]){const id=String(r.family_id||'').trim(),name=String(r.family_name||'').trim();if(/^\d{9}$/.test(id)&&norm(name)===sender)matches.set(id,name)}
   if(matches.size!==1)return;
@@ -1973,7 +2070,7 @@ async function fundResidentSearch(request, env) {
       json_extract(data_json, '$."رقم هوية الأسرة"') AS family_id,
       json_extract(data_json, '$."اسم رب الأسرة"') AS family_name
     FROM sync_records
-    WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json)
+    WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' AND json_valid(data_json)
       AND json_extract(data_json, '$."اسم رب الأسرة"') IS NOT NULL
     LIMIT 5000`).all();
   const found=new Map();
@@ -2000,6 +2097,10 @@ async function fundResidentSearch(request, env) {
 }
 
 const fundFamilyIndexTasks=new WeakMap();
+// D1 quota: a family's distribution history is found through this index instead of reading every distribution.
+function ensureDistFamilyIndex(env){return once("distFamilyIndex",()=>env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_dist_family
+    ON sync_records(CAST(json_extract(data_json,'$.familyId') AS TEXT))
+    WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'dist:%'`).run())}
 async function ensureFundFamilyIndex(env){
   let task=fundFamilyIndexTasks.get(env.DB);
   if(task)return task;
@@ -2285,16 +2386,9 @@ async function staffDistributionLookup(request,env,offline=false){
  if(selected&&mode==='name'&&!p.search)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED'},403);
  if(mode==='id'&&!selected&&lookupDigits(q).length!==9)return respond({ok:false,error:'رقم الهوية يجب أن يتكون من 9 أرقام'},400);
  await logDisplayActivity(env,auth.accountId,auth.username,'dist_lookup',offline?'offline download':'mode='+mode+' last3='+(selected||lookupDigits(q)).slice(-3),request.headers.get('X-Device-Id')||'');
- let rows,distributionRows;
- if(offline){
-  // Read both record types in one D1 statement so the download reflects one database view.
-  const snapshot=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND (record_id LIKE 'r-%' OR record_id LIKE 'dist:%') ORDER BY record_id").all();
-  rows={results:[]};distributionRows={results:[]};
-  for(const row of snapshot.results||[])(row.record_id.startsWith('dist:')?distributionRows:rows).results.push(row);
- }else{
-  rows=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' ORDER BY record_id LIMIT 10000").all();
-  distributionRows=await env.DB.prepare("SELECT record_id,data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'dist:%' ORDER BY record_id LIMIT 10000").all();
- }
+ // D1 quota: search and offline download share one in-memory copy, reread only when the records change.
+ const cached=await cachedActiveRows(env);
+ const rows={results:cached.rows},distributionRows={results:cached.dists};
  const families=new Map(),dists=[];
  for(const row of distributionRows.results||[]){try{const r=JSON.parse(row.data_json);if(r&&typeof r==='object')dists.push(r)}catch{}}
  for(const row of rows.results||[]){let r;try{r=JSON.parse(row.data_json)}catch{continue}
@@ -2469,7 +2563,7 @@ function kashfLocalMobile(value){
   return /^5\d{8}$/.test(d)?d:null;
 }
 async function kashfWhatsappCandidates(env,familyId){
-  const result=await env.DB.prepare(`SELECT data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND data_json LIKE ? LIMIT 200`)
+  const result=await env.DB.prepare(`SELECT data_json FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' AND data_json LIKE ? LIMIT 200`)
     .bind('%'+familyId+'%').all();
   const rows=[];
   for(const item of (result.results||[])){
@@ -2603,7 +2697,8 @@ async function staffContributions(request,env){
 
 // تجهيز جداول خدمة تحديث بيانات الأسر بصورة آمنة ومتكررة.
 // CREATE TABLE/INDEX IF NOT EXISTS لا يحذف ولا يغيّر سجلات الأسر أو المزامنة.
-async function ensureFamilyUpdateSchema(env) {
+function ensureFamilyUpdateSchema(env){return once("ensureFamilyUpdateSchema",()=>ensureFamilyUpdateSchemaRun(env))}
+async function ensureFamilyUpdateSchemaRun(env) {
   if (!env?.DB) throw new Error("D1 binding DB is not configured");
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_codes (family_id TEXT PRIMARY KEY, code_salt TEXT NOT NULL, code_hash TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, revoked_at INTEGER)`),

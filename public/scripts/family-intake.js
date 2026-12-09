@@ -26,11 +26,18 @@ function ageOf(p){
 }
 const idOk=id=>{if(!/^\d{9}$/.test(id))return false;let s=0;for(let i=0;i<9;i++){let v=+id[i]*(i%2?2:1);if(v>9)v-=9;s+=v}return s%10===0};
 
-export async function render(root,api,active,reload,afterApprove){
- document.querySelectorAll('.fx-drawer.fi,.fx-scrim.fi').forEach(n=>n.remove());
+export async function render(root,api,active,reload,afterApprove,pre={}){
  const S={requests:[],filter:'pending',query:'',sort:'oldest',openId:null};
- const first=await api(base+'?status=all');
- if(!active())return;
+ // آخر نسخة محفوظة تُرسم فوراً، والنسخة الحديثة تصل في الخلفية دون شاشة انتظار.
+ const fresh=pre.fresh||api(base+'?status=all');
+ let first=pre.cached;
+ if(!first){first=await fresh;if(!active())return}
+ else fresh.then(res=>{
+  if(!wrap.isConnected||!active())return;
+  const next=res.requests||[];if(JSON.stringify(next)===JSON.stringify(S.requests))return;
+  S.requests=next;draw();
+ }).catch(()=>{});
+ document.querySelectorAll('.fx-drawer.fi,.fx-scrim.fi').forEach(n=>n.remove());
  S.requests=first.requests||[];
  const wrap=$('div',undefined,'fx');
 
