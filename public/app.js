@@ -163,33 +163,46 @@ function isWidowStatus(value){const x=smartStatusNorm(value);return x.includes("
 function isDivorceStatus(value){const x=smartStatusNorm(value);return x.includes("مطلق")||x.includes("مطلقه");}
 function isChildRelation(value){const x=smartStatusNorm(value);return x.includes("ابن")||x.includes("ابنه")||x.includes("بنت")||x.includes("ولد");}
 function getFamilyHeadRecord(r){const rows=familyMap().get(r?.["اسم رب الأسرة"]||"")||[];return rows.find(x=>norm(x["صلة القرابة"])==="رب الاسرة")||rows[0]||r||{};}
-// Camp-specific administrative rule: children of a family head whose marital
-// status is widow are marked in the application's orphan category, regardless
-// of age. Existing orphan flags are never cleared by this routine.
+// Camp rule: when the head of a family is widowed (أرمل / أرملة), every other member of the
+// family aged 18 or under is an orphan. The flag is written to the record so it syncs to D1
+// and every list, report and statistic uses it. Members with no birth date or age are left as
+// they are. On the main device, a flag this rule set is removed again once the member is over
+// 18 or the head is no longer widowed; flags entered by hand are never removed.
+const ORPHAN_MAX_AGE=18;
+const ORPHAN_KEY='يتيم/منفصل عن ذويه؟',ORPHAN_KEY_LEGACY='يتيم/منفصل عن ذويه?';
+const ORPHAN_AUTO_KEY='aboreiban_orphan_auto_v2';
+const isFamilyHeadRow=r=>smartStatusNorm(r?.['صلة القرابة'])==='رب الاسره';
+function widowFamilyMinor(r,head){
+ if(!head||r===head||!isWidowStatus(head['الحالة الاجتماعية']))return null;
+ const age=ageOf(r);if(age==null)return null;
+ return age<=ORPHAN_MAX_AGE;
+}
 function syncAutomaticOrphans(persist=true){
  let changed=0;
+ let primary=false;try{primary=!appReadOnly}catch(e){}
+ const auto=syncReadIdSet(ORPHAN_AUTO_KEY);
+ const set=(r,value)=>{if(r[ORPHAN_KEY]===value&&r[ORPHAN_KEY_LEGACY]===value)return;r[ORPHAN_KEY]=value;r[ORPHAN_KEY_LEGACY]=value;changed++};
  familyMap().forEach(rows=>{
   // Require an explicit head record: never infer the head from an arbitrary member.
-  const head=rows.find(x=>norm(x['صلة القرابة'])==='رب الاسرة');
-  if(!head||!isWidowStatus(head['الحالة الاجتماعية']))return;
+  const head=rows.find(isFamilyHeadRow);
   for(const r of rows){
-   if(r===head||!isChildRelation(r['صلة القرابة']))continue;
-   if(r['يتيم/منفصل عن ذويه؟']==='نعم'&&r['يتيم/منفصل عن ذويه?']==='نعم')continue;
-   r['يتيم/منفصل عن ذويه؟']='نعم';
-   r['يتيم/منفصل عن ذويه?']='نعم';
-   changed++;
+   const minor=widowFamilyMinor(r,head),id=r.__syncId;
+   if(minor===true){if(id&&r[ORPHAN_KEY]!=='نعم')auto.add(id);set(r,'نعم');continue}
+   if(!primary||r[ORPHAN_KEY]!=='نعم'||r===head)continue;
+   const wasAuto=id&&auto.has(id);
+   if(wasAuto&&(minor===false||!isWidowStatus(head?.['الحالة الاجتماعية']))){set(r,'لا');auto.delete(id)}
   }
  });
+ syncWriteIdSet(ORPHAN_AUTO_KEY,auto);
  if(changed&&persist)autoSave();return changed;
 }
 function widowOrphanReviewCandidates(){
  const out=[];familyMap().forEach(rows=>{
-  const head=rows.find(x=>norm(x['صلة القرابة'])==='رب الاسرة');
+  const head=rows.find(isFamilyHeadRow);
   if(!head||!isWidowStatus(head['الحالة الاجتماعية']))return;
   for(const r of rows){
-   if(r===head||!isChildRelation(r['صلة القرابة']))continue;
-   if(r['يتيم/منفصل عن ذويه؟']==='نعم')continue;
-   out.push({family:r['اسم رب الأسرة']||'',name:r['اسم الفرد']||'',age:ageOf(r)});
+   if(r===head||r[ORPHAN_KEY]==='نعم'||ageOf(r)!=null)continue;
+   out.push({family:r['اسم رب الأسرة']||'',name:r['اسم الفرد']||'',age:null});
   }
  });return out;
 }
@@ -789,7 +802,7 @@ function setReportPreset(type){
    elderMale:["كشف كبار السن - ذكور","ذكر","60","","",""],
    widowed:["كشف الأرامل","أنثى","","","","widowed"],
    divorced:["كشف المطلقات","أنثى","","","","divorced"],
-   orphan:["كشف الأيتام","","0","17","","orphan"],
+   orphan:["كشف الأيتام","","0","18","","orphan"],
    children:["كشف الأطفال","","0","17","",""]
   };
   const c=configs[type]; classifiedTitle=c[0];
@@ -4740,7 +4753,7 @@ async function recoveryC3Commit(){
  catch(e){status.textContent='تعذر الاستعادة: '+(e.message||'خطأ')}
 }
 function recoveryC3WidowReview(){const p=document.getElementById('recoveryC3WidowResults');if(!p)return;
- const candidates=widowOrphanReviewCandidates();p.replaceChildren();const summary=document.createElement('p');summary.textContent='أبناء الأرامل غير المصنفين حاليًا: '+candidates.length+'. التصنيف التلقائي يشمل جميع الأعمار وفق قاعدة المخيم، ويُحفظ محليًا عند تطبيقه.';p.append(summary);
+ const candidates=widowOrphanReviewCandidates();p.replaceChildren();const summary=document.createElement('p');summary.textContent='أفراد أسر الأرامل بدون عمر أو تاريخ ميلاد (لا يمكن تصنيفهم تلقائياً): '+candidates.length+'. التصنيف التلقائي يشمل كل أفراد الأسرة من عمر 18 سنة وتحت عندما يكون رب الأسرة أرملاً أو أرملة.';p.append(summary);
  candidates.slice(0,100).forEach(x=>{const line=document.createElement('div');line.textContent=x.family+' — '+x.name+' — العمر: '+(x.age??'غير معروف');p.append(line)});
 }
 
