@@ -128,6 +128,7 @@ function showView(id){
  if(!target?.classList.contains("view")||target===current)return;
  if(current?.id==="familyIntake")document.getElementById("familyIntakeResults")?.replaceChildren();
  if(current?.id==="familyUpdates")document.getElementById("familyUpdatesResults")?.replaceChildren();
+ if(current?.id==="trash")document.getElementById("trashResults")?.replaceChildren();
  cancelAnimationFrame(viewRenderFrame);
  current?.classList.remove("active");
  document.querySelectorAll(".tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.view===id));
@@ -135,7 +136,7 @@ function showView(id){
  const render={
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
-  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,trash:renderTrash,familySearch:()=>document.getElementById("familySearchInput")?.focus()
  }[id];
  if(render){
   // Let the navigation state paint before building the section.
@@ -1909,6 +1910,11 @@ function distRenderPendingCenter(){
 }
 window.toggleDistPendingCenter=function(){const box=document.getElementById('distPendingPanel');if(!box)return;box.hidden=!box.hidden;if(!box.hidden)distRenderPendingCenter()};
 window.retryDistPendingSync=async function(){if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت. العمليات محفوظة على هذا الجهاز وستُرفع عند عودة الاتصال.');distRenderPendingCenter();return}try{distSavePending(distBuildChanges());await distSync();distRenderPendingCenter();const n=distLoadPending().length;toast(n?'بقيت '+n+' عملية بانتظار تأكيد الخادم':'تمت مزامنة عمليات التوزيع المعلّقة')}catch(e){distRenderPendingCenter();toast('تعذرت المزامنة؛ بقيت العمليات محفوظة محلياً')}};
+function distStableJson(value){
+  if(Array.isArray(value))return '['+value.map(distStableJson).join(',')+']';
+  if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+distStableJson(value[k])).join(',')+'}';
+  return JSON.stringify(value??null);
+}
 async function distSync(){
   if(distBusy||!navigator.onLine)return;distBusy=true;
   try{
@@ -1921,6 +1927,21 @@ async function distSync(){
           try{
             const r=await syncFetch('/sync/push',{method:'POST',body:JSON.stringify({deviceId:syncDeviceId(),changes:batch,scope:'distributions'})});
             const accepted=new Set([...(r.accepted||[]).map(x=>typeof x==='string'?x:x.opId)]);
+            // Distribution changes carry no base version, so the server answers every edit or delete
+            // of an existing record with a version conflict. Retry once with the server's version, but
+            // only when the server still holds exactly this device's last confirmed copy.
+            const retry=[];
+            for(const x of r.conflicts||[]){
+              const c=batch.find(y=>y.opId===x.opId);
+              if(!c||!Number.isSafeInteger(Number(x.serverVersion)))continue;
+              if(x.serverData==null){if(c.operation==='delete')accepted.add(c.opId);continue}
+              const base=distShadow.find(y=>y.id===c.recordId);
+              if(base&&distStableJson(base)===distStableJson(x.serverData))retry.push({...c,baseVersion:Number(x.serverVersion)});
+            }
+            if(retry.length){
+              const again=await syncFetch('/sync/push',{method:'POST',body:JSON.stringify({deviceId:syncDeviceId(),changes:retry,scope:'distributions'})});
+              for(const y of again.accepted||[])accepted.add(typeof y==='string'?y:y.opId);
+            }
             for(const c of batch)if(!accepted.has(c.opId))remaining.push(c);
             // Only acknowledge operations the server explicitly accepted.
             for(const c of batch){if(!accepted.has(c.opId))continue;const i=distShadow.findIndex(x=>x.id===c.recordId);if(c.operation==='delete'){if(i>=0)distShadow.splice(i,1)}else if(c.data){if(i>=0)distShadow[i]=structuredClone(c.data);else distShadow.push(structuredClone(c.data))}}
@@ -2226,6 +2247,13 @@ function runSmartDedup(reason="auto"){
 
 function syncRecordId(r,fallbackIndex){if(!r.__syncId){const base=[r["رقم هوية الأسرة"]||"",r["رقم هوية الفرد"]||"",r["اسم الفرد"]||"",fallbackIndex].join("|");let h=2166136261;for(let i=0;i<base.length;i++){h^=base.charCodeAt(i);h=Math.imul(h,16777619)}r.__syncId="r-"+(h>>>0).toString(16)+"-"+fallbackIndex}return r.__syncId}
 function syncNormalizeRows(rows){return (Array.isArray(rows)?rows:[]).map((r,i)=>{if(r&&typeof r==="object")syncRecordId(r,i);return r}).filter(Boolean)}
+function syncAdoptVersions(pairs){
+  const versions=new Map(pairs);if(!versions.size)return;
+  let changed=false;
+  for(const rows of [data,syncShadow])for(const row of rows){const v=versions.get(row?.__syncId);if(v&&Number(row.__syncVersion||0)!==v){row.__syncVersion=v;changed=true}}
+  if(!changed)return;
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}catch(e){console.warn("تعذر حفظ أرقام الإصدارات محلياً",e)}
+}
 function syncComparable(r){const x={};for(const k of COLUMNS)if(k!=="#")x[k]=r?.[k]??"";return JSON.stringify(x)}
 function syncLoadShadow(){try{syncShadow=syncNormalizeRows(JSON.parse(localStorage.getItem(SYNC_SHADOW_KEY)||"[]"))}catch(e){syncShadow=[]}}
 function syncSaveShadow(rows){syncShadow=syncNormalizeRows(structuredClone(rows));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}
@@ -2386,19 +2414,33 @@ async function syncPush({pendingRebuilt=false}={}){
   let accepted=0, conflicts=[];
   for(let attempt=0;attempt<3 && pending.length;attempt++){
     conflicts=[];
+    const healed=new Set();
     for(let i=0;i<pending.length;i+=100){
       await syncFlushPending();
       const batch=pending.slice(i,i+100);
       const r=await syncFetch("/sync/push",{method:"POST",body:JSON.stringify({deviceId:syncDeviceId(),changes:batch})});
       const okIds=new Set((r.accepted||[]).map(x=>typeof x==="string"?x:x.opId));
+      // The server bumps a record's version on every accepted change. Keep the local copy in step,
+      // otherwise the next edit or delete of the same record is refused as a version conflict.
+      syncAdoptVersions((r.accepted||[]).filter(x=>x&&typeof x==="object"&&x.operation!=="delete"&&Number(x.version)>0).map(x=>[x.recordId,Number(x.version)]));
+      // Heal conflicts caused by an older local version number: when the server still holds exactly
+      // the copy this device last confirmed, nobody else changed it, so retry with the server version.
+      for(const x of r.conflicts||[]){
+        const c=batch.find(y=>y.opId===x.opId);
+        if(!c||!Number.isSafeInteger(Number(x.serverVersion)))continue;
+        if(x.serverData==null){if(c.operation==="delete"){okIds.add(c.opId);healed.add(c.recordId)}continue}
+        const base=syncShadow.find(y=>y.__syncId===c.recordId);
+        if(base&&syncComparable(base)===syncComparable(x.serverData)){syncAdoptVersions([[c.recordId,Number(x.serverVersion)]]);c.baseVersion=Number(x.serverVersion);healed.add(c.recordId)}
+      }
       accepted+=okIds.size;
       try{const done=batch.filter(c=>okIds.has(c.opId)&&c.operation==="delete").map(c=>c.recordId);if(done.length){const ex=syncReadIdSet(SYNC_EXPL_DEL_KEY);/* Keep tombstones: authoritative pull must never resurrect explicitly deleted records. */syncWriteIdSet(SYNC_EXPL_DEL_KEY,ex);}}catch(e){}
-      conflicts.push(...(r.conflicts||[]));
-      if(okIds.size){
+      conflicts.push(...(r.conflicts||[]).filter(x=>!healed.has(x.recordId)));
+      if(okIds.size||healed.size){
         pending=pending.filter(c=>!okIds.has(c.opId));
         syncSavePending(pending);
       }
     }
+    if(healed.size&&pending.some(c=>healed.has(c.recordId)))continue;
     if(!conflicts.length)break;
     /* Never force-retry a stale local change over a newer server version. */
     console.warn("Sync conflict: pending edits retained for manual reconciliation",conflicts.length);
@@ -5181,6 +5223,35 @@ async function renderFamilyUpdates(){
   const {render}=await import("./scripts/family-updates-admin.js?v=6");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
+}
+
+async function renderTrash(){
+ const view=document.getElementById("trash"),root=document.getElementById("trashResults");
+ if(!view?.classList.contains("active")||!root)return;
+ const session=authSessionToken();
+ const marker=document.createElement("p");marker.className="muted";marker.textContent="جارٍ جلب السجلات المحذوفة…";
+ root.replaceChildren(marker);
+ document.getElementById("trashRefresh").onclick=renderTrash;
+ const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
+ try{
+  await fetchSyncRole(true).catch(()=>{});
+  if(appReadOnly)throw Error("سلة المهملات متاحة من حساب الإدارة على الجهاز الرئيسي فقط.");
+  const {render}=await import("./scripts/trash.js?v=1");
+  if(active())await render(root,authFetch,active,{afterRestore:trashAfterRestore,afterPurge:trashForget});
+ }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب سلة المهملات.";}
+}
+// Restored or purged ids no longer need this device's delete markers.
+function trashForget(ids){
+ for(const key of [SYNC_EXPL_DEL_KEY,SYNC_DEDUP_REMOVED_KEY]){const set=syncReadIdSet(key);let changed=false;for(const id of ids)changed=set.delete(id)||changed;if(changed)syncWriteIdSet(key,set)}
+}
+async function trashAfterRestore(ids){
+ trashForget(ids);
+ if(ids.some(id=>String(id).startsWith("dist:")))await distSync();
+ if(ids.some(id=>String(id).startsWith("r-"))){
+  for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));
+  __primaryPullSig="";
+  await syncOnlineReconcile("trash-restore");
+ }
 }
 
 async function refreshApprovedIntake(payload, requestId){

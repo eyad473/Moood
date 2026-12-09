@@ -50,6 +50,17 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 #familyIntake{min-width:0;overflow-x:hidden;overflow-x:clip}
 #familyIntake .fi-head-actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .fi-head-actions>*{flex:1 1 auto;text-decoration:none}
 #familyIntakeResults{margin-top:6px}
+#trash{min-width:0;overflow-x:hidden;overflow-x:clip}#trash .cardhead{display:flex;flex-direction:column;align-items:stretch;gap:10px}#trashResults{margin-top:6px}
+.tr .fx-note{margin-bottom:12px}.tr .fx-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.tr .fx-kpi small{white-space:normal;overflow:visible}@media(max-width:560px){.tr .fx-kpi{flex-direction:column;align-items:flex-start;gap:6px;padding:10px}.tr .fx-kpi-ic{width:32px;height:32px}}
+.tr-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0}.tr-bar:empty{display:none}
+.tr-all{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--fx-muted);cursor:pointer}.tr-acts{display:flex;gap:8px;flex-wrap:wrap}
+.tr-all input,.tr-check{width:20px;height:20px;accent-color:var(--fx-bad);flex-shrink:0;cursor:pointer}
+.tr-item{border:1px solid var(--fx-line);border-radius:18px;background:var(--fx-card);padding:12px;display:grid;gap:10px;min-width:0;border-inline-start:4px solid color-mix(in srgb,var(--fx-bad) 55%,transparent)}
+.tr-item.is-sel{border-color:var(--fx-bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--fx-bad) 14%,transparent)}
+.tr-item-head{display:flex;align-items:flex-start;gap:10px;min-width:0}.tr-item-head .fx-req-main{min-width:0;flex:1}
+.tr-item-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tr-item-acts .fx-btn{min-height:42px}
+.tr-members summary{cursor:pointer;font-size:13px;color:var(--fx-p);font-weight:600}.tr-members ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.tr-members li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--fx-soft)}.tr-members li span{display:grid;min-width:0}.tr-members li small{color:var(--fx-muted);font-size:12px;overflow-wrap:anywhere}
 .fx-pad{padding:0 13px 12px;margin:0}
 .fx-kv.is-health{background:color-mix(in srgb,var(--fx-warn) 6%,transparent);border-top:1px dashed var(--fx-line)}
 .fx-classify{flex:1 1 100%;display:grid;gap:6px}
@@ -1309,6 +1320,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 </style><style id="performance-accessibility">@media(prefers-reduced-motion:reduce){.view.active{animation:none!important}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}.view.active{animation-duration:190ms!important}</style>
 </div>
 <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs><symbol id="mo-icon-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+<symbol id="mo-icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
 <symbol id="mo-icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></symbol>
 <symbol id="mo-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></symbol>
 <symbol id="mo-icon-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 17 .7 1.3L21 19l-1.3.7L19 21l-.7-1.3L17 19l1.3-.7L19 17Z"/></symbol>
@@ -1347,6 +1359,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="tab" data-view="loginLog"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg> سجل دخول الأهالي</button>
 <button class="tab" data-view="records"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg> السجلات</button>
 <button class="tab" data-view="classified"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg> الكشوفات المصنفة</button>
+<button class="tab" data-view="trash"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg> سلة المهملات</button>
 <button class="tab" data-view="syncCenter"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg> مركز المزامنة</button>
 <button class="tab" data-view="settings"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg> الحماية والبيانات</button>
 <button class="tabx" type="button" onclick="displayAuthLogout()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg> تسجيل الخروج</button>
@@ -1535,6 +1548,14 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
    <a class="fx-btn ghost sm" href="./employment-survey.html?admin=1">متابعة تقييم عمل أرباب الأسر</a></div>
   </div>
   <div id="familyIntakeResults" aria-live="polite"></div>
+ </div>
+</section>
+<section class="view" id="trash" dir="rtl">
+ <div class="card">
+  <div class="cardhead"><div><h2>سلة المهملات</h2><p class="muted">كل ما حذفته من المنظومة وما زال محفوظاً في قاعدة البيانات: الأسر والأفراد والتوزيعات. استرجعه أو احذفه نهائياً.</p></div>
+   <div class="actions no-print"><button class="fx-btn ghost sm" type="button" id="trashRefresh">تحديث السلة</button></div>
+  </div>
+  <div id="trashResults" aria-live="polite"></div>
  </div>
 </section>
 <section class="view" id="familyUpdates" dir="rtl">
@@ -2105,6 +2126,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
    <button type="button" data-menu-action="campAnnouncements"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg></span>إعلانات المخيم</button>
    <button data-drawer-view="whatsapp"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب العائلات</button>
    <button data-drawer-view="loginLog"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg></span>سجل دخول الأهالي</button>
+   <button type="button" data-drawer-view="trash"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg></span>سلة المهملات</button>
    <button data-drawer-view="syncCenter"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg></span>السحابة</button>
    <button data-drawer-view="settings"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg></span>الإعدادات</button>
    <button type="button" onclick="displayAuthLogout()"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg></span>تسجيل الخروج</button>
@@ -2133,7 +2155,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=108"></script>
+<script src="./app.js?v=109"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">

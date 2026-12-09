@@ -300,6 +300,12 @@ async function ensureSchema(env) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     )`),
+    // Permanent-delete tombstones: the record id only, never any personal data.
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS purged_records (
+      record_id TEXT PRIMARY KEY,
+      purged_at INTEGER NOT NULL,
+      purged_by TEXT NOT NULL DEFAULT ''
+    )`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_changes_seq ON sync_changes(seq)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sync_records_updated ON sync_records(updated_at)`)
   ]);
@@ -414,7 +420,8 @@ async function deletedStatus(request, env) {
   for (let i=0;i<ids.length;i+=100) {
     const chunk=ids.slice(i,i+100);
     if (!chunk.length) continue;
-    const result=await env.DB.prepare(`SELECT record_id FROM sync_records WHERE deleted=1 AND record_id IN (${chunk.map(()=>"?").join(",")})`).bind(...chunk).all();
+    const marks=chunk.map(()=>"?").join(",");
+    const result=await env.DB.prepare(`SELECT record_id FROM sync_records WHERE deleted=1 AND record_id IN (${marks}) UNION SELECT record_id FROM purged_records WHERE record_id IN (${marks})`).bind(...chunk,...chunk).all();
     for (const row of result.results||[]) deletedIds.push(row.record_id);
   }
   return json({ok:true,deletedIds});
@@ -542,6 +549,8 @@ async function push(request, env) {
     }
   }
 
+  const purged = await purgedIdSet(env, incoming.map(x => cleanString(x?.recordId, 200)));
+
   for (const item of incoming) {
     if (!validRecord(item)) {
       skipped.push({ opId: item?.opId || null, reason: "recordId/updatedAt غير صالح" });
@@ -551,6 +560,12 @@ async function push(request, env) {
     const opId = cleanString(item.opId, 200);
     const recordId = cleanString(item.recordId, 200);
     const operation = item.operation === "delete" ? "delete" : "upsert";
+    // A permanently deleted record never comes back; deleting it again is already done.
+    if (purged.has(recordId)) {
+      if (operation === "delete") accepted.push({ opId, recordId, version: 0, updatedAt: Number(item.updatedAt), operation, purged: true });
+      else conflicts.push({ opId, recordId, reason: "حُذف هذا السجل نهائياً من سلة المهملات", code: "PURGED" });
+      continue;
+    }
     // Explicit, authenticated family deletion only. Never infer a delete from a missing snapshot.
     // A per-operation confirmation is required in addition to primary-device authentication.
     if (operation === "delete" && recordId.startsWith("r-") && item.explicitDelete !== true) {
@@ -738,6 +753,7 @@ async function primaryReconcile(request, env) {
   }
 
   const toInsert=[], deletedOnServer=[], differing=[], missingFromIncoming=[];
+  for(const id of await purgedIdSet(env,[...incoming.keys()])) incoming.delete(id);
   for(const [id,data] of incoming){
     const old=existing.get(id);
     if(!old) toInsert.push([id,data]);
@@ -885,6 +901,181 @@ async function recoveryC3Restore(request, env) {
   if(Number(result[0]?.meta?.changes)!==1||Number(result[1]?.meta?.changes)!==1)return json({ok:false,error:'لم تتم الاستعادة بسبب تغيير متزامن؛ افحص السجل مجددًا',code:'CONFLICT'},409);
   return json({ok:true,recordId:id,version:next,sourceSeq:seq,message:'تمت الاستعادة بنجاح؛ اجلب التحديثات بعد التأكد من السجل'});
  }catch(e){return json({ok:false,error:'تعذر إتمام الاستعادة. أعد فحص السجل ولا تكرر الطلب عشوائيًا',code:'RECOVERY_FAILED'},409)}
+}
+
+/* ===== سلة المهملات: عرض السجلات المحذوفة، استرجاعها، أو حذفها نهائياً من D1 =====
+   الحذف العادي في التطبيق منطقي (deleted=1) ويحتفظ بالبيانات. الحذف النهائي يزيل السجل وكل نسخه
+   التاريخية من D1 ويترك فقط معرّفه في purged_records حتى لا يعيده أي جهاز قديم. */
+const TRASH_ID = /^(r-[A-Za-z0-9_-]{1,190}|dist:[A-Za-z0-9_.:-]{1,190})$/;
+function trashIds(value, max = 200) {
+  const ids = [...new Set((Array.isArray(value) ? value : []).map(x => String(x ?? "")))];
+  if (!ids.length || ids.length > max || ids.some(id => !TRASH_ID.test(id))) return null;
+  return ids;
+}
+function trashData(raw) {
+  try {
+    const value = raw ? JSON.parse(raw) : null;
+    return value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length ? value : null;
+  } catch { return null; }
+}
+function trashIdentity(value) {
+  return String(value ?? "").normalize("NFKC")
+    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+async function purgedIdSet(env, ids) {
+  const list = [...new Set(ids.filter(Boolean))], out = new Set();
+  for (let i = 0; i < list.length; i += 90) {
+    const chunk = list.slice(i, i + 90);
+    const r = await env.DB.prepare(`SELECT record_id FROM purged_records WHERE record_id IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all();
+    for (const row of r.results || []) out.add(String(row.record_id));
+  }
+  return out;
+}
+// Older deletes cleared data_json; fall back to the last saved copy in the change log.
+async function trashFillData(env, items) {
+  const blank = items.filter(x => !x.data).map(x => x.id);
+  for (let i = 0; i < blank.length; i += 90) {
+    const chunk = blank.slice(i, i + 90);
+    const r = await env.DB.prepare(`SELECT record_id,data_json FROM sync_changes WHERE seq IN (
+      SELECT MAX(seq) FROM sync_changes WHERE operation='upsert' AND data_json IS NOT NULL
+      AND record_id IN (${chunk.map(() => "?").join(",")}) GROUP BY record_id)`).bind(...chunk).all();
+    const found = new Map((r.results || []).map(x => [String(x.record_id), trashData(x.data_json)]));
+    for (const item of items) if (!item.data && found.get(item.id)) { item.data = found.get(item.id); item.dataJson = JSON.stringify(item.data); }
+  }
+}
+async function trashActiveIdentities(env) {
+  const r = await env.DB.prepare(`SELECT json_extract(data_json,'$."رقم هوية الأسرة"') AS fid, json_extract(data_json,'$."رقم هوية الفرد"') AS pid
+    FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json)`).all();
+  const families = new Set(), people = new Set();
+  for (const row of r.results || []) {
+    const f = trashIdentity(row.fid), p = trashIdentity(row.pid);
+    if (f) families.add(f);
+    if (p) people.add(p);
+  }
+  return { families, people };
+}
+
+async function trashList(request, env) {
+  const auth = await requirePrimaryDevice(request, env);
+  if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code || "AUTH" }, 403);
+  await ensureSchema(env);
+  const LIMIT = 5000;
+  const rows = (await env.DB.prepare(`SELECT record_id,data_json,updated_at FROM sync_records
+    WHERE deleted=1 AND (record_id LIKE 'r-%' OR record_id LIKE 'dist:%') ORDER BY updated_at DESC LIMIT ?`).bind(LIMIT).all()).results || [];
+  const items = rows.map(r => ({ id:String(r.record_id), data:trashData(r.data_json), at:Number(r.updated_at) || 0 }));
+  await trashFillData(env, items);
+  const active = await trashActiveIdentities(env);
+  const text = v => cleanString(v ?? "", 160);
+  const families = new Map(), distributions = [];
+  for (const item of items) {
+    const d = item.data || {};
+    if (item.id.startsWith("dist:")) {
+      distributions.push({ id:item.id, name:text(d.beneficiaryName), beneficiaryType:text(d.beneficiaryType), family:text(d.familyName),
+        familyId:text(d.familyId), type:text(d.type), quantity:text(d.quantity), unit:text(d.unit), date:text(d.date),
+        reference:text(d.reference), deletedAt:item.at, empty:!item.data });
+      continue;
+    }
+    const fid = trashIdentity(d["رقم هوية الأسرة"]);
+    const key = fid || "unknown:" + item.id;
+    let family = families.get(key);
+    if (!family) {
+      family = { key, familyId:text(d["رقم هوية الأسرة"]), head:text(d["اسم رب الأسرة"]), phone:text(d["رقم الجوال"]),
+        governorate:text(d["المحافظة الأصلية"]), familyActive:!!fid && active.families.has(fid), deletedAt:0, members:[] };
+      families.set(key, family);
+    }
+    if (!family.head && d["اسم رب الأسرة"]) family.head = text(d["اسم رب الأسرة"]);
+    const pid = trashIdentity(d["رقم هوية الفرد"]);
+    family.deletedAt = Math.max(family.deletedAt, item.at);
+    family.members.push({ id:item.id, name:text(d["اسم الفرد"]), identity:text(d["رقم هوية الفرد"]), relation:text(d["صلة القرابة"]),
+      deletedAt:item.at, identityInUse:!!pid && active.people.has(pid), empty:!item.data });
+  }
+  const list = [...families.values()].sort((a, b) => b.deletedAt - a.deletedAt);
+  return json({ ok:true, families:list, distributions, total:items.length, truncated:rows.length === LIMIT });
+}
+
+async function trashPurge(request, env) {
+  const auth = await requirePrimaryDevice(request, env);
+  if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code || "AUTH" }, 403);
+  let body; try { body = await request.json(); } catch { return json({ ok:false, error:"JSON غير صالح" }, 400); }
+  if (body?.confirm !== "PURGE") return json({ ok:false, error:"تأكيد الحذف النهائي مفقود" }, 400);
+  const ids = trashIds(body.recordIds);
+  if (!ids) return json({ ok:false, error:"معرّفات السجلات غير صالحة (الحد 200 في الطلب)" }, 400);
+  await ensureSchema(env);
+  const tables = await env.DB.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'sync_records_backup_%'`).all();
+  const backups = (tables.results || []).map(x => x.name).filter(x => /^sync_records_backup_[0-9]{8}$/.test(x));
+  const t = now(), by = cleanString(auth.deviceId || "admin", 120), purgedIds = [];
+  for (let i = 0; i < ids.length; i += 20) {
+    const chunk = ids.slice(i, i + 20), statements = [], finals = [];
+    for (const id of chunk) {
+      // Every statement requires the record to still be in the trash, so an active record is never touched.
+      const inTrash = "EXISTS(SELECT 1 FROM sync_records WHERE record_id=? AND deleted=1)";
+      statements.push(env.DB.prepare(`INSERT OR IGNORE INTO purged_records(record_id,purged_at,purged_by) SELECT record_id,?,? FROM sync_records WHERE record_id=? AND deleted=1`).bind(t, by, id));
+      statements.push(env.DB.prepare(`DELETE FROM sync_changes WHERE record_id=? AND (operation='upsert' OR data_json IS NOT NULL) AND ${inTrash}`).bind(id, id));
+      for (const b of backups) statements.push(env.DB.prepare(`DELETE FROM "${b}" WHERE record_id=? AND ${inTrash}`).bind(id, id));
+      finals.push([id, statements.length]);
+      statements.push(env.DB.prepare(`DELETE FROM sync_records WHERE record_id=? AND deleted=1`).bind(id));
+    }
+    const result = await env.DB.batch(statements);
+    for (const [id, index] of finals) if (Number(result[index]?.meta?.changes) === 1) purgedIds.push(id);
+  }
+  const done = new Set(purgedIds);
+  return json({ ok:true, purged:purgedIds.length, purgedIds, notInTrash:ids.filter(id => !done.has(id)) });
+}
+
+async function trashRestore(request, env) {
+  const auth = await requirePrimaryDevice(request, env);
+  if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code || "AUTH" }, 403);
+  let body; try { body = await request.json(); } catch { return json({ ok:false, error:"JSON غير صالح" }, 400); }
+  if (body?.confirm !== true) return json({ ok:false, error:"تأكيد الاسترجاع مفقود" }, 400);
+  const ids = trashIds(body.recordIds);
+  if (!ids) return json({ ok:false, error:"معرّفات السجلات غير صالحة (الحد 200 في الطلب)" }, 400);
+  await ensureSchema(env);
+  const items = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const r = await env.DB.prepare(`SELECT record_id,data_json,version FROM sync_records WHERE deleted=1 AND record_id IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all();
+    for (const row of r.results || []) { const data = trashData(row.data_json); items.push({ id:String(row.record_id), version:Number(row.version), data, dataJson:data ? row.data_json : null }); }
+  }
+  await trashFillData(env, items);
+  const active = await trashActiveIdentities(env);
+  const refused = [], ready = [];
+  for (const item of items) {
+    if (!item.data) { refused.push({ id:item.id, reason:"لا توجد بيانات محفوظة لهذا السجل" }); continue; }
+    if (item.id.startsWith("r-")) {
+      const pid = trashIdentity(item.data["رقم هوية الفرد"]);
+      if (pid && active.people.has(pid)) { refused.push({ id:item.id, reason:"رقم الهوية مستخدم في سجل نشط" }); continue; }
+      if (pid) active.people.add(pid);
+    }
+    ready.push(item);
+  }
+  const t = now(), by = cleanString(auth.deviceId || "trash-restore", 120), restoredIds = [];
+  for (let i = 0; i < ready.length; i += 40) {
+    const chunk = ready.slice(i, i + 40), statements = [];
+    for (const item of chunk) {
+      const next = item.version + 1;
+      statements.push(env.DB.prepare(`INSERT INTO sync_changes(op_id,record_id,operation,data_json,updated_at,version,device_id,created_at)
+        SELECT ?,record_id,'upsert',?,?,?,?,? FROM sync_records WHERE record_id=? AND deleted=1 AND version=?`)
+        .bind("trash-restore:" + item.id + ":" + next, item.dataJson, t, next, by, t, item.id, item.version));
+      statements.push(env.DB.prepare(`UPDATE sync_records SET data_json=?,deleted=0,version=?,updated_at=?,updated_by=? WHERE record_id=? AND deleted=1 AND version=?`)
+        .bind(item.dataJson, next, t, by, item.id, item.version));
+    }
+    const result = await env.DB.batch(statements);
+    chunk.forEach((item, k) => { if (Number(result[k * 2 + 1]?.meta?.changes) === 1) restoredIds.push(item.id); });
+  }
+  const latest = await env.DB.prepare("SELECT COALESCE(MAX(seq),0) AS seq FROM sync_changes").first();
+  let authoritativeGeneration = Number(await getMeta(env, "authoritative_generation") || 0);
+  if (restoredIds.length) await setMeta(env, "latest_seq", Number(latest?.seq || 0));
+  if (restoredIds.some(id => id.startsWith("r-"))) {
+    authoritativeGeneration += 1;
+    await setMeta(env, "authoritative_generation", authoritativeGeneration);
+    await setMeta(env, "authoritative_snapshot_at", t);
+    await setMeta(env, "authoritative_record_count", await activeAuthoritativeCount(env));
+  }
+  const found = new Set(items.map(x => x.id));
+  for (const id of ids) if (!found.has(id)) refused.push({ id, reason:"السجل ليس في سلة المهملات" });
+  return json({ ok:true, restored:restoredIds.length, restoredIds, refused, authoritativeGeneration });
 }
 
 async function authoritativeSnapshot(request, env) {
@@ -2836,6 +3027,9 @@ export default {
       if (url.pathname === "/sync/admin/recovery/restore" && request.method === "POST") return await recoveryC3Restore(request, env);
       if (url.pathname === "/sync/admin/recovery/inspect" && request.method === "POST") return await recoveryInspect(request, env);
       if (url.pathname === "/sync/admin/recovery/deleted" && request.method === "GET") return await recoveryDeletedList(request, env);
+      if (url.pathname === "/sync/admin/trash" && request.method === "GET") return await trashList(request, env);
+      if (url.pathname === "/sync/admin/trash/purge" && request.method === "POST") return await trashPurge(request, env);
+      if (url.pathname === "/sync/admin/trash/restore" && request.method === "POST") return await trashRestore(request, env);
       if (url.pathname === "/sync/role" && request.method === "GET") return await role(request, env);
       if (url.pathname === "/sync/pulse" && request.method === "GET") return await syncPulse(request, env);
       if (url.pathname === "/sync/claim-primary" && request.method === "POST") return await claimPrimary(request, env);
