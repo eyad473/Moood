@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f2f4a">
 <meta name="robots" content="noindex">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <title>تحديث بيانات الأسرة | إدارة مخيم أبو عريبان</title>
 <style>
 @font-face{font-family:IBM;src:url('/assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2');font-display:swap}
@@ -21,12 +21,14 @@
  --r:16px;--r-sm:11px;--shadow:0 1px 2px #0f2f4a0d,0 8px 24px #0f2f4a12;--shadow-lg:0 12px 40px #0f2f4a2b;
  --ease:cubic-bezier(.2,.8,.2,1);
 }
-@media(prefers-color-scheme:dark){:root{
+/* المظهر الداكن يُفعَّل من زر المظهر فقط؛ النموذج يفتح دائماً بالمظهر الفاتح. */
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;
  --bg:#0b1724;--card:#112233;--line:#1f3449;--line-2:#2c4560;--text:#e6eef6;--muted:#9fb2c5;--soft:#0f1e2e;
  --blue:#4ea1e6;--blue-600:#3a8fd6;--blue-50:#12304a;--blue-100:#1a3d5d;
  --ok:#4cc38a;--ok-50:#0f2e22;--warn:#f0b44c;--warn-50:#2d2410;--err:#ff7b7b;--err-50:#341617;--new:#b392f0;--new-50:#2a1f3f;
  --shadow:0 1px 2px #0006,0 8px 24px #0005;--shadow-lg:0 12px 40px #0008;
-}}
+}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;font-family:IBM,Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;-webkit-tap-highlight-color:transparent}
@@ -177,7 +179,7 @@ p{margin:0}.muted{color:var(--muted);font-size:14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chipf{min-height:38px;border:1.5px solid var(--line-2);background:var(--card);border-radius:999px;padding:4px 13px;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
 .chipf[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
-@media(prefers-color-scheme:dark){.chipf[aria-pressed=true]{background:var(--blue);border-color:var(--blue)}}
+:root[data-theme=dark] .chipf[aria-pressed=true]{background:var(--blue);border-color:var(--blue)}
 .chipf .n{background:#0001;border-radius:999px;padding:0 7px;font-size:12px;font-variant-numeric:tabular-nums}
 .chipf[aria-pressed=true] .n{background:#fff3}
 
@@ -202,7 +204,7 @@ p{margin:0}.muted{color:var(--muted);font-size:14px}
 .tag.new{background:var(--new-50);border-color:transparent;color:var(--new)}
 .tag.ok{background:var(--ok-50);border-color:transparent;color:var(--ok)}
 .tag.gold{background:#c9a24a22;border-color:transparent;color:#8a6a1c}
-@media(prefers-color-scheme:dark){.tag.gold{color:var(--gold-soft)}}
+:root[data-theme=dark] .tag.gold{color:var(--gold-soft)}
 .chev{color:var(--muted);transition:transform .3s var(--ease)}
 .mcard.open .chev{transform:rotate(180deg)}
 .mbody{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s var(--ease)}
@@ -314,7 +316,7 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
- <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+ <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2"/></symbol>
  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -340,6 +342,7 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
   <img src="/assets/camp-logo.webp" alt="شعار المخيم" width="46" height="46">
   <div class="t"><b>إدارة مخيم أبو عريبان</b><span>خدمة تحديث بيانات الأسر المسجلة</span></div>
   <div id="sessionChip" class="chip-session" role="timer" aria-live="off" hidden title="الوقت المتبقي للجلسة"><svg class="i sm"><use href="#i-clock"/></svg><span id="sessionLeft">--:--</span></div>
+  <button type="button" class="icon-btn" id="themeBtn" aria-label="تبديل المظهر: داكن" title="المظهر الداكن"><svg class="i"><use href="#i-moon"/></svg></button>
   <button type="button" class="icon-btn" id="logoutBtn" hidden aria-label="إنهاء الجلسة" title="إنهاء الجلسة"><svg class="i"><use href="#i-logout"/></svg></button>
 </div></header>
 
@@ -473,6 +476,11 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
 'use strict';
 /* ===================== ثوابت ومخطط الحقول ===================== */
 const $=id=>document.getElementById(id);
+/* المظهر: فاتح عند الفتح دائماً، والاختيار يبقى طوال هذه الزيارة فقط. */
+(()=>{const r=document.documentElement,b=$('themeBtn'),tc=document.querySelector('meta[name=theme-color]');const tcLight=tc?.content;
+ const apply=t=>{if(t==='dark')r.dataset.theme='dark';else delete r.dataset.theme;b.querySelector('use').setAttribute('href',t==='dark'?'#i-sun':'#i-moon');b.setAttribute('aria-label','تبديل المظهر: '+(t==='dark'?'فاتح':'داكن'));b.title=t==='dark'?'المظهر الفاتح':'المظهر الداكن';if(tc)tc.content=t==='dark'?'#0b1724':tcLight};
+ let t='light';try{t=sessionStorage.getItem('updateTheme')||'light'}catch{}apply(t);
+ b.onclick=()=>{t=r.dataset.theme==='dark'?'light':'dark';apply(t);try{sessionStorage.setItem('updateTheme',t)}catch{}};})();
 const KEY='familyUpdateSession', DRAFT='familyUpdateDraft:';
 const YESNO=['نعم','لا'];
 const HEAD_REL='رب الأسرة';
