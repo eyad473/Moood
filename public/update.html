@@ -492,7 +492,8 @@ const FAMILY=[
  // نفس خيارات المنظومة ونموذج تسجيل الأسرة
  ['حالة المسكن الأصلي',{options:['هدم كلي','هدم جزئي','ضرر كلي','ضرر جزئي','سليم']}],
  ['نوع السكن الحالي',{options:['خيمة','منزل','منزل مستأجر','منزل مستضيف']}],
- ['العنوان',{wide:true,important:true,placeholder:'المنطقة، الشارع، أقرب معلم'}],
+ // العنوان تحدده الإدارة: يظهر للأسرة للاطلاع فقط، والخادم يتجاهل أي تعديل عليه.
+ ['العنوان',{wide:true,readonly:true}],
  ['ملاحظات الأسرة',{kind:'textarea',wide:true}]
 ];
 const PERSON=[
@@ -1180,7 +1181,7 @@ function updateOverview(){
  const items=[[st.live.length,'أفراد'],[st.males,'ذكور'],[st.females,'إناث'],[st.kids,'أطفال']];
  $('stats').replaceChildren(...items.map(([n,l])=>{const d=el('div',undefined,'stat');d.append(el('b',String(n)),el('span',l));return d}));
  // الاكتمال
- const famKeys=['رقم الجوال','العنوان','المحافظة الأصلية'];
+ const famKeys=['رقم الجوال','المحافظة الأصلية'];
  const memKeys=PERSON.filter(([,o])=>o?.important).map(([k])=>k);
  let total=famKeys.length,filled=famKeys.filter(k=>!blank(sv(S.familyView,k))).length;
  st.live.forEach(d=>{total+=memKeys.length;filled+=memKeys.filter(k=>!blank(sv(d,k))).length});
