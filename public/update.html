@@ -468,8 +468,6 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
   <div class="actions"><button type="button" class="btn ghost" id="dlgNo">إلغاء</button><button type="button" class="btn" id="dlgYes">موافق</button></div>
 </dialog>
 
-<datalist id="dl-home"><option value="سليم"><option value="متضرر جزئياً"><option value="متضرر بشكل بليغ"><option value="مدمر كلياً"></datalist>
-<datalist id="dl-current"><option value="خيمة"><option value="كرفان"><option value="غرفة مستأجرة"><option value="لدى أقارب"><option value="مركز إيواء"><option value="منزل"></datalist>
 
 <script>
 (()=>{
@@ -491,8 +489,9 @@ const FAMILY=[
  ['رقم الجوال',{kind:'tel',important:true,v:'phone',hint:'مثال: 0591234567'}],
  ['رقم جوال بديل',{kind:'tel',v:'phone'}],
  ['المحافظة الأصلية',{options:['محافظة شمال غزة','محافظة غزة','محافظة الوسطى','محافظة خانيونس','محافظة رفح']}],
- ['حالة المسكن الأصلي',{list:'dl-home',placeholder:'اختر أو اكتب'}],
- ['نوع السكن الحالي',{list:'dl-current',placeholder:'اختر أو اكتب'}],
+ // نفس خيارات المنظومة ونموذج تسجيل الأسرة
+ ['حالة المسكن الأصلي',{options:['هدم كلي','هدم جزئي','ضرر كلي','ضرر جزئي','سليم']}],
+ ['نوع السكن الحالي',{options:['خيمة','منزل','منزل مستأجر','منزل مستضيف']}],
  ['العنوان',{wide:true,important:true,placeholder:'المنطقة، الشارع، أقرب معلم'}],
  ['ملاحظات الأسرة',{kind:'textarea',wide:true}]
 ];
@@ -539,6 +538,19 @@ const icon=(name,cls='sm')=>{const s=document.createElementNS('http://www.w3.org
 const variant=k=>k.replace('؟','?');
 const valueOf=(data,k)=>data?.[k]??data?.[variant(k)]??'';
 const sv=(data,k)=>String(valueOf(data,k)??'');
+// الجنس كما هو مكتوب في السجلات قد يأتي بصيغ مختلفة (انثى، أنثي…)؛ وإن كان فارغاً يُستدل عليه من صلة القرابة.
+const FEMALE_REL=['زوجة','ابنة','أم','أخت','جدة','حفيدة','حماة','ربة الأسرة'],MALE_REL=['رب الأسرة','زوج','ابن','أب','أخ','جد','حفيد','حما'];
+function genderNorm(v){
+ const t=String(v??'').trim().replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه');
+ if(['انثي','انثا','انتي','female','f','ا'].includes(t.toLowerCase()))return 'أنثى';
+ if(['ذكر','male','m','ذ'].includes(t.toLowerCase()))return 'ذكر';
+ return String(v??'').trim();
+}
+function genderOf(d){
+ const g=genderNorm(sv(d,'الجنس'));if(g==='أنثى'||g==='ذكر')return g;
+ const rel=sv(d,'صلة القرابة').trim();
+ return FEMALE_REL.includes(rel)?'أنثى':MALE_REL.includes(rel)?'ذكر':'';
+}
 const blank=v=>String(v??'').trim()==='';
 /* الإدارة تسجّل أحياناً فرداً بنقطة «.» مكان بياناته حتى يكون عدد أفراد الأسرة صحيحاً.
    هذا المكان لفرد حقيقي من الأسرة: نعرضه فارغاً لتكتب الأسرة بياناته فيه، فتحلّ بياناته محل النقطة بعد الاعتماد. */
@@ -730,7 +742,7 @@ async function openData(){
  $('records').replaceChildren(...Array.from({length:3},()=>el('div',undefined,'skeleton')));
  const d=await api('/family-updates/data');
  if(!Array.isArray(d.records)||!d.records.length)throw Error('تعذر العثور على بيانات الأسرة.');
- S.records=d.records.map(r=>{const o=undot(r.data||{});delete o['داخل/خارج المخيم'];return {recordId:String(r.recordId),original:o,data:{...o},remove:false,stash:{},placeholder:isPlaceholder(r.data||{})}});
+ S.records=d.records.map(r=>{const o=undot(r.data||{});delete o['داخل/خارج المخيم'];if(o['الجنس']!=null){const g=genderNorm(o['الجنس']);if(g==='أنثى'||g==='ذكر')o['الجنس']=g}return {recordId:String(r.recordId),original:o,data:{...o},remove:false,stash:{},placeholder:isPlaceholder(r.data||{})}});
  S.additions=[];S.familyEdits={};S.pending=d.pendingRequest||null;
  const headRec=S.records.find(r=>sv(r.original,'صلة القرابة')===HEAD_REL)||S.records[0];
  S.headId=headRec.recordId;
@@ -1141,7 +1153,7 @@ function onAnyChange(card){
 
 function memberStats(){
  const live=[...S.records.filter(r=>!r.remove).map(r=>r.data),...S.additions.map(a=>a.data)];
- const males=live.filter(d=>sv(d,'الجنس')==='ذكر').length,females=live.filter(d=>sv(d,'الجنس')==='أنثى').length;
+ const males=live.filter(d=>genderOf(d)==='ذكر').length,females=live.filter(d=>genderOf(d)==='أنثى').length;
  const kids=live.filter(d=>{const a=age(sv(d,'تاريخ الميلاد'))??d['العمر التقريبي'];return a!==''&&a!=null&&Number(a)<18}).length;
  const health=live.filter(d=>HEALTH.some(([k,o])=>o?.flag&&sv(d,k)==='نعم')).length;
  return {live,males,females,kids,health};
