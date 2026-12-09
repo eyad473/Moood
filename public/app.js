@@ -5168,7 +5168,7 @@ async function renderFamilyIntake(){
  const refresh=document.getElementById("familyIntakeRefresh");refresh.onclick=renderFamilyIntake;
  const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
  try{
-  const {render}=await import("./scripts/family-intake.js?v=94");
+  const {render}=await import("./scripts/family-intake.js?v=95");
   if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
  }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
 }

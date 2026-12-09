@@ -14,7 +14,9 @@ const yes=v=>v===true||v==='نعم'||v==='yes'||v==='true';
 const show=v=>typeof v==='boolean'?(v?'نعم':'لا'):String(v);
 const refOf=id=>String(id||'').replaceAll('-','').slice(0,12).toUpperCase().match(/.{1,4}/g)?.join('-')||'';
 const createdOf=r=>Number(r.created_at||r.createdAt||r.submitted_at||r.submittedAt||0)||0;
-const nameOf=r=>r.head_name||r.headName||'طلب تسجيل أسرة';
+const refText=r=>r?.reference?String(r.reference):refOf(r?.id);
+const nameOf=r=>r.head_name||r.headName||'طلب رقم '+refText(r);
+const decidedOf=r=>Number(r.decided_at||r.decidedAt||0)||0;
 const countOf=r=>Number(r.member_count??r.memberCount??0)||0;
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
 function ageOf(p){
@@ -37,7 +39,7 @@ export async function render(root,api,active,reload,afterApprove){
  const sla=$('div',undefined,'fx-sla');
  /* ---- الأدوات ---- */
  const tools=$('div',undefined,'fx-tools');
- const sb=$('label',undefined,'fx-search');const search=$('input','','',{type:'search',placeholder:'ابحث باسم رب الأسرة أو رقم المرجع','aria-label':'بحث في طلبات التسجيل'});sb.append(ic('search'),search);
+ const sb=$('label',undefined,'fx-search');const search=$('input','','',{type:'search',placeholder:'ابحث بالاسم أو رقم الهوية أو رقم الطلب أو الجوال','aria-label':'بحث في طلبات التسجيل'});sb.append(ic('search'),search);
  const sort=$('select','','fx-select',{'aria-label':'ترتيب'});[['oldest','الأقدم أولاً'],['newest','الأحدث أولاً'],['size','الأكبر عدداً']].forEach(([v,l])=>{const o=$('option',l);o.value=v;sort.append(o)});
  sort.onchange=()=>{S.sort=sort.value;draw()};
  tools.append(sb,sort);
@@ -68,7 +70,7 @@ export async function render(root,api,active,reload,afterApprove){
  }
  function filtered(){
   let l=S.requests.filter(r=>inFilter(r,S.filter));
-  if(S.query)l=l.filter(r=>norm(nameOf(r)+' '+refOf(r.id)+' '+r.id).includes(S.query));
+  if(S.query)l=l.filter(r=>norm([nameOf(r),refText(r),refOf(r.id),r.id,r.head_identity,r.phone].filter(Boolean).join(' ')).includes(S.query));
   l.sort(S.sort==='newest'?(a,b)=>createdOf(b)-createdOf(a):S.sort==='size'?(a,b)=>countOf(b)-countOf(a):(a,b)=>createdOf(a)-createdOf(b));
   return l;
  }
@@ -88,10 +90,15 @@ export async function render(root,api,active,reload,afterApprove){
   const el=$('button',undefined,'fx-req s-'+(t==='pending'?'new':t==='conflict'?'reviewing':t)+(S.openId===r.id?' is-open':''),{type:'button','data-id':r.id});
   const main=$('span',undefined,'fx-req-main');
   const title=$('span',undefined,'fx-req-title');title.append($('strong',nameOf(r)),$('span',LABELS[r.status]||r.status,'fx-badge '+TONE_BADGE[t]));
-  const meta=$('span',undefined,'fx-req-meta');meta.append($('span','#'+refOf(r.id),'fx-mono'));
-  if(c){const tm=$('span',ago(c),pend&&h>72?'fx-late bad':pend&&h>24?'fx-late warn':'');tm.title=when(c);meta.append(tm)}
+  const meta=$('span',undefined,'fx-req-meta');meta.append($('span','#'+refText(r),'fx-mono'));
+  if(r.head_identity)meta.append($('span','هوية '+r.head_identity,'fx-mono'));
+  const dc=decidedOf(r);
+  if(!pend&&dc){const tm=$('span',(t==='rejected'?'رُفض ':'اعتُمد ')+ago(dc));tm.title=when(dc);meta.append(tm)}
+  else if(c){const tm=$('span',ago(c),pend&&h>72?'fx-late bad':pend&&h>24?'fx-late warn':'');tm.title=when(c);meta.append(tm)}
   const tags=$('span',undefined,'fx-req-tags');tags.append($('span',plural(countOf(r)||0,'فرد واحد','فردان','أفراد','فرداً'),'fx-tag t-u'));
   if(r.status==='conflict')tags.append($('span','هوية مسجلة مسبقاً','fx-tag t-d'));
+  if(r.classification)tags.append($('span',r.classification,'fx-tag'));
+  if(r.governorate)tags.append($('span',String(r.governorate).replace(/^محافظة\s+/,''),'fx-tag'));
   main.append(title,meta,tags);
   const go=ic('chevL',18);go.classList.add('fx-go');
   el.append($('span',initial(nameOf(r)),'fx-av'),main,go);
@@ -120,12 +127,28 @@ export async function render(root,api,active,reload,afterApprove){
    const res=await api(base+'?id='+encodeURIComponent(id));
    if(my!==tok)return;
    const status=res.status||r.status;
-   if(!res.data){dBody.replaceChildren(empt('info','تفاصيل الطلب غير متاحة من الخادم.'));return}
-   drawHead({...r,status},res.data);drawBody(res.data,status);drawFoot(r,res.data,status);
+   const info={...r,status,classification:res.classification||r.classification,decided_at:res.decidedAt||r.decided_at,reference:res.reference||r.reference};
+   if(res.summary&&!info.head_name)info.head_name=res.summary.name;
+   if(!res.data){drawHead(info);dBody.replaceChildren(summaryCard(info,res.summary,status));drawFoot(info,null,status);return}
+   drawHead(info,res.data);drawBody(res.data,status,res.source);drawFoot(info,res.data,status);
    dHead.querySelector('.fx-close')?.focus();
   }catch(e){if(my===tok){const d=empt('alert',e.message);d.classList.add('err');d.append(btn('إعادة المحاولة','primary sm',()=>openDrawer(id),'refresh'));dBody.replaceChildren(d)}}
  }
  const empt=(i,t)=>{const d=$('div',undefined,'fx-empty');d.append(ic(i,28),$('p',t));return d};
+ function summaryCard(r,sm,status){
+  const s=section('ملخص الطلب','info');
+  const g=kv({name:sm?.name||r.head_name,identity:sm?.identity||r.head_identity,phone:sm?.phone||r.phone,governorate:sm?.governorate||r.governorate,count:countOf(r)?plural(countOf(r),'فرد واحد','فردان','أفراد','فرداً'):''},{name:'رب الأسرة',identity:'رقم الهوية',phone:'الجوال',governorate:'المحافظة الأصلية',count:'عدد الأفراد'});
+  if(g)s.append(g);
+  const n=$('div',undefined,'fx-note '+(tone(status)==='rejected'?'warn':'info'));
+  n.append(ic('info'),$('span',tone(status)==='rejected'?'رُفض هذا الطلب، وحُذفت تفاصيل الأفراد من الخادم حفاظاً على الخصوصية. يمكن للأسرة تقديم طلب جديد.':'تفاصيل الأفراد غير متاحة لهذا الطلب.'));
+  const w=$('div');w.append(n,s);return w;
+ }
+ function showInSystem(r,data){
+  const id=String(data?.people?.[0]?.identity||r.head_identity||'').trim();
+  close();
+  if(typeof window.showView==='function')window.showView('families');
+  setTimeout(()=>{const q=document.getElementById('fq');if(q){q.value=id||nameOf(r);q.dispatchEvent(new Event('input',{bubbles:true}));q.scrollIntoView({block:'center'})}},120);
+ }
  function drawHead(r,data){
   const l=filtered(),i=l.findIndex(x=>x.id===S.openId);
   const nav=$('div',undefined,'fx-d-nav');
@@ -137,8 +160,10 @@ export async function render(root,api,active,reload,afterApprove){
   const id=$('div',undefined,'fx-d-id');id.append($('span',initial(name),'fx-av lg'));
   const t=$('div',undefined,'fx-grow');const h=$('h3');h.append($('span',name),$('span',LABELS[r.status]||r.status,'fx-badge '+TONE_BADGE[tone(r.status)]));
   const meta=$('div',undefined,'fx-d-meta');
-  const rc=$('button',undefined,'fx-refchip',{type:'button',title:'نسخ رقم المرجع'});rc.append($('span',refOf(r.id),'fx-mono'),ic('copy',14));rc.onclick=()=>copy(refOf(r.id),'تم نسخ رقم المرجع');
+  const rc=$('button',undefined,'fx-refchip',{type:'button',title:'نسخ رقم المرجع'});rc.append($('span','#'+refText(r),'fx-mono'),ic('copy',14));rc.onclick=()=>copy(refText(r),'تم نسخ رقم الطلب');
   meta.append(rc);if(createdOf(r))meta.append($('span','أُرسل '+ago(createdOf(r))));
+  if(terminal(r.status)&&decidedOf(r))meta.append($('span',(tone(r.status)==='rejected'?'رُفض ':'اعتُمد ')+ago(decidedOf(r))));
+  if(r.classification)meta.append($('span',r.classification));
   t.append(h,meta);id.append(t);dHead.replaceChildren(nav,id);
  }
  function kv(obj,fields){
@@ -150,9 +175,10 @@ export async function render(root,api,active,reload,afterApprove){
   const s=$('section',undefined,'fx-sec '+(cls||''));const h=$('header');const iw=$('span',undefined,'fx-sec-ic');iw.append(ic(icon,16));h.append(iw,$('h4',title));
   if(count!=null)h.append($('span',String(count),'fx-count'));s.append(h);return s;
  }
- function drawBody(data,status){
+ function drawBody(data,status,source){
   const people=data.people||[],fam=data.family||{};
   const nodes=[];
+  if(source==='mood'){const n=$('div',undefined,'fx-note ok');n.append(ic('check'),$('span','الأسرة مسجلة في المنظومة. البيانات المعروضة مأخوذة من سجلات المنظومة الحالية.'));nodes.push(n)}
   // ملخص الأسرة
   const ages=people.map(ageOf).filter(a=>a!=null);
   const males=people.filter(p=>p.gender==='ذكر').length,females=people.filter(p=>p.gender==='أنثى').length;
@@ -194,7 +220,10 @@ export async function render(root,api,active,reload,afterApprove){
   dFoot.replaceChildren();
   const path=base+'?id='+encodeURIComponent(r.id);
   if(terminal(status)){
-   if(tone(status)==='approved')dFoot.append($('span','الطلب مقبول. إن لم تظهر الأسرة في المنظومة على هذا الجهاز:','fx-muted sm fx-grow'),btn('تحديث الأسرة في المنظومة','ghost',async e=>{const b=e.currentTarget;busy(b,true);try{await afterApprove(data,r.id);toast('تم تحديث الأسرة والإحصائيات','ok')}catch(err){toast(err.message,'error')}finally{busy(b,false)}},'sync'));
+   if(tone(status)==='approved'){
+    dFoot.append(btn('عرض الأسرة في المنظومة','ok',()=>showInSystem(r,data),'users'));
+    if(data?.people?.length)dFoot.append(btn('تحديث الأسرة على هذا الجهاز','ghost',async e=>{const b=e.currentTarget;busy(b,true);try{await afterApprove(data,r.id);toast('تم تحديث الأسرة والإحصائيات','ok')}catch(err){toast(err.message,'error')}finally{busy(b,false)}},'sync'));
+   }
    else dFoot.append($('span','تمت معالجة هذا الطلب بالرفض.','fx-muted sm'));
    return;
   }
@@ -220,7 +249,7 @@ export async function render(root,api,active,reload,afterApprove){
     await api(path,{method:'POST',body:JSON.stringify({decision:'approve',classification:cls})});
     stage=1;pr.step(1);await afterApprove(data,r.id);
     stage=2;pr.step(2);await refresh(r.id);
-    pr.finish('تم تسجيل الأسرة وتحديث الإحصائيات بنجاح.');
+    pr.finish('تم تسجيل الأسرة وتحديث الإحصائيات بنجاح. افتح «عرض الأسرة في المنظومة» للتأكد.');
    }catch(e){
     pr.finish(stage?`تم إرسال الاعتماد، لكن لم يتأكد ظهور السجلات: ${e.message} افتح الطلب واضغط «تحديث الأسرة في المنظومة».`:e.message,{failedAt:stage});
     refresh(r.id).catch(()=>{});
@@ -238,5 +267,5 @@ export async function render(root,api,active,reload,afterApprove){
  draw();
  root.replaceChildren(wrap);
  // تنظيف اللوحة عند مغادرة الصفحة أو إعادة الرسم
- const watch=setInterval(()=>{if(!wrap.isConnected){clearInterval(watch);drawer.remove();scrim.remove()}},5000);
+ const watch=setInterval(()=>{if(!wrap.isConnected){clearInterval(watch);document.removeEventListener('keydown',keys);drawer.remove();scrim.remove()}},400);
 }
