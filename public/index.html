@@ -425,6 +425,11 @@ html body #toast,html body #toast.show{pointer-events:none!important}
     frame=requestAnimationFrame(tick);
   };
   frame=requestAnimationFrame(tick);
+  /* The splash must really be on screen before the app starts its heavy work, otherwise a phone can do all the work before
+     its first frame and the user sees a blank screen and then the app. rAF runs just before a paint; the timeout after it runs once that paint is done. */
+  let shownAt=0;
+  window.mooodStartupPainted=new Promise(res=>{const ok=()=>{if(!shownAt)shownAt=performance.now();res()};requestAnimationFrame(()=>setTimeout(ok,0));setTimeout(ok,1500)});
+  const MIN_VISIBLE=reduce?0:850;
   let statusTimer=0;
   const setStatus=t=>{if(!t||t===text)return;text=t;clearTimeout(statusTimer);status.style.opacity="0";statusTimer=setTimeout(()=>{status.textContent=text;status.style.opacity="1"},120)};
   window.mooodStartupStep=(n,t)=>{
@@ -471,10 +476,13 @@ html body #toast,html body #toast.show{pointer-events:none!important}
     setTimeout(leave,reduce?0:180);
   };
   window.finishMooodStartup=()=>{
-    if(done)return;done=true;clearTimeout(timer);clearInterval(tipTimer);
-    if(reduce||document.hidden){finishPaint();return}
-    cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);
-    setTimeout(finishPaint,900); // safety net if frames are throttled
+    if(done)return;clearTimeout(timer);clearInterval(tipTimer);
+    if(reduce||document.hidden){done=true;finishPaint();return}
+    // Stay up long enough to be seen and for the bar to glide to 100%, instead of flashing past.
+    window.mooodStartupPainted.then(()=>{
+      const wait=Math.max(0,shownAt+MIN_VISIBLE-350-performance.now());
+      setTimeout(()=>{done=true;cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);setTimeout(finishPaint,1200)},wait);
+    });
   };
 })();
 </script>
@@ -2301,7 +2309,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=112"></script>
+<script src="./app.js?v=113"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
