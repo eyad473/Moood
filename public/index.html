@@ -9,10 +9,10 @@
 <style id="moood-startup-style">
 html.moood-booting,html.moood-booting body{margin:0;min-height:100%;overflow:hidden;background:#0b1422}
 html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
-#abu-startup{--su-g:#3ccf91;--su-b:#3b82f6;position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:28px 22px calc(22px + env(safe-area-inset-bottom));overflow:hidden;background:radial-gradient(120% 80% at 50% 0%,#14284a 0%,#0b1422 58%,#070d17 100%);color:#fff;text-align:center;direction:rtl;font-family:'IBM Plex Sans Arabic',Cairo,Tajawal,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;transition:opacity .45s ease,transform .5s cubic-bezier(.2,.8,.2,1),filter .45s ease}
+#abu-startup{--su-g:#3ccf91;--su-b:#3b82f6;position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:28px 22px calc(22px + env(safe-area-inset-bottom));overflow:hidden;background:radial-gradient(120% 80% at 50% 0%,#14284a 0%,#0b1422 58%,#070d17 100%);color:#fff;text-align:center;direction:rtl;font-family:'IBM Plex Sans Arabic',Cairo,Tajawal,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;transition:opacity .34s ease,transform .36s cubic-bezier(.2,.8,.2,1)}
 #abu-startup *{box-sizing:border-box}
 #abu-startup[hidden],#abu-startup [hidden]{display:none!important}
-#abu-startup.su-leave{opacity:0;transform:scale(1.06);filter:blur(6px);pointer-events:none}
+#abu-startup.su-leave{opacity:0;transform:scale(1.04);pointer-events:none}
 .su-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .su-bg i{position:absolute;width:62vmax;height:62vmax;border-radius:50%;filter:blur(70px);opacity:.42;will-change:transform;transition:translate .6s ease-out}
 .su-bg i:nth-child(1){background:#1d4ed8;top:-30vmax;right:-22vmax;animation:su-drift1 14s ease-in-out infinite alternate}
@@ -53,10 +53,12 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 .su-meter-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:9px;font-size:.88rem}
 #abu-startup-state{margin:0;color:#dbe5f2;font-weight:600;text-align:start;min-height:1.4em;transition:opacity .2s}
 #su-pct{color:var(--su-g);font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;min-width:3.2em;text-align:end}
-.abu-startup-progress{position:relative;height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
-.abu-startup-progress span{position:absolute;inset:0 0 0 auto;width:0;border-radius:inherit;background:linear-gradient(270deg,#3ccf91,#3b82f6);box-shadow:0 0 14px rgba(60,207,145,.6)}
-.abu-startup-progress span::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(100%);animation:su-shine 1.4s ease-in-out infinite}
-@keyframes su-shine{to{transform:translateX(-100%)}}
+.abu-startup-progress{position:relative;height:8px;border-radius:99px;background:rgba(255,255,255,.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.35);overflow:hidden;isolation:isolate}
+.abu-startup-progress span{position:absolute;inset:0;border-radius:inherit;clip-path:inset(0 0 0 100% round 99px);background:linear-gradient(270deg,#3ccf91 0%,#22c3b0 45%,#3b82f6 100%);box-shadow:0 0 16px rgba(60,207,145,.55)}
+.abu-startup-progress::after{content:"";position:absolute;top:0;bottom:0;right:0;width:34%;pointer-events:none;background:linear-gradient(270deg,transparent,rgba(255,255,255,.32),transparent);transform:translateX(110%);will-change:transform;animation:su-sweep 1.5s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes su-sweep{to{transform:translateX(-310%)}}
+.su-ready .abu-startup-progress span{background:#3ccf91;box-shadow:0 0 22px rgba(60,207,145,.9);transition:background .25s,box-shadow .25s}
+.su-ready .abu-startup-progress::after{opacity:0}
 .su-steps{list-style:none;margin:16px 0 0;padding:0;display:flex;justify-content:space-between;gap:6px;font-size:.76rem;color:#6f86a4}
 .su-steps li{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;transition:color .3s}
 .su-steps i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:1.5px solid rgba(255,255,255,.16);transition:all .35s cubic-bezier(.3,1.4,.5,1)}
@@ -71,7 +73,8 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 .su-net{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:5px 12px;border-radius:99px;background:rgba(245,158,11,.12);color:#fcd34d;font-size:.78rem}
 .su-net::before{content:"";width:7px;height:7px;border-radius:50%;background:#f59e0b}
 #abu-startup-retry{margin-top:20px;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:14px;background:linear-gradient(135deg,#3ccf91,#059669);color:#04261a;font-weight:700;text-decoration:none;box-shadow:0 10px 24px rgba(5,150,105,.35)}
-#abu-startup.su-error .su-orbit,#abu-startup.su-error .abu-startup-progress span::after{display:none}
+#abu-startup.su-error .su-orbit,#abu-startup.su-error .abu-startup-progress::after{display:none}
+#abu-startup.su-error .abu-startup-progress span{background:#f59e0b;box-shadow:none}
 #abu-startup.su-error .su-ring .su-bar{stroke:#f59e0b;filter:none}
 @media(max-height:620px){.su-tip{display:none}.su-logo,.su-tilt,.su-ring{width:120px;height:120px}.abu-startup-logo{width:86px;height:86px;border-radius:22px}}
 @media(prefers-reduced-motion:reduce){#abu-startup *,#abu-startup{animation:none!important;transition:none!important}}
@@ -394,25 +397,41 @@ html body #toast,html body #toast.show{pointer-events:none!important}
   const $=id=>document.getElementById(id);
   const screen=$("abu-startup"),status=$("abu-startup-state"),bar=$("su-bar"),ring=$("su-ring-bar"),pct=$("su-pct"),retry=$("abu-startup-retry"),steps=[...$("su-steps").children],tip=$("su-tip"),logo=$("su-logo"),tilt=$("su-tilt"),net=$("su-net");
   const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,C=427.26;
-  // Each stage fills the bar up to its cap; the bar creeps toward the cap while the stage runs.
-  const caps=[38,72,94,100];
-  let stage=0,shown=0,target=6,done=false,frame=0,last=performance.now();
-  const paint=v=>{const p=Math.round(v);bar.style.width=v+"%";ring.style.strokeDashoffset=String(C*(1-v/100));pct.textContent=p+"%";screen.setAttribute("aria-valuenow",String(p))};
+  /* Real startup stages. Each one owns a slice of the bar and ends at its cap:
+     0 interface 0→22 · 1 session 22→40 · 2 data 40→62 · 3 display 62→86 · 4 tools 86→97 · finish 100.
+     Inside a stage the bar eases toward the cap but never reaches it, so it only gets there when the stage is really done. */
+  const caps=[22,40,62,86,97],labels=["جارٍ تحميل الواجهة…","جارٍ التحقق من الجلسة…","جارٍ قراءة البيانات المحفوظة…","جارٍ عرض البيانات…","جارٍ تجهيز الأدوات…"];
+  // The four dots under the bar are done once the bar passes their boundary, never earlier.
+  const dots=[22,40,97,100];
+  let stage=0,floor=0,target=3,shown=0,done=false,ready=false,frame=0,last=0,painted=-1,dotState="",text=labels[0];
+  const clamp=v=>v<0?0:v>100?100:v;
+  const paint=v=>{
+    const q=Math.round(v*10)/10;if(q===painted)return;painted=q;
+    bar.style.clipPath=`inset(0 0 0 ${100-q}% round 99px)`;ring.style.strokeDashoffset=String(C*(1-q/100));
+    const p=Math.floor(v>=99.5?100:v);pct.textContent=p+"%";screen.setAttribute("aria-valuenow",String(p));
+    const n=dots.findIndex(d=>v<d-.01),k=n<0?4:n,st=dots.map((_,i)=>i<k?"ok":i===k?"run":"").join();
+    if(st!==dotState){dotState=st;steps.forEach((li,i)=>li.className=i<k?"ok":i===k?"run":"")}
+  };
   const tick=now=>{
-    const dt=Math.min(64,now-last);last=now;
-    if(!done){const cap=caps[stage]-2;target=Math.min(cap,target+(cap-target)*dt/1600)}
-    shown+= (target-shown)*Math.min(1,dt/(reduce?16:done?70:140));
-    if(Math.abs(target-shown)<.05)shown=target;
+    if(!last)last=now;
+    const dt=Math.max(0,Math.min(250,now-last));last=now; // rAF time can be behind performance.now(); never let it run backwards
+    if(done)target=100;
+    else{const cap=caps[stage]-1.2;target=Math.max(target,floor);target+=(cap-target)*(1-Math.exp(-dt/(stage===1?1400:900)));}
+    const tau=reduce?1:done?70:110;
+    shown=clamp(Math.max(shown,shown+(target-shown)*(1-Math.exp(-dt/tau)))); // monotonic: the bar never goes back
+    if(target-shown<.04)shown=target;
     paint(shown);
-    if(!(done&&shown>=99.95))frame=requestAnimationFrame(tick);
+    if(done&&shown>=99.95){finishPaint();return}
+    frame=requestAnimationFrame(tick);
   };
   frame=requestAnimationFrame(tick);
-  const setStatus=text=>{if(text&&status.textContent!==text){status.style.opacity="0";setTimeout(()=>{status.textContent=text;status.style.opacity="1"},140)}};
-  const markSteps=n=>steps.forEach((li,i)=>li.className=i<n?"ok":i===n?"run":"");
-  window.mooodStartupStep=(n,text)=>{
-    if(done||screen.hidden||n<=stage&&!text)return;
-    stage=Math.max(stage,Math.min(n,2));target=Math.max(target,caps[stage-1]||target);
-    markSteps(stage);setStatus(text);
+  let statusTimer=0;
+  const setStatus=t=>{if(!t||t===text)return;text=t;clearTimeout(statusTimer);status.style.opacity="0";statusTimer=setTimeout(()=>{status.textContent=text;status.style.opacity="1"},120)};
+  window.mooodStartupStep=(n,t)=>{
+    n=Math.max(0,Math.min(caps.length-1,n|0));
+    if(done||screen.hidden||n<stage)return;
+    if(n>stage){floor=caps[stage];stage=n;target=Math.max(target,floor)}
+    setStatus(t||labels[stage]);
   };
   // Tips rotate under the card.
   const tips=["تلميح: ابحث عن أي أسرة برقم الهوية أو رقم الجوال من «البحث».","تلميح: من «سلة المهملات» تسترجع ما حذفته أو تحذفه نهائياً.","تلميح: التعديلات تُحفظ على الجهاز أولاً ثم تُرفع للسحابة تلقائياً.","تلميح: «طلبات تسجيل الأسر» تعرض الطلبات الجديدة بانتظار قرارك.","تلميح: اضغط على الشعار 👋"];
@@ -420,8 +439,8 @@ html body #toast,html body #toast.show{pointer-events:none!important}
   tip.textContent=tips[0];
   // Interaction: the logo follows the pointer or the phone's tilt, and bounces when tapped.
   if(!reduce){
-    const blobs=[...screen.querySelectorAll(".su-bg i")];
-    const lean=(x,y)=>{tilt.style.transform=`rotateY(${x*14}deg) rotateX(${-y*14}deg)`;blobs.forEach((b,i)=>b.style.translate=`${x*(i+1)*14}px ${y*(i+1)*14}px`)};
+    const blobs=[...screen.querySelectorAll(".su-bg i")];let lx=0,ly=0,lf=0;
+    const lean=(x,y)=>{lx=x;ly=y;if(lf)return;lf=requestAnimationFrame(()=>{lf=0;tilt.style.transform=`rotateY(${lx*14}deg) rotateX(${-ly*14}deg)`;blobs.forEach((b,i)=>b.style.translate=`${lx*(i+1)*14}px ${ly*(i+1)*14}px`)})};
     screen.addEventListener("pointermove",e=>lean(e.clientX/innerWidth*2-1,e.clientY/innerHeight*2-1),{passive:true});
     screen.addEventListener("pointerleave",()=>lean(0,0));
     addEventListener("deviceorientation",e=>{if(e.gamma==null||screen.hidden)return;lean(Math.max(-1,Math.min(1,e.gamma/30)),Math.max(-1,Math.min(1,(e.beta-45)/30)))},{passive:true});
@@ -431,7 +450,7 @@ html body #toast,html body #toast.show{pointer-events:none!important}
   const online=()=>{net.hidden=navigator.onLine};online();addEventListener("online",online);addEventListener("offline",online);
   const showRetry=message=>{
     if(screen.hidden||done)return;
-    screen.classList.add("su-error");status.textContent=message;retry.hidden=false;
+    screen.classList.add("su-error");status.textContent=text=message;retry.hidden=false;
   };
   const timer=setTimeout(()=>showRetry("استغرق فتح التطبيق وقتًا أطول من المعتاد."),20000);
   window.addEventListener("error",event=>{
@@ -440,16 +459,22 @@ html body #toast,html body #toast.show{pointer-events:none!important}
       showRetry("تعذّر تحميل التطبيق. حاول فتح الموقع مجددًا.");
     }
   },true);
-  window.finishMooodStartup=()=>{
-    if(done)return;done=true;clearTimeout(timer);clearInterval(tipTimer);
-    stage=3;target=100;markSteps(4);setStatus("جاهز");screen.classList.add("su-ready");
-    cancelAnimationFrame(frame);last=performance.now();frame=requestAnimationFrame(tick);
+  // "Ready" shows only once the bar has really reached 100%, then the screen fades into the app.
+  const finishPaint=()=>{
+    if(ready)return;ready=true;cancelAnimationFrame(frame);paint(100);
+    screen.classList.add("su-ready");setStatus("جاهز");
     const leave=()=>{
       document.documentElement.classList.remove("moood-booting");
       screen.classList.add("su-leave");
-      setTimeout(()=>{screen.hidden=true;cancelAnimationFrame(frame)},reduce?0:520);
+      setTimeout(()=>{screen.hidden=true},reduce?0:360);
     };
-    setTimeout(leave,reduce?0:560);
+    setTimeout(leave,reduce?0:180);
+  };
+  window.finishMooodStartup=()=>{
+    if(done)return;done=true;clearTimeout(timer);clearInterval(tipTimer);
+    if(reduce||document.hidden){finishPaint();return}
+    cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);
+    setTimeout(finishPaint,900); // safety net if frames are throttled
   };
 })();
 </script>
@@ -2276,7 +2301,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=111"></script>
+<script src="./app.js?v=112"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
