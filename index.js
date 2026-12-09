@@ -1078,6 +1078,26 @@ async function trashRestore(request, env) {
   return json({ ok:true, restored:restoredIds.length, restoredIds, refused, authoritativeGeneration });
 }
 
+// Counts behind the notification badges: requests that are still waiting for a decision.
+async function adminNotificationCounts(request, env) {
+  const auth = await requirePrimaryDevice(request, env);
+  if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code || "AUTH" }, 403);
+  const out = { ok:true, familyUpdates:null, familyIntake:null };
+  try {
+    const r = await env.DB.prepare("SELECT COUNT(*) AS c FROM family_update_requests WHERE status IN ('new','reviewing')").first();
+    out.familyUpdates = Number(r?.c || 0);
+  } catch { out.familyUpdates = 0; }
+  const authorization = request.headers.get("Authorization");
+  if (env.ABU_OREIBAN_ADMIN && authorization?.startsWith("Bearer ")) {
+    try {
+      const destination = new URL("https://abu-oreiban-admin.internal/api/family-intake/mood-review");
+      const r = await env.ABU_OREIBAN_ADMIN.fetch(destination, { headers:{ Authorization:authorization, Origin:destination.origin } });
+      if (r.ok) out.familyIntake = ((await r.json()).requests || []).length;
+    } catch { /* the badge keeps its last value */ }
+  }
+  return json(out);
+}
+
 async function authoritativeSnapshot(request, env) {
   const auth = await requireDisplayOrPrimary(request, env);
   if (!auth.ok) return json({ok:false,error:auth.error,code:auth.code},auth.code==="DISPLAY_DISABLED"?403:401);
@@ -3027,6 +3047,7 @@ export default {
       if (url.pathname === "/sync/admin/recovery/restore" && request.method === "POST") return await recoveryC3Restore(request, env);
       if (url.pathname === "/sync/admin/recovery/inspect" && request.method === "POST") return await recoveryInspect(request, env);
       if (url.pathname === "/sync/admin/recovery/deleted" && request.method === "GET") return await recoveryDeletedList(request, env);
+      if (url.pathname === "/admin/notifications" && request.method === "GET") return await adminNotificationCounts(request, env);
       if (url.pathname === "/sync/admin/trash" && request.method === "GET") return await trashList(request, env);
       if (url.pathname === "/sync/admin/trash/purge" && request.method === "POST") return await trashPurge(request, env);
       if (url.pathname === "/sync/admin/trash/restore" && request.method === "POST") return await trashRestore(request, env);

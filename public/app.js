@@ -113,7 +113,6 @@ function toast(msg){
   zIndex:"2147483647",pointerEvents:"auto"
  });
  t.classList.add("show");
- t.title="اضغط على الإشعار لإغلاقه";
  if(!t.dataset.dismissBound){t.addEventListener("click",()=>{clearTimeout(window.__toastTimer);t.classList.remove("show")});t.dataset.dismissBound="1";}
  clearTimeout(window.__toastTimer);
  // At least 5 seconds, with extra reading time for longer messages (max 14 s).
@@ -2260,11 +2259,14 @@ function runSmartDedup(reason="auto"){
 
 function syncRecordId(r,fallbackIndex){if(!r.__syncId){const base=[r["رقم هوية الأسرة"]||"",r["رقم هوية الفرد"]||"",r["اسم الفرد"]||"",fallbackIndex].join("|");let h=2166136261;for(let i=0;i<base.length;i++){h^=base.charCodeAt(i);h=Math.imul(h,16777619)}r.__syncId="r-"+(h>>>0).toString(16)+"-"+fallbackIndex}return r.__syncId}
 function syncNormalizeRows(rows){return (Array.isArray(rows)?rows:[]).map((r,i)=>{if(r&&typeof r==="object")syncRecordId(r,i);return r}).filter(Boolean)}
+// Updates versions in memory; syncPush saves them once when the upload finishes.
+let syncVersionsDirty=false;
 function syncAdoptVersions(pairs){
   const versions=new Map(pairs);if(!versions.size)return;
-  let changed=false;
-  for(const rows of [data,syncShadow])for(const row of rows){const v=versions.get(row?.__syncId);if(v&&Number(row.__syncVersion||0)!==v){row.__syncVersion=v;changed=true}}
-  if(!changed)return;
+  for(const rows of [data,syncShadow])for(const row of rows){const v=versions.get(row?.__syncId);if(v&&Number(row.__syncVersion||0)!==v){row.__syncVersion=v;syncVersionsDirty=true}}
+}
+function syncSaveVersions(){
+  if(!syncVersionsDirty)return;syncVersionsDirty=false;
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}catch(e){console.warn("تعذر حفظ أرقام الإصدارات محلياً",e)}
 }
 function syncComparable(r){const x={};for(const k of COLUMNS)if(k!=="#")x[k]=r?.[k]??"";return JSON.stringify(x)}
@@ -2466,6 +2468,7 @@ async function syncPush({pendingRebuilt=false}={}){
     syncSavePending([]);
     await syncFlushPending();
   }
+  syncSaveVersions();
   await syncFlushPending();
   return {accepted,total:originalTotal,remaining:pending.length,conflicts};
 }
@@ -2700,6 +2703,7 @@ async function syncOnlineReconcile(reason="auto"){
       let pushed=null, pushError=null;
       try{pushed=await syncPush({pendingRebuilt:true});}
       catch(e){pushError=e;console.warn("D3 push failed; safe add-only pull still attempted",e);}
+      syncSaveVersions();
       if(pushed && pushed.total>0 && pushed.remaining===0){
         try{
           const h=await syncFetch("/health",{method:"GET"});__syncHealthCache=h;__syncHealthAt=Date.now();
@@ -2796,15 +2800,19 @@ function installCloudSync(){
   window.addEventListener("online",()=>syncOnlineReconcile("online"));
   window.addEventListener("offline",()=>{const n=syncLoadPending().length;if(n)toast(`⚠️ ${n} تعديل محفوظ محلياً — بانتظار عودة الإنترنت`)});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncOnlineReconcile("visible")});
-  clearInterval(syncTimer);let syncTick=0;syncTimer=setInterval(()=>{if(document.hidden)return;syncTick++;if(appReadOnly){syncOnlineReconcile("timer");}else if(syncTick%6===0){syncOnlineReconcile("timer");}},2500);
+  // Background checks wait for an idle moment so they never interrupt a tap or a scroll.
+  const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:2000}):setTimeout(fn,0);
+  clearInterval(syncTimer);let syncTick=0;syncTimer=setInterval(()=>{if(document.hidden)return;syncTick++;if(appReadOnly||syncTick%6===0)idle(()=>syncOnlineReconcile("timer"));},2500);
   setTimeout(()=>syncOnlineReconcile("startup"),700);
 }
 
 async function initDisplayAuth(){
   displayAuthLock();
   updateDisplayLoginConnection();
+  window.mooodStartupStep?.(1,"جارٍ التحقق من الجلسة…");
   try{
     const role=await fetchSyncRole(true);
+    window.mooodStartupStep?.(2,"جارٍ تجهيز البيانات…");
     if(role?.isPrimary){
       appReadOnly=false;
       document.body.classList.remove("app-read-only");
@@ -4628,6 +4636,47 @@ importOfflineCampMap=function(event){const file=event.target.files?.[0];if(!file
 })();
 
 
+/* Notification badges: one place that holds every count and paints the badges on the tabs, the
+   side menu and the «القائمة» button (their total), plus the page title. */
+window.__abuNotify=(function(){
+ const counts={support:0,familyIntake:0,familyUpdates:0},baseTitle=document.title.replace(/^\(\S+\)\s*/,'');
+ const fmt=n=>n>99?'99+':String(n);
+ const label={support:'طلب دعم جديد',familyIntake:'طلب تسجيل بانتظار القرار',familyUpdates:'طلب تحديث بانتظار القرار'};
+ function draw(el,n,text){
+  const prev=Number(el.dataset.n||0);el.dataset.n=String(n);
+  el.textContent=fmt(n);el.hidden=!n;el.setAttribute('aria-label',n+' '+text);el.title=n+' '+text;
+  if(n>prev){el.classList.remove('abu-badge-pop');void el.offsetWidth;el.classList.add('abu-badge-pop')}
+ }
+ function paint(){
+  for(const [k,n] of Object.entries(counts))document.querySelectorAll('[data-badge="'+k+'"]').forEach(el=>draw(el,n,label[k]));
+  const total=counts.support+counts.familyIntake+counts.familyUpdates;
+  document.querySelectorAll('[data-badge="total"]').forEach(el=>draw(el,total,'تنبيه بانتظار المتابعة'));
+  document.title=(total?'('+fmt(total)+') ':'')+baseTitle;
+ }
+ let polling=false;
+ async function poll(){
+  if(polling||document.hidden||navigator.onLine===false||typeof authFetch!=='function')return;
+  try{if(appReadOnly)return}catch(e){return}
+  polling=true;
+  try{
+   const r=await authFetch('/admin/notifications',{method:'GET'});
+   if(Number.isFinite(r.familyIntake))counts.familyIntake=r.familyIntake;
+   if(Number.isFinite(r.familyUpdates))counts.familyUpdates=r.familyUpdates;
+   paint();
+  }catch(e){/* keep the last known counts */}
+  finally{polling=false}
+ }
+ function init(){
+  const mb=document.getElementById('mobileDrawerOpen');
+  if(mb&&!mb.querySelector('[data-badge="total"]')){const i=document.createElement('i');i.className='abu-badge abu-badge-float';i.dataset.badge='total';i.hidden=true;i.textContent='0';mb.appendChild(i)}
+  paint();setTimeout(poll,3000);setInterval(poll,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+  window.addEventListener('online',poll);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+ return {set(k,n){counts[k]=Math.max(0,Number(n)||0);paint()},poll,paint};
+})();
+
 /* Menu entries for support inbox & camp announcements + red notification for new support requests.
    The original panels are untouched and still talk to the Worker through syncFetch; only the floating buttons are hidden. */
 (function(){
@@ -4638,8 +4687,7 @@ importOfflineCampMap=function(event){const file=event.target.files?.[0];if(!file
  const unseenList=()=>{const s=readSeen();return newTickets.filter(t=>!s.has(t))};
  function paint(){
   const n=unseenList().length;
-  document.querySelectorAll('.abu-support-badge').forEach(b=>{b.textContent=n>99?'99+':String(n);b.hidden=!n});
-  document.title=(n?'('+n+') ':'')+baseTitle;
+  window.__abuNotify?.set('support',n);
   return n;
  }
  function markSeen(list){const s=readSeen();(list||newTickets).forEach(t=>s.add(String(t)));writeSeen(s);if(list)list.forEach(t=>{if(!newTickets.includes(String(t)))newTickets.push(String(t))});lastUnseen=paint()}
@@ -4671,8 +4719,6 @@ importOfflineCampMap=function(event){const file=event.target.files?.[0];if(!file
   fn();
  });
  function init(){
-  const mb=document.getElementById('mobileDrawerOpen');
-  if(mb&&!mb.querySelector('.abu-support-badge')){const i=document.createElement('i');i.className='abu-badge abu-support-badge abu-badge-float';i.hidden=true;i.textContent='0';mb.appendChild(i)}
   paint();setTimeout(poll,2500);setInterval(()=>{if(!document.hidden)poll()},POLL_MS);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
   window.addEventListener('online',poll);
@@ -5225,6 +5271,7 @@ async function renderFamilyIntake(){
  try{
   const {render}=await import("./scripts/family-intake.js?v=95");
   if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
+  window.__abuNotify?.poll();
  }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
 }
 
@@ -5235,6 +5282,7 @@ async function renderFamilyUpdates(){
  try{
   const {render}=await import("./scripts/family-updates-admin.js?v=6");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
+  window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
 }
 
