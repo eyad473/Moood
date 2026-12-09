@@ -2686,6 +2686,8 @@ function familyUpdateCleanData(original, incoming, familyId, addition=false) {
     if(!FAMILY_UPDATE_ALLOWED_FIELDS.has(key) &&
       !/مرض|إصابة|اصابة|إعاقة|اعاقة|معاق|حامل|حمل|مرضعة|رضاعة|يرضع|صحي|health|injur|disab|pregnan|breastfeed/i.test(key)) return null;
     if(key==='رقم هوية الأسرة' || key==='رقم هوية رب الأسرة')continue;
+    // مكان الإقامة تحدده الإدارة فقط؛ أي قيمة ترسلها الأسرة تُتجاهل ويبقى المسجّل.
+    if(key==='داخل/خارج المخيم')continue;
     if(value!==null && typeof value==='object')return null;
     if(typeof value==='string' && value.length>1000)return null;
     out[key]=value;
@@ -2786,7 +2788,8 @@ async function familyUpdateData(request,env) {
   const rows=await familyUpdateRows(env,session.familyId);
   if(!rows.length)return json({ok:false,error:'تعذر العثور على بيانات الأسرة.'},404);
   const pending=await env.DB.prepare(`SELECT id,status,created_at FROM family_update_requests WHERE family_id=? AND status IN ('new','reviewing') ORDER BY created_at DESC LIMIT 1`).bind(session.familyId).first();
-  return json({ok:true,records:rows.map(r=>({...r,data:supportPublicRecord(r.data)})),pendingRequest:pending?{id:pending.id,status:pending.status,createdAt:Number(pending.created_at)}:null});
+  // «داخل/خارج المخيم» شأن إداري: لا يُرسل إلى الأسرة في نموذج التحديث.
+  return json({ok:true,records:rows.map(r=>{const data=supportPublicRecord(r.data);delete data['داخل/خارج المخيم'];return {...r,data}}),pendingRequest:pending?{id:pending.id,status:pending.status,createdAt:Number(pending.created_at)}:null});
 }
 async function familyUpdateSubmit(request,env) {
   await ensureFamilyUpdateSchema(env);
@@ -2824,6 +2827,9 @@ async function familyUpdateSubmit(request,env) {
     const data=familyUpdateCleanData({},item,session.familyId,true);
     if(!data)return json({ok:false,error:'بيانات الفرد الجديد تحتوي حقولاً غير مسموح بها أو قيماً غير صالحة.'},400);
     if(!String(data['اسم الفرد']||'').trim())return json({ok:false,error:'اسم الفرد الجديد مطلوب.'},400);
+    // الفرد الجديد يأخذ مكان إقامة أسرته كما سجّلته الإدارة.
+    const residence=(current.find(r=>supportNorm(r.data?.['صلة القرابة'])===supportNorm('رب الأسرة'))||current[0])?.data?.['داخل/خارج المخيم'];
+    if(residence)data['داخل/خارج المخيم']=residence;
     cleanAdds.push(data);
   }
   const snapshot={records:current.map(r=>({recordId:r.recordId,version:r.version,updatedAt:r.updatedAt,data:r.data}))};
