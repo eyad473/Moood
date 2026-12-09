@@ -427,9 +427,16 @@ html body #toast,html body #toast.show{pointer-events:none!important}
   frame=requestAnimationFrame(tick);
   /* The splash must really be on screen before the app starts its heavy work, otherwise a phone can do all the work before
      its first frame and the user sees a blank screen and then the app. rAF runs just before a paint; the timeout after it runs once that paint is done. */
+  /* Chrome may load the site in the background (prerender) while the address is typed, or in a tab that is not shown yet.
+     Nothing counts until the page is really on screen: only then does the splash timeline start. */
   let shownAt=0;
-  window.mooodStartupPainted=new Promise(res=>{const ok=()=>{if(!shownAt)shownAt=performance.now();res()};requestAnimationFrame(()=>setTimeout(ok,0));setTimeout(ok,1500)});
-  const MIN_VISIBLE=reduce?0:850;
+  const visible=()=>new Promise(res=>{
+    if(document.prerendering){document.addEventListener("prerenderingchange",()=>visible().then(res),{once:true});return}
+    if(document.visibilityState==="hidden"){const on=()=>{if(document.visibilityState!=="hidden"){document.removeEventListener("visibilitychange",on);res()}};document.addEventListener("visibilitychange",on);return}
+    res();
+  });
+  window.mooodStartupPainted=visible().then(()=>new Promise(res=>{const ok=()=>{if(!shownAt){shownAt=performance.now();last=0;}res()};requestAnimationFrame(()=>setTimeout(ok,0));setTimeout(ok,1200)}));
+  const MIN_VISIBLE=reduce?0:1600;
   let statusTimer=0;
   const setStatus=t=>{if(!t||t===text)return;text=t;clearTimeout(statusTimer);status.style.opacity="0";statusTimer=setTimeout(()=>{status.textContent=text;status.style.opacity="1"},120)};
   window.mooodStartupStep=(n,t)=>{
@@ -457,7 +464,7 @@ html body #toast,html body #toast.show{pointer-events:none!important}
     if(screen.hidden||done)return;
     screen.classList.add("su-error");status.textContent=text=message;retry.hidden=false;
   };
-  const timer=setTimeout(()=>showRetry("استغرق فتح التطبيق وقتًا أطول من المعتاد."),20000);
+  let timer=0;visible().then(()=>{if(!done)timer=setTimeout(()=>showRetry("استغرق فتح التطبيق وقتًا أطول من المعتاد."),20000)});
   window.addEventListener("error",event=>{
     if(event.target?.tagName==="SCRIPT"&&event.target.src.includes("/app.js?")){
       clearTimeout(timer);
@@ -477,7 +484,7 @@ html body #toast,html body #toast.show{pointer-events:none!important}
   };
   window.finishMooodStartup=()=>{
     if(done)return;clearTimeout(timer);clearInterval(tipTimer);
-    if(reduce||document.hidden){done=true;finishPaint();return}
+    if(reduce){done=true;finishPaint();return}
     // Stay up long enough to be seen and for the bar to glide to 100%, instead of flashing past.
     window.mooodStartupPainted.then(()=>{
       const wait=Math.max(0,shownAt+MIN_VISIBLE-350-performance.now());
@@ -2309,7 +2316,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=113"></script>
+<script src="./app.js?v=114"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
