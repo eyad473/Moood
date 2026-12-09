@@ -2453,6 +2453,66 @@ async function decodeFundFamily(key,reference,month){
   }catch{return null;}
 }
 
+/* ===== واتساب إيصالات المساهمات: ترتيب أرقام الأسرة وتذكّر الرقم الصحيح ===== */
+// لا توجد طريقة مجانية ومسموحة لمعرفة وجود حساب واتساب قبل فتح المحادثة، لذلك يتعلم النظام من نتيجة كل محاولة:
+// الرقم الذي نجح يُجرَّب أولًا في المرة القادمة، والرقم الذي لم يُوجد عليه حساب لا يُعاد تجريبه.
+async function kashfWhatsappSchema(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS kashf_whatsapp(family_id TEXT PRIMARY KEY,confirmed TEXT NOT NULL DEFAULT '',
+    failed TEXT NOT NULL DEFAULT '[]',updated_by TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL)`).run();
+}
+/** رقم جوال محلي من 9 خانات يبدأ بـ5، أو null. يقبل 059…، 59…، 970/972…، 00970… */
+function kashfLocalMobile(value){
+  let d=supportPhone(value);
+  if(d.startsWith('00'))d=d.slice(2);
+  if(/^(972|970)0?5\d{8}$/.test(d))d=d.slice(3);
+  if(/^05\d{8}$/.test(d))d=d.slice(1);
+  return /^5\d{8}$/.test(d)?d:null;
+}
+async function kashfWhatsappCandidates(env,familyId){
+  const result=await env.DB.prepare(`SELECT data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND data_json LIKE ? LIMIT 200`)
+    .bind('%'+familyId+'%').all();
+  const rows=[];
+  for(const item of (result.results||[])){
+    try{const r=JSON.parse(item.data_json||'{}');if(supportNorm(r['رقم هوية الأسرة'])===supportNorm(familyId))rows.push(r);}catch{}
+  }
+  const head=rows.find(r=>supportNorm(r['صلة القرابة'])===supportNorm('رب الأسرة'))||rows[0]||{};
+  const pick=(field)=>kashfLocalMobile(head[field])||rows.map(r=>kashfLocalMobile(r[field])).find(Boolean)||null;
+  const saved=await env.DB.prepare('SELECT whatsapp_number FROM family_whatsapp WHERE family_id=? LIMIT 1').bind(familyId).first().catch(()=>null);
+  const list=[],seen=new Set();
+  const add=(number,label)=>{if(!seen.has(number)){seen.add(number);list.push({number,label,prefix:'+'+number.slice(0,3)});}};
+  const savedDigits=supportPhone(saved?.whatsapp_number||'').replace(/^00/,'');
+  const savedLocal=kashfLocalMobile(savedDigits);
+  if(savedLocal&&/^(972|970)/.test(savedDigits))add(savedDigits.slice(0,3)+savedLocal,'رقم واتساب سجّلته الأسرة');
+  // أرقام جوال وأوريدو الفلسطينية (059/056) قد تكون مسجلة على واتساب بالمقدمة 972 أو 970، والأرقام الإسرائيلية على 972 فقط.
+  const both=(local,label)=>{for(const code of (/^5[69]/.test(local)?['972','970']:['972']))add(code+local,label);};
+  const main=pick('رقم الجوال'),alt=pick('رقم جوال بديل');
+  if(main)both(main,'رقم رب الأسرة');
+  if(alt&&alt!==main)both(alt,'الرقم البديل');
+  return list;
+}
+async function kashfWhatsapp(env,familyId,body,actor){
+  await kashfWhatsappSchema(env);
+  const all=await kashfWhatsappCandidates(env,familyId);
+  const row=await env.DB.prepare('SELECT confirmed,failed FROM kashf_whatsapp WHERE family_id=?').bind(familyId).first();
+  let confirmed=row?.confirmed||'',failed=[];
+  try{failed=JSON.parse(row?.failed||'[]');}catch{}
+  if(body.action==='whatsappResult'){
+    const number=String(body.number||''),result=body.result;
+    if(result==='reset'){confirmed='';failed=[];}
+    else{
+      if(!all.some(c=>c.number===number)||!['ok','failed'].includes(result))return json({ok:false,error:'رقم غير صالح'},400);
+      if(result==='ok'){confirmed=number;failed=failed.filter(n=>n!==number);}
+      else{if(!failed.includes(number))failed.push(number);if(confirmed===number)confirmed='';}
+    }
+    await env.DB.prepare(`INSERT INTO kashf_whatsapp(family_id,confirmed,failed,updated_by,updated_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(family_id) DO UPDATE SET confirmed=excluded.confirmed,failed=excluded.failed,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+      .bind(familyId,confirmed,JSON.stringify(failed),actor,Date.now()).run();
+  }
+  const first=all.find(c=>c.number===confirmed);
+  const candidates=[...(first?[{...first,confirmed:true}]:[]),...all.filter(c=>c.number!==confirmed&&!failed.includes(c.number))];
+  return json({ok:true,candidates,noPhones:all.length===0,noWhatsapp:all.length>0&&candidates.length===0,failedCount:failed.length});
+}
+
 async function staffContributions(request,env){
   const origin=request.headers.get('Origin');
   if(origin&&origin!==env.STAFF_LOOKUP_ORIGIN)return json({ok:false,error:'المصدر غير مصرح'},403);
@@ -2466,7 +2526,7 @@ async function staffContributions(request,env){
   const action=body?.action;
   if(action==='access')return json({ok:true,allowed});
   if(!allowed)return json({ok:false,error:'لا تملك صلاحية تسجيل المساهمات'},403);
-  if(!['list','record','family','receipts','void'].includes(action))return json({ok:false,error:'طلب غير صالح'},400);
+  if(!['list','record','family','receipts','void','whatsapp','whatsappResult'].includes(action))return json({ok:false,error:'طلب غير صالح'},400);
 
   const month=fundCurrentMonth();
   if(!fundMonth(month))return json({ok:false,error:'شهر المساهمات غير متاح'},409);
@@ -2516,6 +2576,7 @@ async function staffContributions(request,env){
   const required=fundRateForResidence(residence);
   const actor='kashf:'+auth.accountId+':'+auth.username;
   if(action==='family')return json({ok:true,month,residence,...await fundPaidStatus(env,familyId,month,required)});
+  if(action==='whatsapp'||action==='whatsappResult')return kashfWhatsapp(env,familyId,body,actor);
   if(action==='receipts'){
     const rows=await env.DB.prepare(`SELECT id,amount_agorot,created_at FROM camp_fund_payments
       WHERE family_id=? AND month=? AND voided_at IS NULL AND source_event_id LIKE 'kashf:%'
