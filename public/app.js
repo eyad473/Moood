@@ -5308,7 +5308,7 @@ async function requestFamilyUpdate(familyId){
  const dg=v=>String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g,"");
  const key=dg(id),rows=key.length>=5?(data||[]).filter(r=>dg(r["رقم هوية الأسرة"])===key):[];
  if(!rows.length){toast("تعذر العثور على بيانات الأسرة");return}
- try{const {open}=await import("./scripts/family-update-request.js?v=2");open({familyId:key,rows,api:authFetch})}
+ try{const {open}=await import("./scripts/family-update-request.js?v=3");open({familyId:key,rows,api:authFetch})}
  catch(e){toast(e.message||"تعذر فتح نافذة طلب التحديث")}
 }
 window.requestFamilyUpdate=requestFamilyUpdate;
@@ -5348,7 +5348,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=7");
+  const {render}=await import("./scripts/family-updates-admin.js?v=8");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
   window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}

@@ -434,7 +434,7 @@ export async function render(root,authFetch,app){
    const t=$('div',undefined,'fx-req-title');t.append($('strong',nm||'هوية '+c.familyId),$('span',CODE_STATUS[c.status]||c.status,'fx-badge c-'+c.status));
    const meta=$('div',undefined,'fx-req-meta');meta.append($('span','هوية '+c.familyId),$('span','صدر '+ago(c.createdAt)+(c.createdBy?' · '+c.createdBy:'')));
    const uses=Number(c.useCount||0);
-   if(c.status==='active'){const left=c.expiresAt-Date.now();meta.append($('span','ينتهي '+ago(c.expiresAt),left<3*36e5?'fx-late warn':''));
+   if(c.status==='active'){const left=c.expiresAt-Date.now();meta.append($('span','ينتهي '+ago(c.expiresAt)+' · '+when(c.expiresAt),left<3*36e5?'fx-late warn':''));
     meta.append($('span',uses?('استُخدم '+plural(uses,'مرة واحدة','مرتين','مرات','مرة')+(c.lastUsedAt?' · آخرها '+ago(c.lastUsedAt):'')):'لم يُستخدم بعد'))}
    else if(c.status==='revoked')meta.append($('span','أُلغي '+ago(c.revokedAt)));
    else meta.append($('span','انتهى '+ago(c.expiresAt)));
@@ -446,7 +446,7 @@ export async function render(root,authFetch,app){
      const head=app.heads().find(x=>x.id===c.familyId);
      const msg=codeMessage(c.familyId,c.code,c.expiresAt);
      chip.append(dg,btn('نسخ','ghost sm',()=>copy(c.code,'تم نسخ الرمز'),'copy'),btn('نسخ الرسالة','ghost sm',()=>copy(msg,'تم نسخ الرسالة'),'send'),btn('واتساب','wa sm',()=>window.open(waLink(head?.phone,msg),'_blank','noopener'),'wa'));
-    }else chip.append($('span','الرمز غير متاح للعرض (صدر قبل تفعيل حفظ الرموز). أصدر رمزاً جديداً عند الحاجة.','na'));
+    }else chip.append($('span','هذا الرمز صدر قبل تفعيل حفظ الرموز فلا يمكن عرضه، لكنه يعمل حتى انتهاء صلاحيته. الرموز الجديدة تظهر هنا.','na'));
     m.append(chip);
    }
    row.append(m);

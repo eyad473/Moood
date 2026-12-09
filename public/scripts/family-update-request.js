@@ -7,7 +7,6 @@ const EXPIRY=[['24','يوم واحد'],['72','3 أيام'],['168','7 أيام']]
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
 const clean=v=>String(v??'').trim().replace(/^\.+$/,'');
 const female=v=>['أنثى','انثى'].includes(clean(v));
-const dateAr=t=>new Date(t).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long',year:'numeric'});
 
 // رقم الجوال بصيغة يقبلها تطبيق الرسائل: 059xxxxxxx محلياً أو +970/+972 دولياً.
 export function smsNumber(raw){
@@ -23,31 +22,35 @@ export function smsHref(number,body){
  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  return 'sms:'+number+(ios?'&':'?')+'body='+encodeURIComponent(body);
 }
+// الاسم في الرسالة: الاسم الأول واسم العائلة فقط (مع البادئات المركبة مثل «عبد» و«أبو»).
+const JOIN_FIRST=new Set(['عبد']),JOIN_LAST=new Set(['أبو','ابو','بن','بني','آل','أم','ام','بنت','ال']);
+export function shortName(full){
+ const w=clean(full).split(/\s+/).filter(Boolean);
+ if(w.length<=2)return w.join(' ');
+ let first=w[0],i=1;
+ if(JOIN_FIRST.has(w[0])&&w.length>2){first=w[0]+' '+w[1];i=2}
+ let last=w[w.length-1],j=w.length-1;
+ if(j-1>=i&&JOIN_LAST.has(w[j-1])){last=w[j-1]+' '+last;j--}
+ return j<=i?w.join(' '):first+' '+last;
+}
+const shortDate=t=>{const d=new Date(t);return d.getDate()+'/'+(d.getMonth()+1)};
 // الصيغة الرسمية الثابتة؛ السبب يوضع كما كتبه المسؤول.
 export function buildMessage({name,isFemale,reason,code,expiresAt}){
  const r=clean(reason).replace(/[.。،,؛;:\s]+$/,'');
  return [
-  `${isFemale?'السيدة':'السيد'} ${clean(name)||'رب الأسرة'} ${isFemale?'المحترمة':'المحترم'}،`,
-  'تحية طيبة،',
-  '',
+  `${isFemale?'السيدة':'السيد'} ${shortName(name)||'رب الأسرة'} ${isFemale?'المحترمة':'المحترم'}،`,
   `نرجو تحديث بيانات أسرتكم بخصوص: ${r}.`,
-  '',
-  'رابط التحديث:',
   `${SHORT_BASE}/update`,
-  '',
-  `رمز التحديث: ${code}`,
-  `صالح حتى: ${dateAr(expiresAt)}`,
-  '',
-  'مع التقدير،',
+  `الرمز: ${code} (صالح حتى ${shortDate(expiresAt)})`,
   'إدارة مخيم أبو عريبان'
  ].join('\n');
 }
 
-
 export function open({familyId,rows,api}){
- const head=rows.find(r=>clean(r['صلة القرابة'])==='رب الأسرة')||rows[0]||{};
+ const isHead=r=>['رب الأسرة','ربة الأسرة'].includes(clean(r['صلة القرابة']));
+ const head=rows.find(isHead)||rows[0]||{};
  const name=clean(head['اسم رب الأسرة'])||clean(head['اسم الفرد']);
- const isFemale=female(head['الجنس']);
+ const isFemale=female(head['الجنس'])||clean(head['صلة القرابة'])==='ربة الأسرة';
  const phones=[head['رقم الجوال'],head['رقم جوال بديل'],...rows.map(r=>r['رقم الجوال'])].map(smsNumber).filter(Boolean);
 
  const body=$('div',undefined,'fur');
