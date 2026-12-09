@@ -76,7 +76,8 @@ let filtered = [];
 let page = 1;
 
 let bootUsingEmbeddedSeed=false;
-function load(){
+function load(){loadData();rebuildFilters();renderAll()}
+function loadData(){
   try{
     const saved=localStorage.getItem(STORAGE_KEY);
     bootUsingEmbeddedSeed=false;
@@ -85,7 +86,6 @@ function load(){
   data = Array.isArray(data)?data.filter(r => r && typeof r === "object"):[];
   ensureFamilyHeadRecords(true);
   syncAutomaticOrphans(true);
-  rebuildFilters(); renderAll();
 }
 function saveNow(){
   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
@@ -2088,7 +2088,7 @@ async function displayLoginSubmit(e){
     document.getElementById("displayLoginPassword").value="";
     await fetchSyncRole(true);
     displayHideLogin();
-    startProtectedApp();
+    await startProtectedApp();
     applyDisplayPermissions();
     try{await syncOnlineReconcile("manual")}catch(syncErr){toast("تم تسجيل الدخول، وتعذر تحديث البيانات الآن — سيتم استخدام آخر بيانات محفوظة")}
   }catch(e){
@@ -2270,6 +2270,12 @@ function syncSaveVersions(){
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}catch(e){console.warn("تعذر حفظ أرقام الإصدارات محلياً",e)}
 }
 function syncComparable(r){const x={};for(const k of COLUMNS)if(k!=="#")x[k]=r?.[k]??"";return JSON.stringify(x)}
+/* Same answer as comparing syncComparable() strings, without building two JSON strings per record. */
+function syncSameRow(a,b){
+  if(a===b)return true;
+  for(const k of COLUMNS){if(k==="#")continue;const x=a?.[k]??"",y=b?.[k]??"";if(x===y)continue;if(typeof x==="object"&&typeof y==="object"&&JSON.stringify(x)===JSON.stringify(y))continue;if(typeof x==="number"&&typeof y==="number"&&!isFinite(x)&&!isFinite(y))continue;return false}
+  return true;
+}
 function syncLoadShadow(){try{syncShadow=syncNormalizeRows(JSON.parse(localStorage.getItem(SYNC_SHADOW_KEY)||"[]"))}catch(e){syncShadow=[]}}
 function syncSaveShadow(rows){syncShadow=syncNormalizeRows(structuredClone(rows));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}
 /* V73: Durable IndexedDB pending queue. Legacy localStorage remains untouched until verified migration. */
@@ -2297,9 +2303,9 @@ function syncBuildChanges(){
   const changes=[];
   for(const r of data){
     const old=oldMap.get(r.__syncId);
-    if(!old||syncComparable(old)!==syncComparable(r)){
+    if(!old||!syncSameRow(old,r)){
       const key=r.__syncId+"|upsert", prev=prevMap.get(key);
-      const samePending=prev && prev.data && syncComparable(prev.data)===syncComparable(r);
+      const samePending=prev && prev.data && syncSameRow(prev.data,r);
       changes.push({opId:samePending?prev.opId:crypto.randomUUID(),recordId:r.__syncId,operation:"upsert",updatedAt:(samePending?Number(prev.updatedAt||Date.now()):Date.now()),baseVersion:Number(old?.__syncVersion||0),data:structuredClone(r)});
     }
   }
@@ -2648,7 +2654,7 @@ async function familyUpdatesMerge(requestId="",overwrite=false){
       if(!overwrite){blocked++;continue}
       Object.assign(row,server,{"#":current["#"]});
     }
-    if(!current||syncComparable(current)!==syncComparable(row))changed++;
+    if(!current||!syncSameRow(current,row))changed++;
     if(current)data[i]=row;else data.push(row);
     if(s>=0)syncShadow[s]=server;else syncShadow.push(server);
     done.add(x.recordId);
@@ -2803,27 +2809,41 @@ function installCloudSync(){
   // Background checks wait for an idle moment so they never interrupt a tap or a scroll.
   const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:2000}):setTimeout(fn,0);
   clearInterval(syncTimer);let syncTick=0;syncTimer=setInterval(()=>{if(document.hidden)return;syncTick++;if(appReadOnly||syncTick%6===0)idle(()=>syncOnlineReconcile("timer"));},2500);
-  setTimeout(()=>syncOnlineReconcile("startup"),700);
+  setTimeout(()=>idle(()=>syncOnlineReconcile("startup")),900);
 }
 
+function cachedPrimaryRole(){
+  try{const r=JSON.parse(localStorage.getItem(SYNC_ROLE_CACHE_KEY)||"null");return r&&r.configured&&r.isPrimary?r:null}catch(e){return null}
+}
 async function initDisplayAuth(){
   displayAuthLock();
   updateDisplayLoginConnection();
   window.mooodStartupStep?.(1,"جارٍ التحقق من الجلسة…");
+  /* Fast open: this device was already confirmed as the main device, so the app opens straight from the saved role
+     (the same role it falls back to when offline) and the server check runs in the background.
+     If the server no longer confirms it, the page reloads and opens the normal way. */
+  const fast=cachedPrimaryRole();
+  if(fast){
+    syncRole=fast;appReadOnly=false;
+    document.body.classList.remove("app-read-only");
+    displayHideLogin();
+    await startProtectedApp();
+    fetchSyncRole(true).then(role=>{if(role&&!role.isPrimary)location.reload()}).catch(()=>{});
+    return true;
+  }
   try{
     const role=await fetchSyncRole(true);
-    window.mooodStartupStep?.(2,"جارٍ تجهيز البيانات…");
     if(role?.isPrimary){
       appReadOnly=false;
       document.body.classList.remove("app-read-only");
       displayHideLogin();
-      startProtectedApp();
+      await startProtectedApp();
       return true;
     }
     const valid=await displayAuthValidate();
     if(valid.ok){
       displayHideLogin();
-      startProtectedApp();
+      await startProtectedApp();
       applyDisplayPermissions();
       return true;
     }
@@ -2831,7 +2851,7 @@ async function initDisplayAuth(){
     return false;
   }catch(e){
     const valid=await displayAuthValidate();
-    if(valid.ok){displayHideLogin();startProtectedApp();applyDisplayPermissions();return true}
+    if(valid.ok){displayHideLogin();await startProtectedApp();applyDisplayPermissions();return true}
     displayShowLogin(navigator.onLine?"تعذر التحقق من جلسة جهاز العرض. سجّل الدخول مرة أخرى.":"لا يوجد اتصال بالإنترنت. سيتم استخدام آخر جلسة محلية آمنة فقط إذا كانت ما زالت صالحة.");
     return false;
   }
@@ -3371,7 +3391,10 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    const hadController=!!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('./sw.js?v=98', {scope: './'}).catch(() => {});
+    // The app opens from the saved copy; when a newer release has just been stored, say so once.
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!window.__mooodUpdateNoted){window.__mooodUpdateNoted=true;try{toast("تم تنزيل تحديث جديد للمنظومة — يظهر عند فتحها مرة أخرى")}catch(_){}}});
   });
 }
 
@@ -3645,20 +3668,29 @@ if ('serviceWorker' in navigator) {
 })();
 
 /* V53.3.1.1_LOGIN_UX_START */
-var protectedAppStarted=false;
+var protectedAppStarted=false,protectedAppReady=null;
+/* Startup runs in short steps and lets the browser paint between them, so the loading bar moves with the real work instead of freezing. */
+function startupYield(){return new Promise(r=>{let done=false;const go=()=>{if(!done){done=true;r()}};if(!document.hidden)requestAnimationFrame(()=>setTimeout(go,0));setTimeout(go,60)})}
 function startProtectedApp(){
-  if(protectedAppStarted)return;
+  if(protectedAppReady)return protectedAppReady;
   protectedAppStarted=true;
-  // Each initializer is isolated; failures are reported without stopping subsequent setup.
-  for(const [step,run] of [
-    ["load",()=>load()],
-    ["initReportColumns",()=>initReportColumns()],
-    ["renderPersonPicker",()=>renderPersonPicker()],
-    ["initV5",()=>initV5()],
-    ["installCloudSync",()=>installCloudSync()]
-  ]){
-    try{run()}catch(error){console.error("MOODD startup / "+step,error);}
-  }
+  const step=(n,text)=>{try{window.mooodStartupStep?.(n,text)}catch(_){}};
+  protectedAppReady=(async()=>{
+    // Each initializer is isolated; failures are reported without stopping subsequent setup.
+    for(const [name,run,n,text] of [
+      ["loadData",()=>loadData(),2,"جارٍ قراءة البيانات المحفوظة…"],
+      ["renderAll",()=>{rebuildFilters();renderAll()},3,"جارٍ عرض البيانات…"],
+      ["initReportColumns",()=>initReportColumns()],
+      ["renderPersonPicker",()=>renderPersonPicker()],
+      ["initV5",()=>initV5(),4,"جارٍ تجهيز الأدوات…"],
+      ["installCloudSync",()=>installCloudSync()]
+    ]){
+      if(n)step(n,text);
+      try{run()}catch(error){console.error("MOODD startup / "+name,error);}
+      if(n)await startupYield();
+    }
+  })();
+  return protectedAppReady;
 }
 function loginUiError(message){
   const er=document.getElementById("displayLoginError"); if(!er)return;
