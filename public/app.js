@@ -1471,7 +1471,7 @@ function renderFamiliesCore(){
     <div class="family-v2-meta muted"><span>الهوية: <b dir="ltr">${esc(r["رقم هوية الأسرة"]||"—")}</b></span><span>الجوال: <b dir="ltr">${esc(r["رقم الجوال"]||"—")}</b></span><span>الأفراد: <b>${familyDisplayCount(rows)}</b></span><span>الاكتمال: <b>${a.score}%</b></span></div>
     <div class="family-v2-progress" aria-label="اكتمال البيانات ${a.score}%"><i style="width:${Math.max(0,Math.min(100,a.score))}%"></i></div>
     ${a.status!=="مكتملة"?`<div class="family-v2-missing">أبرز النواقص: ${missing||"راجع بيانات الأسرة"}</div>`:""}
-    <div class="family-v2-actions no-print"><button class="btn primary" onclick="editFamily(decodeURIComponent('${key}'))">تعديل الأسرة</button><button class="btn" onclick="addMemberToFamily(decodeURIComponent('${key}'))">＋ إضافة فرد</button></div>
+    <div class="family-v2-actions no-print"><button class="btn primary" onclick="editFamily(decodeURIComponent('${key}'))">تعديل الأسرة</button>${r["رقم هوية الأسرة"]?`<button class="btn" onclick="requestFamilyUpdate(decodeURIComponent('${encodeURIComponent(String(r["رقم هوية الأسرة"]))}'))">طلب تحديث بيانات</button>`:""}<button class="btn" onclick="addMemberToFamily(decodeURIComponent('${key}'))">＋ إضافة فرد</button></div>
     <details class="family-v2-details" data-family-index="${i}"><summary>أفراد الأسرة (${rows.length}) والإجراءات الإضافية</summary><div class="memberlist"></div><div class="no-print" style="margin-top:10px"><button class="btn danger" onclick="deleteFamily(decodeURIComponent('${key}'))">حذف العائلة</button></div></details>
   </article>`;
  };
@@ -3127,6 +3127,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
           </div>
 
           <div class="family-card-actions">
+            <button class="btn" onclick='requestFamilyUpdate(${JSON.stringify(String(f["رقم هوية الأسرة"]||""))})'>طلب تحديث بيانات</button>
             <button class="btn secondary" onclick="document.getElementById('familyCardArea').style.display='none'">إغلاق البطاقة</button>
           </div>
         </div>
@@ -5299,6 +5300,19 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
 /* V84: top-level script evaluation completed; authentication and sync are independent. */
 
 
+/* طلب تحديث بيانات أسرة برسالة نصية من جوال المسؤول (رابط قصير خاص بالأسرة). */
+async function requestFamilyUpdate(familyId){
+ const id=String(familyId||"").trim();
+ if(!id){toast("لا يوجد رقم هوية لهذه الأسرة");return}
+ if(appReadOnly===true){toast("طلب التحديث متاح من حساب الإدارة على الجهاز الرئيسي فقط");return}
+ const dg=v=>String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g,"");
+ const key=dg(id),rows=key.length>=5?(data||[]).filter(r=>dg(r["رقم هوية الأسرة"])===key):[];
+ if(!rows.length){toast("تعذر العثور على بيانات الأسرة");return}
+ try{const {open}=await import("./scripts/family-update-request.js?v=1");open({familyId:key,rows,api:authFetch})}
+ catch(e){toast(e.message||"تعذر فتح نافذة طلب التحديث")}
+}
+window.requestFamilyUpdate=requestFamilyUpdate;
+
 /* آخر نسخة من صفحات الإدارة تُحفظ على الجهاز لتُرسم الصفحة فوراً ثم تُحدَّث في الخلفية. */
 const VIEW_CACHE_PREFIX="abu-view-cache:";
 function viewCacheGet(name){try{const x=JSON.parse(localStorage.getItem(VIEW_CACHE_PREFIX+name)||"null");return x&&x.data&&typeof x.data==="object"?x.data:null}catch(_e){return null}}
@@ -5334,7 +5348,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=6");
+  const {render}=await import("./scripts/family-updates-admin.js?v=7");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
   window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}

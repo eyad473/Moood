@@ -3,7 +3,7 @@ const STATUS={new:'جديد',reviewing:'قيد المراجعة',approved:'مع�
 const CODE_STATUS={active:'ساري',used:'ساري',expired:'منتهي',revoked:'ملغى'};
 /* رسالة الرمز الموحدة (إصدار جديد أو إعادة إرسال) */
 function codeMessage(familyId,code,expiresAt){
- const link=new URL('/update',location.origin).href+'?id='+encodeURIComponent(familyId);
+ const link='https://aboreiban.pages.dev/update/'+encodeURIComponent(familyId);
  return `إدارة مخيم أبو عريبان\nلتحديث بيانات أسرتكم افتحوا الرابط:\n${link}\nثم أدخلوا رقم هوية رب الأسرة ورمز التحديث: ${code}\nصالح حتى: ${when(expiresAt)}\nيمكن استخدام الرمز أكثر من مرة خلال مدة الصلاحية، يرجى عدم مشاركته مع أحد.`;
 }
 function waLink(phone,message){
@@ -55,7 +55,7 @@ export async function render(root,authFetch,app){
  const kpis=$('div',undefined,'fx-kpis');
  const sla=$('div',undefined,'fx-sla');sla.hidden=true;
  const linkRow=$('div',undefined,'fx-linkrow');
- const formUrl=new URL('/update',location.origin).href;
+ const formUrl='https://aboreiban.pages.dev/update';
  const openForm=btn('نموذج الأهالي','ghost sm',()=>window.open(formUrl,'_blank','noopener'),'link');
  const copyForm=btn('نسخ الرابط','ghost sm',()=>copy(formUrl,'تم نسخ رابط النموذج'),'copy');
  const refreshBtn=btn('تحديث','ghost sm',async()=>{busy(refreshBtn,true);await reloadAll();busy(refreshBtn,false)},'refresh');

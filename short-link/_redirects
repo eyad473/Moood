@@ -1,0 +1,8 @@
+# Short links for aboreiban.pages.dev (Cloudflare Pages project "aboreiban").
+# Static rules first, the dynamic short code last.
+/register    https://abu-oreiban-admin.eyad2000515.workers.dev/register-family  302
+/register/   https://abu-oreiban-admin.eyad2000515.workers.dev/register-family  302
+/update      https://moood.eyad2000515.workers.dev/update  302
+/update/     https://moood.eyad2000515.workers.dev/update  302
+/update/:id  https://moood.eyad2000515.workers.dev/update?id=:id  302
+/:code       https://moood.eyad2000515.workers.dev/u/:code  302

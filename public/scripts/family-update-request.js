@@ -1,0 +1,114 @@
+/* طلب تحديث بيانات أسرة برسالة نصية: سبب يكتبه المسؤول + رابط قصير خاص بالأسرة، ثم فتح تطبيق الرسائل. */
+import {$,btn,busy,toast,modal,copy,when} from './fx-ui.js?v=1';
+
+export const SHORT_BASE='aboreiban.pages.dev';
+const EXPIRY=[['72','3 أيام'],['168','7 أيام'],['336','14 يوماً']];
+
+const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
+const clean=v=>String(v??'').trim().replace(/^\.+$/,'');
+const female=v=>['أنثى','انثى'].includes(clean(v));
+const dateAr=t=>new Date(t).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long',year:'numeric'});
+
+// رقم الجوال بصيغة يقبلها تطبيق الرسائل: 059xxxxxxx محلياً أو +970/+972 دولياً.
+export function smsNumber(raw){
+ const d=digits(raw);
+ if(/^(970|972)5\d{8}$/.test(d))return '+'+d;
+ if(/^00(970|972)5\d{8}$/.test(d))return '+'+d.slice(2);
+ if(/^05\d{8}$/.test(d))return d;
+ if(/^5\d{8}$/.test(d))return '0'+d;
+ return '';
+}
+// iOS يستخدم "&body=" وأندرويد "?body=".
+export function smsHref(number,body){
+ const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ return 'sms:'+number+(ios?'&':'?')+'body='+encodeURIComponent(body);
+}
+// الصيغة الرسمية الثابتة؛ السبب يوضع كما كتبه المسؤول.
+export function buildMessage({name,isFemale,reason,token,expiresAt}){
+ const r=clean(reason).replace(/[.。،,؛;:\s]+$/,'');
+ return [
+  `${isFemale?'السيدة':'السيد'} ${clean(name)||'رب الأسرة'} ${isFemale?'المحترمة':'المحترم'}،`,
+  'تحية طيبة،',
+  '',
+  `نرجو تحديث بيانات أسرتكم بخصوص: ${r}.`,
+  '',
+  'رابط التحديث:',
+  `${SHORT_BASE}/${token}`,
+  '',
+  `صالح حتى: ${dateAr(expiresAt)}`,
+  '',
+  'مع التقدير،',
+  'إدارة مخيم أبو عريبان'
+ ].join('\n');
+}
+
+const STATUS={active:'ساري',expired:'منتهي',revoked:'ملغى'};
+
+export function open({familyId,rows,api}){
+ const head=rows.find(r=>clean(r['صلة القرابة'])==='رب الأسرة')||rows[0]||{};
+ const name=clean(head['اسم رب الأسرة'])||clean(head['اسم الفرد']);
+ const isFemale=female(head['الجنس']);
+ const phones=[head['رقم الجوال'],head['رقم جوال بديل'],...rows.map(r=>r['رقم الجوال'])].map(smsNumber).filter(Boolean);
+
+ const body=$('div',undefined,'fur');
+ const who=$('p',`${name||'أسرة بدون اسم'} · هوية ${familyId}`,'fx-muted');
+ const reasonLbl=$('label',undefined,'fur-field');
+ const reason=$('textarea','','fx-input',{rows:'2',maxlength:'200',placeholder:'مثال: تغيير عنوان السكن','aria-label':'سبب طلب التحديث'});
+ reasonLbl.append($('small','سبب التحديث (يُكتب في الرسالة كما هو)','fx-lbl'),reason);
+ const row=$('div',undefined,'fur-row');
+ const phoneLbl=$('label',undefined,'fur-field');
+ const phone=$('input','','fx-input',{type:'tel',dir:'ltr',inputmode:'tel',placeholder:'059xxxxxxx','aria-label':'رقم الجوال'});
+ phone.value=phones[0]||'';
+ phoneLbl.append($('small','رقم الجوال','fx-lbl'),phone);
+ const expLbl=$('label',undefined,'fur-field');
+ const exp=$('select','','fx-select',{'aria-label':'صلاحية الرابط'});
+ EXPIRY.forEach(([v,l])=>{const o=$('option',l);o.value=v;if(v==='168')o.selected=true;exp.append(o)});
+ expLbl.append($('small','صلاحية الرابط','fx-lbl'),exp);
+ row.append(phoneLbl,expLbl);
+ const err=$('p','','fur-err');err.hidden=true;
+ const history=$('div',undefined,'fur-hist');
+ body.append(who,reasonLbl,row,err,history);
+
+ const m=modal({title:'طلب تحديث بيانات',body});
+ const fail=t=>{err.textContent=t;err.hidden=!t};
+ reason.oninput=phone.oninput=()=>fail('');
+ m.setActions([
+  {label:'إلغاء',cls:'ghost'},
+  {label:'إنشاء الرسالة',cls:'primary',icon:'send',run:async b=>{
+   const why=clean(reason.value);
+   if(!why){fail('اكتب سبب التحديث.');reason.focus();return}
+   const number=smsNumber(phone.value);
+   if(!number){fail('أدخل رقم جوال صحيحاً، مثل 0599123456.');phone.focus();return}
+   fail('');busy(b,true);
+   try{
+    const r=await api('/admin/family-updates?action=issue-link',{method:'POST',body:JSON.stringify({familyId,reason:why,expiryHours:Number(exp.value)})});
+    preview(buildMessage({name,isFemale,reason:why,token:r.token,expiresAt:r.expiresAt}),number);
+   }catch(e){fail(e.message||'تعذر إنشاء رابط التحديث.');busy(b,false)}
+  }}
+ ]);
+ setTimeout(()=>reason.focus(),60);
+
+ // سجل آخر الطلبات المرسلة لهذه الأسرة
+ api('/admin/family-updates?action=links&familyId='+encodeURIComponent(familyId),{method:'GET'}).then(r=>{
+  const list=(r.links||[]).slice(0,5);if(!list.length||!body.isConnected)return;
+  history.append($('small','طلبات سابقة','fx-lbl'));
+  for(const l of list){
+   const it=$('div',undefined,'fur-hist-item');
+   it.append($('span',l.reason||'—'),$('small',`${when(l.createdAt)} · ${STATUS[l.status]||''}${l.useCount?` · فُتح ${l.useCount}`:' · لم يُفتح'}`,'fx-muted'));
+   history.append(it);
+  }
+ }).catch(()=>{});
+
+ function preview(text,number){
+  m.setTitle('الرسالة جاهزة');
+  const pv=$('div',undefined,'fur');
+  const to=$('p',`إلى: ${number}`,'fx-muted');to.dir='rtl';
+  const ta=$('textarea','','fx-input fur-msg',{rows:'12','aria-label':'نص الرسالة'});ta.value=text;
+  pv.append(to,ta,$('p','يمكنك تعديل النص قبل الإرسال. اضغط «فتح الرسائل» ثم «إرسال» في تطبيق الرسائل.','fx-muted sm'));
+  body.replaceWith(pv);
+  m.setActions([
+   {label:'نسخ',cls:'ghost',icon:'copy',run:()=>copy(ta.value,'تم نسخ الرسالة')},
+   {label:'فتح الرسائل',cls:'primary',icon:'send',run:(b,close)=>{location.href=smsHref(number,ta.value);toast('تم تجهيز الرسالة في تطبيق الرسائل','ok');setTimeout(close,400)}}
+  ]);
+ }
+}
