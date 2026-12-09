@@ -2795,6 +2795,8 @@ function familyUpdateCleanData(original, incoming, familyId, addition=false) {
     if(key==='رقم هوية الأسرة' || key==='رقم هوية رب الأسرة')continue;
     // مكان الإقامة تحدده الإدارة فقط؛ أي قيمة ترسلها الأسرة تُتجاهل ويبقى المسجّل.
     if(key==='داخل/خارج المخيم')continue;
+    // العنوان كذلك تحدده الإدارة فقط ولا يُعدَّل من نموذج تحديث الأسرة.
+    if(key==='العنوان')continue;
     if(value!==null && typeof value==='object')return null;
     if(typeof value==='string' && value.length>1000)return null;
     out[key]=value;
@@ -2935,8 +2937,9 @@ async function familyUpdateSubmit(request,env) {
     if(!data)return json({ok:false,error:'بيانات الفرد الجديد تحتوي حقولاً غير مسموح بها أو قيماً غير صالحة.'},400);
     if(!String(data['اسم الفرد']||'').trim())return json({ok:false,error:'اسم الفرد الجديد مطلوب.'},400);
     // الفرد الجديد يأخذ مكان إقامة أسرته كما سجّلته الإدارة.
-    const residence=(current.find(r=>supportNorm(r.data?.['صلة القرابة'])===supportNorm('رب الأسرة'))||current[0])?.data?.['داخل/خارج المخيم'];
-    if(residence)data['داخل/خارج المخيم']=residence;
+    const headData=(current.find(r=>supportNorm(r.data?.['صلة القرابة'])===supportNorm('رب الأسرة'))||current[0])?.data||{};
+    if(headData['داخل/خارج المخيم'])data['داخل/خارج المخيم']=headData['داخل/خارج المخيم'];
+    if(headData['العنوان'])data['العنوان']=headData['العنوان'];
     cleanAdds.push(data);
   }
   const snapshot={records:current.map(r=>({recordId:r.recordId,version:r.version,updatedAt:r.updatedAt,data:r.data}))};
