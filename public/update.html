@@ -119,7 +119,7 @@ p{margin:0}.muted{color:var(--muted);font-size:14px}
 .otp input{width:100%;max-width:54px;aspect-ratio:1/1.15;min-height:54px;text-align:center;font-size:24px;font-weight:600;border:1.5px solid var(--line-2);border-radius:13px;background:var(--card);transition:all .18s var(--ease);caret-color:var(--blue)}
 .otp input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-100);transform:translateY(-2px)}
 .otp input.filled{border-color:var(--blue);background:var(--blue-50)}
-.otp.shake,.idbox.shake{animation:shake .4s}
+.otp.shake{animation:shake .4s}
 .otp.bad input{border-color:var(--err);background:var(--err-50)}
 @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 .idbox{position:relative}
@@ -693,13 +693,11 @@ function idChanged(){
  else{msg.className='msg hint';msg.textContent='الرقم المكوّن من 9 أرقام كما في بطاقة الهوية.'}
  updateVerifyBtn();
 }
-// الدخول برابط قصير من الإدارة: الرابط يحمل الرمز، فلا يُطلب إلا رقم هوية رب الأسرة.
-const LINK=String(new URLSearchParams(location.search).get('t')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
 function updateVerifyBtn(){
- $('verifyBtn').disabled=!S.token&&(digits($('familyId').value).length<5||(!LINK&&otpValue().length!==6));
+ $('verifyBtn').disabled=!S.token&&(digits($('familyId').value).length<5||otpValue().length!==6);
 }
 $('familyId').addEventListener('input',idChanged);
-$('familyId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(LINK){$('verifyForm').requestSubmit?.()}else otpBoxes.find(b=>!b.value)?.focus()}});
+$('familyId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();otpBoxes.find(b=>!b.value)?.focus()}});
 
 $('verifyForm').onsubmit=async e=>{
  e.preventDefault();
@@ -707,22 +705,21 @@ $('verifyForm').onsubmit=async e=>{
  const familyId=digits($('familyId').value),code=otpValue();
  if(!S.token){
   if(familyId.length<5)return say('verifyMsg','أدخل رقم هوية صحيحاً.','error');
-  if(!LINK&&code.length!==6)return say('verifyMsg','رمز التحديث يتكون من 6 أرقام.','error');
+  if(code.length!==6)return say('verifyMsg','رمز التحديث يتكون من 6 أرقام.','error');
  }
  b.classList.add('busy');b.disabled=true;say('verifyMsg','');
  try{
   // إن نجح التحقق وانقطع الاتصال نكمل بالجلسة نفسها دون طلب الرمز مجدداً
   if(!S.token){
-   const r=await api('/family-updates/verify',LINK?{familyId,link:LINK}:{familyId,code});
+   const r=await api('/family-updates/verify',{familyId,code});
    S.token=r.sessionToken;S.expiresAt=+r.expiresAt||Date.now()+2*3600e3;S.familyId=familyId;S.warned10=false;saveSession();
   }
   await openData();
  }catch(err){
   if(err.status===401||err.status===409||err.status===429){
    if(S.token&&err.status===401)endSession();
-   if(LINK){const box=$('idBox');box.classList.add('shake');setTimeout(()=>box.classList.remove('shake'),450);$('familyId').focus()}
-   else{const box=$('otp');box.classList.add('bad','shake');setTimeout(()=>box.classList.remove('shake'),450);
-   otpBoxes.forEach(x=>{x.value='';x.classList.remove('filled')});otpBoxes[0].focus();}
+   const box=$('otp');box.classList.add('bad','shake');setTimeout(()=>box.classList.remove('shake'),450);
+   otpBoxes.forEach(x=>{x.value='';x.classList.remove('filled')});otpBoxes[0].focus();
   }
   say('verifyMsg',err.message+(err.status===0&&S.token?' اضغط «متابعة» لإعادة المحاولة.':''),'error');
  }finally{b.classList.remove('busy');updateVerifyBtn()}
@@ -1366,12 +1363,6 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
  const yr=new Date().getFullYear();if(yr>2026)$('rightsYear').textContent='2026–'+yr;
  const q=new URLSearchParams(location.search);
  const pre=digits(q.get('id')||'');if(pre){$('familyId').value=pre}
- if(LINK){
-  $('otp').closest('.field').hidden=true;
-  $('vTitle').nextElementSibling.textContent='للمتابعة أدخل رقم هوية رب الأسرة كما هو مسجّل لدى إدارة المخيم.';
-  const h=document.querySelector('#verifyPanel details.help p');if(h)h.textContent='هذا الرابط خاص بأسرتكم وصالح لمدة محددة، ويمكن فتحه أكثر من مرة خلال صلاحيته. إن انتهت صلاحيته تواصل مع إدارة المخيم لإرسال رابط جديد.';
-  const sm=document.querySelector('#verifyPanel details.help summary');if(sm)sm.lastChild.textContent='انتهت صلاحية الرابط؟';
- }
  idChanged();
  loadSession();
  if(S.token){
@@ -1383,7 +1374,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
    updateVerifyBtn();
   });
  }else{
-  setTimeout(()=>(pre.length>=9&&!LINK?otpBoxes[0]:$('familyId')).focus({preventScroll:true}),200);
+  setTimeout(()=>(pre.length>=9?otpBoxes[0]:$('familyId')).focus({preventScroll:true}),200);
  }
 })();
 })();

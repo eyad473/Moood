@@ -1,8 +1,8 @@
-/* طلب تحديث بيانات أسرة برسالة نصية: سبب يكتبه المسؤول + رابط قصير خاص بالأسرة، ثم فتح تطبيق الرسائل. */
+/* طلب تحديث بيانات أسرة برسالة نصية: سبب يكتبه المسؤول + رمز تحديث يُصدر للأسرة + الرابط القصير للنموذج، ثم فتح تطبيق الرسائل. */
 import {$,btn,busy,toast,modal,copy,when} from './fx-ui.js?v=1';
 
 export const SHORT_BASE='aboreiban.pages.dev';
-const EXPIRY=[['72','3 أيام'],['168','7 أيام'],['336','14 يوماً']];
+const EXPIRY=[['24','يوم واحد'],['72','3 أيام'],['168','7 أيام']];
 
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
 const clean=v=>String(v??'').trim().replace(/^\.+$/,'');
@@ -24,7 +24,7 @@ export function smsHref(number,body){
  return 'sms:'+number+(ios?'&':'?')+'body='+encodeURIComponent(body);
 }
 // الصيغة الرسمية الثابتة؛ السبب يوضع كما كتبه المسؤول.
-export function buildMessage({name,isFemale,reason,token,expiresAt}){
+export function buildMessage({name,isFemale,reason,code,expiresAt}){
  const r=clean(reason).replace(/[.。،,؛;:\s]+$/,'');
  return [
   `${isFemale?'السيدة':'السيد'} ${clean(name)||'رب الأسرة'} ${isFemale?'المحترمة':'المحترم'}،`,
@@ -33,8 +33,9 @@ export function buildMessage({name,isFemale,reason,token,expiresAt}){
   `نرجو تحديث بيانات أسرتكم بخصوص: ${r}.`,
   '',
   'رابط التحديث:',
-  `${SHORT_BASE}/${token}`,
+  `${SHORT_BASE}/update`,
   '',
+  `رمز التحديث: ${code}`,
   `صالح حتى: ${dateAr(expiresAt)}`,
   '',
   'مع التقدير،',
@@ -42,7 +43,6 @@ export function buildMessage({name,isFemale,reason,token,expiresAt}){
  ].join('\n');
 }
 
-const STATUS={active:'ساري',expired:'منتهي',revoked:'ملغى'};
 
 export function open({familyId,rows,api}){
  const head=rows.find(r=>clean(r['صلة القرابة'])==='رب الأسرة')||rows[0]||{};
@@ -61,9 +61,9 @@ export function open({familyId,rows,api}){
  phone.value=phones[0]||'';
  phoneLbl.append($('small','رقم الجوال','fx-lbl'),phone);
  const expLbl=$('label',undefined,'fur-field');
- const exp=$('select','','fx-select',{'aria-label':'صلاحية الرابط'});
+ const exp=$('select','','fx-select',{'aria-label':'صلاحية الرمز'});
  EXPIRY.forEach(([v,l])=>{const o=$('option',l);o.value=v;if(v==='168')o.selected=true;exp.append(o)});
- expLbl.append($('small','صلاحية الرابط','fx-lbl'),exp);
+ expLbl.append($('small','صلاحية الرمز','fx-lbl'),exp);
  row.append(phoneLbl,expLbl);
  const err=$('p','','fur-err');err.hidden=true;
  const history=$('div',undefined,'fur-hist');
@@ -74,27 +74,33 @@ export function open({familyId,rows,api}){
  reason.oninput=phone.oninput=()=>fail('');
  m.setActions([
   {label:'إلغاء',cls:'ghost'},
-  {label:'إنشاء الرسالة',cls:'primary',icon:'send',run:async b=>{
+  {label:'إصدار الرمز وإنشاء الرسالة',cls:'primary',icon:'send',run:async b=>{
    const why=clean(reason.value);
    if(!why){fail('اكتب سبب التحديث.');reason.focus();return}
    const number=smsNumber(phone.value);
    if(!number){fail('أدخل رقم جوال صحيحاً، مثل 0599123456.');phone.focus();return}
    fail('');busy(b,true);
    try{
-    const r=await api('/admin/family-updates?action=issue-link',{method:'POST',body:JSON.stringify({familyId,reason:why,expiryHours:Number(exp.value)})});
-    preview(buildMessage({name,isFemale,reason:why,token:r.token,expiresAt:r.expiresAt}),number);
-   }catch(e){fail(e.message||'تعذر إنشاء رابط التحديث.');busy(b,false)}
+    const r=await api('/admin/family-updates?action=issue-code',{method:'POST',body:JSON.stringify({familyId,reason:why,expiryHours:Number(exp.value)})});
+    preview(buildMessage({name,isFemale,reason:why,code:r.code,expiresAt:r.expiresAt}),number);
+   }catch(e){fail(e.message||'تعذر إصدار رمز التحديث.');busy(b,false)}
   }}
  ]);
  setTimeout(()=>reason.focus(),60);
 
- // سجل آخر الطلبات المرسلة لهذه الأسرة
- api('/admin/family-updates?action=links&familyId='+encodeURIComponent(familyId),{method:'GET'}).then(r=>{
-  const list=(r.links||[]).slice(0,5);if(!list.length||!body.isConnected)return;
+ // سجل آخر الطلبات المرسلة لهذه الأسرة، وحالة رمزها الحالي (إصدار رمز جديد يُلغي السابق).
+ api('/admin/family-updates?action=family-requests&familyId='+encodeURIComponent(familyId),{method:'GET'}).then(r=>{
+  if(!body.isConnected)return;
+  const c=r.code,list=(r.requests||[]).slice(0,5);
+  if(c&&c.status==='active'){
+   const n=$('p',`للأسرة رمز ساري حتى ${when(c.expiresAt)}${c.useCount?` · استُخدم ${c.useCount}`:' · لم يُستخدم بعد'}. إصدار رمز جديد يُلغي الرمز السابق.`,'fx-muted sm');
+   history.append(n);
+  }
+  if(!list.length)return;
   history.append($('small','طلبات سابقة','fx-lbl'));
   for(const l of list){
    const it=$('div',undefined,'fur-hist-item');
-   it.append($('span',l.reason||'—'),$('small',`${when(l.createdAt)} · ${STATUS[l.status]||''}${l.useCount?` · فُتح ${l.useCount}`:' · لم يُفتح'}`,'fx-muted'));
+   it.append($('span',l.reason||'—'),$('small',`${when(l.createdAt)} · ${l.actor||''}`,'fx-muted'));
    history.append(it);
   }
  }).catch(()=>{});

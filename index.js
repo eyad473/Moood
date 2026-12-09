@@ -2713,9 +2713,7 @@ async function ensureFamilyUpdateSchemaRun(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_audit_request ON family_update_audit(request_id,created_at)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_code_audit (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_created ON family_update_code_audit(created_at DESC)`),
-    // روابط التحديث القصيرة: رمز من 6 خانات يحدد الأسرة، وتُطلب هوية رب الأسرة عند الدخول.
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_links (token TEXT PRIMARY KEY, family_id TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER, use_count INTEGER NOT NULL DEFAULT 0, last_used_at INTEGER)`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_links_family ON family_update_links(family_id,created_at DESC)`)
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_family ON family_update_code_audit(family_id,created_at DESC)`)
   ]);
   if(!familyUpdateColumnsReady) {
     // أعمدة إضافية: الرمز مشفّراً (لإعادة إرساله) وعدد مرات الاستخدام خلال الصلاحية.
@@ -2836,7 +2834,6 @@ async function familyUpdateSession(env, request) {
 async function familyUpdateVerify(request,env) {
   await ensureFamilyUpdateSchema(env);
   let body;try{body=await request.json()}catch{return json({ok:false,error:'البيانات غير صالحة'},400)}
-  if(body.link)return familyUpdateVerifyLink(env,body);
   const familyId=familyUpdateDigits(body.familyId),code=familyUpdateDigits(body.code);
   if(familyId.length<5||code.length!==6)return json({ok:false,error:'أدخل رقم الهوية والرمز المكوّن من 6 أرقام.'},400);
   const t=now();
@@ -2880,44 +2877,6 @@ async function familyUpdateVerify(request,env) {
   await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run();
   return json({ok:true,sessionToken:token,expiresAt:expires});
 }
-const FAMILY_LINK_ALPHABET='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function familyLinkToken(){
-  const b=crypto.getRandomValues(new Uint8Array(6));
-  return Array.from(b,x=>FAMILY_LINK_ALPHABET[x%FAMILY_LINK_ALPHABET.length]).join('');
-}
-function familyLinkClean(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12)}
-async function familyUpdateFail(env,familyId,t,fail){
-  const stale=!fail || t-Number(fail.window_start)>60*60*1000 || (Number(fail.blocked_until)>0 && Number(fail.blocked_until)<=t);
-  const count=stale ? 1 : Number(fail.failed_count)+1;
-  await env.DB.prepare(`INSERT INTO family_update_failures(family_id,failed_count,window_start,blocked_until) VALUES(?,?,?,?)
-    ON CONFLICT(family_id) DO UPDATE SET failed_count=excluded.failed_count,window_start=excluded.window_start,blocked_until=excluded.blocked_until`)
-    .bind(familyId,count,stale?t:Number(fail.window_start),count>=5?t+60*60*1000:0).run();
-}
-// الدخول برابط قصير: الرمز في الرابط + رقم هوية رب الأسرة، دون رمز منفصل.
-async function familyUpdateVerifyLink(env,body){
-  const token=familyLinkClean(body.link),familyId=familyUpdateDigits(body.familyId),t=now();
-  if(token.length!==6)return json({ok:false,error:'رابط التحديث غير صالح. اطلب من الإدارة رابطاً جديداً.',code:'LINK'},400);
-  if(familyId.length<5)return json({ok:false,error:'أدخل رقم هوية رب الأسرة.'},400);
-  const fail=await env.DB.prepare('SELECT failed_count,window_start,blocked_until FROM family_update_failures WHERE family_id=?').bind(familyId).first();
-  if(fail && Number(fail.blocked_until)>t)return json({ok:false,error:'تجاوزت محاولات التحقق. حاول بعد ساعة أو تواصل مع الإدارة.'},429);
-  const link=await env.DB.prepare('SELECT family_id,expires_at,revoked_at FROM family_update_links WHERE token=?').bind(token).first();
-  if(!link||link.family_id!==familyId){
-    await familyUpdateFail(env,familyId,t,fail);
-    return json({ok:false,error:'رقم الهوية لا يطابق هذا الرابط. أدخل رقم هوية رب الأسرة كما هو مسجّل لدى الإدارة.'},401);
-  }
-  if(link.revoked_at||Number(link.expires_at)<=t)return json({ok:false,error:'انتهت صلاحية هذا الرابط. تواصل مع إدارة المخيم لإرسال رابط جديد.',code:'LINK_EXPIRED'},409);
-  const rows=await familyUpdateRows(env,familyId);
-  if(!rows.length)return json({ok:false,error:'تعذر العثور على سجل الأسرة.'},404);
-  const session=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-  const expires=Math.min(t+2*60*60*1000,Number(link.expires_at));
-  await env.DB.batch([
-    env.DB.prepare('UPDATE family_update_links SET use_count=use_count+1,last_used_at=? WHERE token=?').bind(t,token),
-    env.DB.prepare('INSERT INTO family_update_sessions(token_hash,family_id,expires_at,created_at) VALUES(?,?,?,?)').bind(await familyUpdateHash(session),familyId,expires,t),
-    env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId)
-  ]);
-  return json({ok:true,sessionToken:session,expiresAt:expires});
-}
-
 async function familyUpdateData(request,env) {
   await ensureFamilyUpdateSchema(env);
   const session=await familyUpdateSession(env,request);
@@ -2991,35 +2950,6 @@ async function familyUpdateAdmin(request,env) {
   if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||'AUTH'},auth.code==='READ_ONLY'?403:401);
   await ensureFamilyUpdateSchema(env);
   const url=new URL(request.url);
-  if(request.method==='POST' && url.searchParams.get('action')==='issue-link') {
-    let b;try{b=await request.json()}catch{return json({ok:false,error:'بيانات غير صالحة'},400)}
-    const familyId=familyUpdateDigits(b.familyId),reason=cleanString(b.reason,200).trim();
-    const hours=Math.min(720,Math.max(1,Number(b.expiryHours)||168));
-    if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
-    if(!reason)return json({ok:false,error:'اكتب سبب طلب التحديث.'},400);
-    const rows=await familyUpdateRows(env,familyId);
-    if(!rows.length)return json({ok:false,error:'لم يتم العثور على أسرة بهذا الرقم في السجل.'},404);
-    const t=now(),expiresAt=t+hours*60*60*1000,actor=auth.username||'admin';
-    let token='';
-    for(let i=0;i<5&&!token;i++){
-      const c=familyLinkToken();
-      const r=await env.DB.prepare(`INSERT OR IGNORE INTO family_update_links(token,family_id,reason,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?)`)
-        .bind(c,familyId,reason,actor,t,expiresAt).run();
-      if(r?.meta?.changes)token=c;
-    }
-    if(!token)throw new Error('تعذر إنشاء رابط التحديث، حاول مرة أخرى.');
-    await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`)
-      .bind(crypto.randomUUID(),familyId,actor,'طلب تحديث',reason,t).run().catch(()=>null);
-    return json({ok:true,familyId,token,expiresAt,reason});
-  }
-  if(request.method==='GET' && url.searchParams.get('action')==='links') {
-    const familyId=familyUpdateDigits(url.searchParams.get('familyId'));
-    if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
-    const rows=await env.DB.prepare(`SELECT token,reason,created_by,created_at,expires_at,revoked_at,use_count,last_used_at FROM family_update_links WHERE family_id=? ORDER BY created_at DESC LIMIT 10`).bind(familyId).all();
-    const t=now();
-    return json({ok:true,links:(rows.results||[]).map(r=>({token:r.token,reason:r.reason,createdBy:r.created_by,createdAt:Number(r.created_at),expiresAt:Number(r.expires_at),
-      useCount:Number(r.use_count||0),lastUsedAt:r.last_used_at?Number(r.last_used_at):null,status:r.revoked_at?'revoked':Number(r.expires_at)<=t?'expired':'active'}))});
-  }
   if(request.method==='POST' && url.searchParams.get('action')==='issue-code') {
     let b;try{b=await request.json()}catch{return json({ok:false,error:'بيانات غير صالحة'},400)}
     const familyId=familyUpdateDigits(b.familyId), hours=Math.min(168,Math.max(1,Number(b.expiryHours)||24));
@@ -3039,8 +2969,10 @@ async function familyUpdateAdmin(request,env) {
     // حذف محاولات الفشل والتدقيق نشاطان مساعدان؛ فشلهما لا يحوّل إصداراً محفوظاً
     // إلى رسالة فشل مضللة بعد إنشاء الرمز فعلياً.
     await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run().catch(()=>null);
+    // رمز مُصدر من «طلب تحديث بيانات» يُسجَّل مع السبب المكتوب في الرسالة النصية.
+    const reason=cleanString(b.reason,200).trim();
     await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`)
-      .bind(crypto.randomUUID(),familyId,auth.username||'admin','إصدار رمز',`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run().catch(()=>null);
+      .bind(crypto.randomUUID(),familyId,auth.username||'admin',reason?'طلب تحديث':'إصدار رمز',reason||`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run().catch(()=>null);
     await logDisplayActivity(env,auth.accountId||null,auth.username||'admin','إصدار رمز تحديث أسرة','إصدار رمز تحديث لأسرة',auth.deviceId||'');
     return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'شارك الرمز مع رب الأسرة؛ يمكن استخدامه طوال مدة الصلاحية ويمكنك عرضه لاحقاً من قائمة الرموز.'});
   }
@@ -3053,6 +2985,18 @@ async function familyUpdateAdmin(request,env) {
     await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(),familyId,actor,'إلغاء رمز','تم إلغاء الرمز يدويًا',t).run();
     await logDisplayActivity(env,auth.accountId||null,actor,'إلغاء رمز تحديث أسرة',familyId,auth.deviceId||'');
     return json({ok:true});
+  }
+  if(request.method==='GET' && url.searchParams.get('action')==='family-requests') {
+    const familyId=familyUpdateDigits(url.searchParams.get('familyId'));
+    if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
+    const [list,code]=await Promise.all([
+      env.DB.prepare(`SELECT actor,summary,created_at FROM family_update_code_audit WHERE family_id=? AND action='طلب تحديث' ORDER BY created_at DESC LIMIT 10`).bind(familyId).all(),
+      env.DB.prepare(`SELECT created_at,expires_at,revoked_at,use_count,last_used_at FROM family_update_codes WHERE family_id=?`).bind(familyId).first()
+    ]);
+    const t=now();
+    return json({ok:true,requests:(list.results||[]).map(r=>({reason:r.summary,actor:r.actor,createdAt:Number(r.created_at)})),
+      code:code?{createdAt:Number(code.created_at),expiresAt:Number(code.expires_at),useCount:Number(code.use_count||0),
+        lastUsedAt:code.last_used_at?Number(code.last_used_at):null,status:code.revoked_at?'revoked':Number(code.expires_at)<=t?'expired':'active'}:null});
   }
   if(request.method==='GET' && url.searchParams.get('action')==='codes') {
     const rows=await env.DB.prepare(`SELECT family_id,created_by,created_at,expires_at,used_at,revoked_at,code_enc,use_count,last_used_at FROM family_update_codes ORDER BY created_at DESC LIMIT 500`).all();
@@ -3207,9 +3151,6 @@ export default {
 
     const url = new URL(request.url);
     try {
-      // الرابط القصير: aboreiban.pages.dev/K7P2X9 يحوّل إلى /u/K7P2X9 ثم إلى النموذج.
-      if (/^\/u\/[A-Za-z0-9]{4,12}$/.test(url.pathname) && request.method === "GET")
-        return Response.redirect(new URL("/update?t="+encodeURIComponent(url.pathname.slice(3).toUpperCase()), request.url).href, 302);
       if (url.pathname === "/update" && request.method === "GET")
         return env.ASSETS.fetch(new Request(new URL("/update.html", request.url), request));
       if (url.pathname === "/family-updates/verify" && request.method === "POST")

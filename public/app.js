@@ -5308,7 +5308,7 @@ async function requestFamilyUpdate(familyId){
  const dg=v=>String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g,"");
  const key=dg(id),rows=key.length>=5?(data||[]).filter(r=>dg(r["رقم هوية الأسرة"])===key):[];
  if(!rows.length){toast("تعذر العثور على بيانات الأسرة");return}
- try{const {open}=await import("./scripts/family-update-request.js?v=1");open({familyId:key,rows,api:authFetch})}
+ try{const {open}=await import("./scripts/family-update-request.js?v=2");open({familyId:key,rows,api:authFetch})}
  catch(e){toast(e.message||"تعذر فتح نافذة طلب التحديث")}
 }
 window.requestFamilyUpdate=requestFamilyUpdate;
