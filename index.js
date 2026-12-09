@@ -2727,8 +2727,19 @@ async function ensureFamilyUpdateSchemaRun(env) {
 let familyUpdateColumnsReady=false;
 
 // تشفير رمز التحديث (AES-GCM) بمفتاح مشتق من سر الخادم، ليتمكن المسؤول من إعادة إرساله.
+// بدون سر مضبوط في إعدادات Cloudflare يُنشأ مفتاح عشوائي مرة واحدة ويُحفظ في D1،
+// حتى يبقى الرمز الصادر قابلاً للعرض في التطبيق. السر في الإعدادات يبقى الخيار الأقوى إن أُضيف.
+async function familyUpdateStoredSecret(env){
+  return once("familyUpdateStoredSecret",async()=>{
+    await ensureSchema(env);
+    const fresh=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+    await env.DB.prepare("INSERT OR IGNORE INTO sync_meta(key,value) VALUES('family_update_code_key',?)").bind(fresh).run();
+    const row=await env.DB.prepare("SELECT value FROM sync_meta WHERE key='family_update_code_key'").first();
+    return String(row?.value||'');
+  });
+}
 async function familyUpdateCodeKey(env) {
-  const secret=env.FAMILY_UPDATE_CODE_SECRET||env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY;
+  const secret=env.FAMILY_UPDATE_CODE_SECRET||env.STAFF_LOOKUP_SECRET||env.SYNC_API_KEY||await familyUpdateStoredSecret(env).catch(()=>'');
   if(!secret)return null;
   const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('family-update-code:v1:'+secret));
   return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
