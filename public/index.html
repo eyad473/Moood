@@ -306,6 +306,7 @@ html[data-theme=dark] .fx-badge.b-reviewing{color:#fbbf24}
 .fx-card{padding:16px;border-radius:16px;background:var(--fx-card);border:1px solid var(--fx-line);display:grid;gap:10px;animation:fx-in .25s ease}
 .fx-card h4{margin:0;font-size:15.5px}
 .fx-lbl{font-size:12.5px;font-weight:700;color:var(--fx-muted)}
+.fur{display:grid;gap:12px}.fur-field{display:grid;gap:6px}.fur-row{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}.fur-err{margin:0;color:#b42318;font-size:13.5px;font-weight:600}.fur-msg{font-size:15px;line-height:1.7;min-height:250px}.fur-hist{display:grid;gap:6px}.fur-hist:empty{display:none}.fur-hist-item{display:grid;gap:2px;padding:8px 10px;border:1px solid var(--fx-line);border-radius:11px}@media(max-width:420px){.fur-row{grid-template-columns:1fr}}
 .fx-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .fx-seg button{min-height:44px;border-radius:12px;border:1px solid var(--fx-line);background:var(--fx-card);color:inherit;font:inherit;font-weight:600;cursor:pointer}
 .fx-seg button[aria-checked=true]{background:var(--fx-p);border-color:var(--fx-p);color:#fff}
@@ -1705,7 +1706,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
  <div class="card">
   <div class="cardhead"><div><h2>طلبات تسجيل الأسر</h2><p class="muted">مساحة عمل لمراجعة طلبات تسجيل الأسر الجديدة والتحقق من بياناتها قبل اعتمادها في MOOD.</p></div>
    <div class="actions no-print fi-head-actions"><button class="fx-btn ghost sm" type="button" id="familyIntakeRefresh">تحديث الطلبات</button>
-   <a class="fx-btn primary sm" href="https://abu-oreiban-admin.eyad2000515.workers.dev/register-family" target="_blank" rel="noopener">رابط نموذج التسجيل</a>
+   <a class="fx-btn primary sm" href="https://aboreiban.pages.dev/register" target="_blank" rel="noopener">رابط نموذج التسجيل</a>
    <a class="fx-btn ghost sm" href="./employment-survey.html?admin=1">متابعة تقييم عمل أرباب الأسر</a></div>
   </div>
   <div id="familyIntakeResults" aria-live="polite"></div>
@@ -2316,7 +2317,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=115"></script>
+<script src="./app.js?v=116"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">

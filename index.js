@@ -2712,7 +2712,8 @@ async function ensureFamilyUpdateSchemaRun(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_audit (id TEXT PRIMARY KEY, request_id TEXT NOT NULL, family_id TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL CHECK(action IN ('إنشاء طلب تحديث','بدء مراجعة الطلب','رفض الطلب','اعتماد الطلب')), summary TEXT NOT NULL, created_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_audit_request ON family_update_audit(request_id,created_at)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS family_update_code_audit (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_created ON family_update_code_audit(created_at DESC)`)
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_created ON family_update_code_audit(created_at DESC)`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_family_update_code_audit_family ON family_update_code_audit(family_id,created_at DESC)`)
   ]);
   if(!familyUpdateColumnsReady) {
     // أعمدة إضافية: الرمز مشفّراً (لإعادة إرساله) وعدد مرات الاستخدام خلال الصلاحية.
@@ -2968,8 +2969,10 @@ async function familyUpdateAdmin(request,env) {
     // حذف محاولات الفشل والتدقيق نشاطان مساعدان؛ فشلهما لا يحوّل إصداراً محفوظاً
     // إلى رسالة فشل مضللة بعد إنشاء الرمز فعلياً.
     await env.DB.prepare('DELETE FROM family_update_failures WHERE family_id=?').bind(familyId).run().catch(()=>null);
+    // رمز مُصدر من «طلب تحديث بيانات» يُسجَّل مع السبب المكتوب في الرسالة النصية.
+    const reason=cleanString(b.reason,200).trim();
     await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`)
-      .bind(crypto.randomUUID(),familyId,auth.username||'admin','إصدار رمز',`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run().catch(()=>null);
+      .bind(crypto.randomUUID(),familyId,auth.username||'admin',reason?'طلب تحديث':'إصدار رمز',reason||`انتهاء الصلاحية: ${new Date(t+hours*60*60*1000).toISOString()}`,t).run().catch(()=>null);
     await logDisplayActivity(env,auth.accountId||null,auth.username||'admin','إصدار رمز تحديث أسرة','إصدار رمز تحديث لأسرة',auth.deviceId||'');
     return json({ok:true,familyId,code,expiresAt:t+hours*60*60*1000,message:'شارك الرمز مع رب الأسرة؛ يمكن استخدامه طوال مدة الصلاحية ويمكنك عرضه لاحقاً من قائمة الرموز.'});
   }
@@ -2982,6 +2985,18 @@ async function familyUpdateAdmin(request,env) {
     await env.DB.prepare(`INSERT INTO family_update_code_audit(id,family_id,actor,action,summary,created_at) VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(),familyId,actor,'إلغاء رمز','تم إلغاء الرمز يدويًا',t).run();
     await logDisplayActivity(env,auth.accountId||null,actor,'إلغاء رمز تحديث أسرة',familyId,auth.deviceId||'');
     return json({ok:true});
+  }
+  if(request.method==='GET' && url.searchParams.get('action')==='family-requests') {
+    const familyId=familyUpdateDigits(url.searchParams.get('familyId'));
+    if(familyId.length<5)return json({ok:false,error:'رقم هوية الأسرة غير صالح.'},400);
+    const [list,code]=await Promise.all([
+      env.DB.prepare(`SELECT actor,summary,created_at FROM family_update_code_audit WHERE family_id=? AND action='طلب تحديث' ORDER BY created_at DESC LIMIT 10`).bind(familyId).all(),
+      env.DB.prepare(`SELECT created_at,expires_at,revoked_at,use_count,last_used_at FROM family_update_codes WHERE family_id=?`).bind(familyId).first()
+    ]);
+    const t=now();
+    return json({ok:true,requests:(list.results||[]).map(r=>({reason:r.summary,actor:r.actor,createdAt:Number(r.created_at)})),
+      code:code?{createdAt:Number(code.created_at),expiresAt:Number(code.expires_at),useCount:Number(code.use_count||0),
+        lastUsedAt:code.last_used_at?Number(code.last_used_at):null,status:code.revoked_at?'revoked':Number(code.expires_at)<=t?'expired':'active'}:null});
   }
   if(request.method==='GET' && url.searchParams.get('action')==='codes') {
     const rows=await env.DB.prepare(`SELECT family_id,created_by,created_at,expires_at,used_at,revoked_at,code_enc,use_count,last_used_at FROM family_update_codes ORDER BY created_at DESC LIMIT 500`).all();
