@@ -281,6 +281,11 @@ html[data-theme=dark] .fx-badge.b-reviewing{color:#fbbf24}
  .fx-stamp{flex-basis:100%;order:2}.fx-linkrow .fx-btn{flex:1}
 }
 @media(prefers-reduced-motion:reduce){.fx *,.fx-drawer,.fx-drawer *,.fx-overlay,.fx-overlay *,.fx-toast{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* above the mobile bottom navigation (z-index 9999) */
+.fx-scrim{z-index:10002}.fx-drawer{z-index:10003}.fx-overlay{z-index:10010}.fx-toasts{z-index:10011}
+.fx-note.ok{background:color-mix(in srgb,var(--fx-ok) 12%,transparent)}.fx-note.info{background:var(--fx-soft)}
+.fx-d-foot .fx-btn.danger-soft{flex:1 1 40%}.fx-d-foot .fx-btn.ok{flex:1 1 55%;order:0}
 </style>
 </head>
 <body>
@@ -2128,7 +2133,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=107"></script>
+<script src="./app.js?v=108"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
