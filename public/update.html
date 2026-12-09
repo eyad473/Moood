@@ -120,6 +120,18 @@ p{margin:0}.muted{color:var(--muted);font-size:14px}
 .otp input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-100);transform:translateY(-2px)}
 .otp input.filled{border-color:var(--blue);background:var(--blue-50)}
 .otp.shake{animation:shake .4s}
+/* نجاح التحقق: المربعات تتحول للأخضر بالتتابع وتظهر علامة صح متحركة */
+.otp.good input{border-color:var(--ok);background:var(--ok-50);color:var(--ok);animation:otpGood .5s var(--ease) both}
+.otp.good input:nth-child(2){animation-delay:.06s}.otp.good input:nth-child(3){animation-delay:.12s}.otp.good input:nth-child(4){animation-delay:.18s}.otp.good input:nth-child(5){animation-delay:.24s}.otp.good input:nth-child(6){animation-delay:.3s}
+@keyframes otpGood{0%{transform:scale(1)}45%{transform:scale(1.14) translateY(-3px)}100%{transform:scale(1)}}
+.idbox.good input{border-color:var(--ok)!important;box-shadow:0 0 0 4px var(--ok-50)!important}
+.verify-ok{display:flex;flex-direction:column;align-items:center;gap:8px;margin:14px 0 4px;color:var(--ok);font-weight:600;animation:vokIn .35s var(--ease) both}
+.verify-ok[hidden]{display:none}
+.verify-ok svg{width:68px;height:68px}
+.verify-ok circle{fill:var(--ok-50);stroke:var(--ok);stroke-width:3;stroke-dasharray:189;stroke-dashoffset:189;animation:vokDraw .55s .2s var(--ease) forwards}
+.verify-ok path{fill:none;stroke:var(--ok);stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:vokDraw .4s .6s var(--ease) forwards}
+@keyframes vokDraw{to{stroke-dashoffset:0}}
+@keyframes vokIn{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 .otp.bad input{border-color:var(--err);background:var(--err-50)}
 @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 .idbox{position:relative}
@@ -371,6 +383,7 @@ dialog .ic.e{background:var(--err-50);color:var(--err)}
       <span class="lbl" id="codeLbl">رمز التحديث <span class="aux">6 أرقام</span></span>
       <div class="otp" id="otp" role="group" aria-labelledby="codeLbl"></div>
     </div>
+    <div class="verify-ok" id="verifyOk" role="status" hidden><svg viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="30"/><path d="M22 35l8 8 16-17"/></svg><span>تم التحقق بنجاح</span></div>
     <button class="btn full" id="verifyBtn" type="submit" disabled>متابعة<svg class="i sm" style="transform:scaleX(-1)"><use href="#i-send"/></svg></button>
   </form>
   <div id="verifyMsg" class="notice" role="alert" hidden></div>
@@ -608,7 +621,7 @@ function loadSession(){
  S.token=raw; // صيغة قديمة: الرمز فقط
 }
 function saveSession(){ss.set(KEY,S.token?JSON.stringify({t:S.token,e:S.expiresAt,f:S.familyId}):'')}
-function endSession(){S.token='';S.expiresAt=0;saveSession();$('sessionChip').hidden=$('logoutBtn').hidden=true}
+function endSession(){S.token='';S.expiresAt=0;saveSession();$('otp').classList.remove('good');$('idBox').classList.remove('good');$('verifyOk').hidden=true;$('sessionChip').hidden=$('logoutBtn').hidden=true}
 
 let tickTimer=0;
 function tick(){
@@ -690,7 +703,7 @@ function fillOtp(d,from){
 }
 const otpValue=()=>otpBoxes.map(b=>b.value).join('');
 function otpChanged(){
- $('otp').classList.remove('bad');
+ $('otp').classList.remove('bad','good');$('verifyOk').hidden=true;
  updateVerifyBtn();
  if(otpValue().length===6&&digits($('familyId').value).length>=9&&!$('verifyBtn').disabled)$('verifyForm').requestSubmit?.();
 }
@@ -726,6 +739,10 @@ $('verifyForm').onsubmit=async e=>{
   if(!S.token){
    const r=await api('/family-updates/verify',{familyId,code});
    S.token=r.sessionToken;S.expiresAt=+r.expiresAt||Date.now()+2*3600e3;S.familyId=familyId;S.warned10=false;saveSession();
+   // تأكيد بصري: المربعات خضراء وعلامة صح متحركة، ثم الانتقال للبيانات
+   $('otp').classList.add('good');$('idBox').classList.add('good');
+   otpBoxes.forEach(x=>x.blur());$('verifyOk').hidden=false;
+   await new Promise(res=>setTimeout(res,matchMedia('(prefers-reduced-motion: reduce)').matches?250:1300));
   }
   await openData();
  }catch(err){
