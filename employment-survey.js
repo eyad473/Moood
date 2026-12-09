@@ -53,7 +53,7 @@ async function moodFamilies(db, request) {
       NULLIF(TRIM(json_extract(data_json, '$."اسم رب الاسرة"')), ''),
       NULLIF(TRIM(json_extract(data_json, '$."اسم رب العائلة"')), '')) AS name,
     json_extract(data_json, '$."داخل/خارج المخيم"') AS residence
-    FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json)
+    FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' AND json_valid(data_json)
     ORDER BY updated_at DESC, record_id`));
   const grouped = new Map();
   for (const record of source) {

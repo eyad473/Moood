@@ -59,7 +59,7 @@ export async function palpayCandidates(request,env,adminCheck){
  await schema(env);
  const event=await env.DB.prepare(`SELECT id,event_id,sender_name,amount_agorot,currency,direction,status,notification_time FROM palpay_notification_inbox WHERE id=?`).bind(id).first();
  if(!event)return reply({ok:false,error:'الإشعار غير موجود'},404);
- const records=await env.DB.prepare(`SELECT data_json FROM sync_records WHERE deleted=0 AND record_id LIKE 'r-%' AND json_valid(data_json) AND json_extract(data_json, '$."اسم رب الأسرة"') IS NOT NULL`).all();
+ const records=await env.DB.prepare(`SELECT data_json FROM sync_records WHERE deleted=0 AND record_id >= 'r-' AND record_id < 'r.' AND record_id LIKE 'r-%' AND json_valid(data_json) AND json_extract(data_json, '$."اسم رب الأسرة"') IS NOT NULL`).all();
  const unique=new Map();
  for(const row of records.results||[]){
   let d;try{d=JSON.parse(row.data_json)}catch{continue}

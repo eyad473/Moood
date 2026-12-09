@@ -2099,6 +2099,7 @@ async function displayLoginSubmit(e){
 }
 async function displayAuthLogout(){
  document.getElementById("familyIntakeResults")?.replaceChildren();
+ viewCacheClear();
   const tok=authSessionToken();
   try{if(tok)await fetch(SYNC_API_URL+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+tok,"X-Device-Id":syncDeviceId()},cache:"no-store"})}catch(_e){}
   displaySessionSave(null);
@@ -2555,6 +2556,9 @@ async function syncPrimaryReconcileOnce(){
   if(!syncRole.isPrimary)return {ok:false,skipped:true};
   if(__primaryReconcileDiagDone)return {ok:true,skipped:true};
   __primaryReconcileDiagDone=true;
+  // تقرير تشخيصي فقط: مرة واحدة يومياً لكل جهاز تكفي، وتوفّر قراءة الجدول كاملاً في D1 عند كل فتح.
+  const DIAG_KEY="abu-reconcile-diag-at";
+  try{if(Date.now()-Number(localStorage.getItem(DIAG_KEY)||0)<24*60*60*1000)return {ok:true,skipped:true};localStorage.setItem(DIAG_KEY,String(Date.now()))}catch(_e){}
   try{
     const records=syncNormalizeRows(data).map((r,i)=>({recordId:syncRecordId(r,i),data:r}));
     if(!records.length)return {ok:true,skipped:true};
@@ -2808,7 +2812,7 @@ function installCloudSync(){
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncOnlineReconcile("visible")});
   // Background checks wait for an idle moment so they never interrupt a tap or a scroll.
   const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:2000}):setTimeout(fn,0);
-  clearInterval(syncTimer);let syncTick=0;syncTimer=setInterval(()=>{if(document.hidden)return;syncTick++;if(appReadOnly||syncTick%6===0)idle(()=>syncOnlineReconcile("timer"));},2500);
+  clearInterval(syncTimer);let syncTick=0;syncTimer=setInterval(()=>{if(document.hidden)return;syncTick++;if(syncTick%(appReadOnly?3:6)===0)idle(()=>syncOnlineReconcile("timer"));},2500);
   setTimeout(()=>idle(()=>syncOnlineReconcile("startup")),900);
 }
 
@@ -5295,19 +5299,34 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
 /* V84: top-level script evaluation completed; authentication and sync are independent. */
 
 
+/* آخر نسخة من صفحات الإدارة تُحفظ على الجهاز لتُرسم الصفحة فوراً ثم تُحدَّث في الخلفية. */
+const VIEW_CACHE_PREFIX="abu-view-cache:";
+function viewCacheGet(name){try{const x=JSON.parse(localStorage.getItem(VIEW_CACHE_PREFIX+name)||"null");return x&&x.data&&typeof x.data==="object"?x.data:null}catch(_e){return null}}
+function viewCacheSet(name,data){try{localStorage.setItem(VIEW_CACHE_PREFIX+name,JSON.stringify({at:Date.now(),data}))}catch(_e){try{localStorage.removeItem(VIEW_CACHE_PREFIX+name)}catch(_x){}}}
+function viewCacheClear(){try{for(const k of Object.keys(localStorage))if(k.startsWith(VIEW_CACHE_PREFIX))localStorage.removeItem(k)}catch(_e){}}
+// يحفظ كل قراءة ناجحة لمسار القائمة نفسه، بما فيها التحديث بعد الاعتماد أو الرفض.
+function viewCachingFetch(name,path){return async(url,opts)=>{const r=await authFetch(url,opts);if(url===path&&(!opts||!opts.method||opts.method==="GET")&&r&&typeof r==="object")viewCacheSet(name,r);return r}}
+function viewHost(root,active,text){
+ // مؤشر حياة الصفحة: يبقى داخل الجذر بلا أثر بصري حتى يستبدله الرسم.
+ const marker=document.createElement("p");marker.className="muted";marker.textContent=text;root.replaceChildren(marker);
+ let live=true;const alive=()=>live&&active();root.__viewStop?.();root.__viewStop=()=>{live=false};return {marker,alive};
+}
+
 async function renderFamilyIntake(){
  const view=document.getElementById("familyIntake"),root=document.getElementById("familyIntakeResults");
  if(!view?.classList.contains("active")||!root)return;
  const session=authSessionToken();
- const marker=document.createElement("p");marker.className="muted";marker.textContent="جارٍ جلب الطلبات…";
- root.replaceChildren(marker);
+ const cached=viewCacheGet("intake");
+ const {marker,alive}=viewHost(root,()=>view.classList.contains("active")&&session===authSessionToken(),"جارٍ جلب الطلبات…");
+ if(cached)marker.textContent="";
  const refresh=document.getElementById("familyIntakeRefresh");refresh.onclick=renderFamilyIntake;
- const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
+ const path="/admin/family-intake?status=all",api=viewCachingFetch("intake",path);
+ const fresh=api(path);fresh.catch(()=>{});
  try{
-  const {render}=await import("./scripts/family-intake.js?v=95");
-  if(active())await render(root,authFetch,active,renderFamilyIntake,refreshApprovedIntake);
+  const {render}=await import("./scripts/family-intake.js?v=96");
+  if(alive())await render(root,api,alive,renderFamilyIntake,refreshApprovedIntake,{cached,fresh});
   window.__abuNotify?.poll();
- }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
+ }catch(error){if(alive()&&marker.isConnected)marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
 }
 
 async function renderFamilyUpdates(){
@@ -5325,16 +5344,20 @@ async function renderTrash(){
  const view=document.getElementById("trash"),root=document.getElementById("trashResults");
  if(!view?.classList.contains("active")||!root)return;
  const session=authSessionToken();
- const marker=document.createElement("p");marker.className="muted";marker.textContent="جارٍ جلب السجلات المحذوفة…";
- root.replaceChildren(marker);
+ const {marker,alive}=viewHost(root,()=>view.classList.contains("active")&&session===authSessionToken(),"جارٍ جلب السجلات المحذوفة…");
  document.getElementById("trashRefresh").onclick=renderTrash;
- const active=()=>marker.isConnected&&view.classList.contains("active")&&session===authSessionToken();
+ const denied="سلة المهملات متاحة من حساب الإدارة على الجهاز الرئيسي فقط.";
+ // الدور المحفوظ يكفي للرسم الفوري؛ التحقق من الخادم يجري بالتوازي ويُغلق الصفحة إن تغيّر الدور.
+ const cached=appReadOnly?null:viewCacheGet("trash");
+ if(cached)marker.textContent="";
+ const role=fetchSyncRole(true).catch(()=>{}).then(()=>{if(appReadOnly&&alive()){const p=document.createElement("p");p.className="muted";p.textContent=denied;root.replaceChildren(p)}});
  try{
-  await fetchSyncRole(true).catch(()=>{});
-  if(appReadOnly)throw Error("سلة المهملات متاحة من حساب الإدارة على الجهاز الرئيسي فقط.");
-  const {render}=await import("./scripts/trash.js?v=1");
-  if(active())await render(root,authFetch,active,{afterRestore:trashAfterRestore,afterPurge:trashForget});
- }catch(error){if(active())marker.textContent=error.message||"تعذّر جلب سلة المهملات.";}
+  if(!cached){await role;if(appReadOnly)throw Error(denied)}
+  const path="/sync/admin/trash",api=viewCachingFetch("trash",path);
+  const fresh=api(path,{method:"GET"});fresh.catch(()=>{});
+  const {render}=await import("./scripts/trash.js?v=2");
+  if(alive())await render(root,api,alive,{afterRestore:trashAfterRestore,afterPurge:trashForget,cached,fresh,save:d=>viewCacheSet("trash",d)});
+ }catch(error){if(alive()){const p=document.createElement("p");p.className="muted";p.textContent=error.message||"تعذّر جلب سلة المهملات.";root.replaceChildren(p)}}
 }
 // Restored or purged ids no longer need this device's delete markers.
 function trashForget(ids){

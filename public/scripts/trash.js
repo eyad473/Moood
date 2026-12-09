@@ -5,10 +5,18 @@ const base='/sync/admin/trash';
 const members=n=>plural(n,'فرد واحد','فردان','أفراد','فرداً');
 const records=n=>plural(n,'سجل واحد','سجلان','سجلات','سجلاً');
 
-export async function render(root,api,active,{afterRestore,afterPurge}={}){
+export async function render(root,api,active,{afterRestore,afterPurge,cached,fresh,save}={}){
  const S={families:[],distributions:[],filter:'families',query:'',selected:new Set(),open:new Set()};
- const res=await api(base,{method:'GET'});
- if(!active())return;
+ // آخر نسخة محفوظة تُرسم فوراً، والنسخة الحديثة تصل في الخلفية دون شاشة انتظار.
+ const live=fresh||api(base,{method:'GET'});
+ let res=cached;
+ if(!res){res=await live;if(!active())return}
+ else live.then(r=>{
+  if(!wrap.isConnected||!active())return;
+  const f=r.families||[],d=r.distributions||[];
+  if(JSON.stringify([f,d])===JSON.stringify([S.families,S.distributions]))return;
+  S.families=f;S.distributions=d;draw();
+ }).catch(()=>{});
  S.families=res.families||[];S.distributions=res.distributions||[];
 
  const wrap=$('div',undefined,'fx tr');
@@ -148,6 +156,7 @@ export async function render(root,api,active,{afterRestore,afterPurge}={}){
   const gone=new Set(ids);
   S.families=S.families.map(f=>({...f,members:f.members.filter(m=>!gone.has(m.id))})).filter(f=>f.members.length);
   S.distributions=S.distributions.filter(d=>!gone.has(d.id));
+  save?.({families:S.families,distributions:S.distributions,truncated:res.truncated});
   S.selected.clear();draw();
  }
  function label(list){
