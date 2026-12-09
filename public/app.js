@@ -2859,6 +2859,7 @@ async function initDisplayAuth(){
 
 document.addEventListener("DOMContentLoaded",async()=>{
   try{
+    try{await window.mooodStartupPainted}catch(_){}
     await initDisplayAuth();
   }catch(error){
     console.error("Moood startup",error);
