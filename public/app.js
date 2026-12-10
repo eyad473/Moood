@@ -533,9 +533,49 @@ function worksheetXML(matrix,headerRow,title){
 }
 /* Every Excel export goes through the official layout: "مخيم أبو عريبان", the sheet title,
    then one bordered table. matrix rows before opts.headerRow (titles, dates, counts) are dropped. */
-function downloadXLSX(matrix,name,opts={}){
+async function downloadXLSX(matrix,name,opts={}){
  const report=officialReportFromMatrix(matrix,opts);
- downloadOfficialXlsx(report,name);
+ const title=await askOfficialTitle(report,"excel");
+ if(title===null)return;
+ downloadOfficialXlsx(report,officialFileName(title));
+}
+/* Before every export or print the user writes the sheet title by hand.
+   It is shown under "مخيم أبو عريبان" and used as the file name. */
+function askOfficialTitle(report,mode){
+ const suggested=[report.title,report.subtitle].filter(Boolean).join(" — ");
+ return new Promise(resolve=>{
+  let modal=document.getElementById("officialTitleModal");
+  if(!modal){
+   modal=document.createElement("div");modal.className="modal";modal.id="officialTitleModal";
+   // a small centred box, also on phones where other modals fill the screen
+   const css=document.createElement("style");
+   css.textContent="#officialTitleModal{align-items:center!important;justify-content:center!important;padding:16px!important}#officialTitleModal .modalbox{width:100%!important;max-width:520px!important;height:auto!important;max-height:none!important;border-radius:18px!important;overflow:visible!important}";
+   document.head.appendChild(css);
+   modal.innerHTML=`<div class="modalbox" role="dialog" aria-modal="true" aria-labelledby="officialTitleHead">
+<div class="modalhead"><b id="officialTitleHead"></b><button class="btn" type="button" aria-label="إغلاق" data-act="cancel">✕</button></div>
+<div class="modalbody"><div class="field"><label for="officialTitleInput">عنوان الكشف</label><input id="officialTitleInput" maxlength="120" autocomplete="off"/>
+<div class="muted" style="margin-top:8px;font-size:12px">يظهر العنوان تحت «مخيم أبو عريبان» في أعلى الكشف، ويكون اسم الملف أيضاً.</div></div></div>
+<div class="modalfoot"><button class="btn" type="button" data-act="cancel">إلغاء</button><button class="btn primary" type="button" data-act="ok"></button></div></div>`;
+   document.body.appendChild(modal);
+  }
+  const input=modal.querySelector("#officialTitleInput");
+  modal.querySelector("#officialTitleHead").textContent=mode==="print"?"طباعة الكشف":"تصدير الكشف إلى Excel";
+  modal.querySelector('[data-act="ok"]').textContent=mode==="print"?"طباعة":"تصدير";
+  input.value=suggested||"";
+  // messages like "تم التصدير" from the caller wait until the user confirms, and are dropped on cancel
+  const realToast=toast,held=[];
+  toast=(...args)=>held.push(args);
+  const finish=value=>{modal.classList.remove("show");modal.onclick=null;input.onkeydown=null;toast=realToast;
+   if(value!==null)held.forEach(a=>realToast(...a));resolve(value)};
+  const ok=()=>{const t=input.value.replace(/\s+/g," ").trim();if(!t){input.focus();toast("اكتب عنوان الكشف");return}report.title=t;report.subtitle="";finish(t)};
+  modal.onclick=e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(act==="ok")ok();else if(act==="cancel"||e.target===modal)finish(null)};
+  input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ok()}else if(e.key==="Escape")finish(null)};
+  modal.classList.add("show");
+  setTimeout(()=>{input.focus();input.select()},60);
+ });
+}
+function officialFileName(title){
+ return (String(title).replace(/[\\/:*?"<>|\u0000-\u001f]/g," ").replace(/\s+/g," ").trim().slice(0,120)||"كشف")+".xlsx";
 }
 function officialReportFromMatrix(matrix,opts={}){
  const h=Math.max(1,opts.headerRow||1);
@@ -592,7 +632,9 @@ function officialColumnWidths(report) {
     let longest = 0;
     report.rows.forEach(r => String(r[ci] ?? "").split(/\r?\n/).forEach(line => { longest = Math.max(longest, officialTextUnits(line)); }));
     // header may wrap onto 2–3 lines, so it only needs about half its length
-    const headerNeed = Math.min(officialTextUnits(label), Math.max(officialTextUnits(label) / 2 + 2, 9));
+    // the header may wrap between words, never inside a word; +4 leaves room for the filter button
+    const longestWord = Math.max(...String(label).split(/\s+/).map(officialTextUnits));
+    const headerNeed = Math.max(longestWord * 1.15 + 4, Math.min(officialTextUnits(label) * 1.15 + 4, officialTextUnits(label) / 2 + 5));
     // names are never split onto two lines: the column takes the full longest name
     const w = Math.max(min, headerNeed, kind === "name" ? Math.ceil(longest) + 5 : Math.ceil(longest) + 3);
     return Math.min(max, Math.round(w * 10) / 10);
@@ -680,7 +722,8 @@ function buildOfficialXlsxFiles(report) {
   rowsXml.push(mergedRow(2, report.title + (report.subtitle ? ` — ${report.subtitle}` : ""), 2, Math.round(titleSize * 1.7)));
   rowsXml.push(`<row r="3" ht="8" customHeight="1"/>`);
   const HR = 4;
-  const headerLines = Math.max(...cols.map((c, i) => officialLinesFor(c, widths[i])));
+  // header text is bold and shares the cell with the filter button
+  const headerLines = Math.max(...cols.map((c, i) => Math.max(1, Math.ceil(officialTextUnits(c) * 1.15 / Math.max(1, widths[i] - 4)))));
   rowsXml.push(`<row r="${HR}" ht="${Math.max(30, 15 * headerLines + 8)}" customHeight="1">${cols.map((c, i) => str(colName(i + 1) + HR, c, 4)).join("")}</row>`);
 
   report.rows.forEach((row, ri) => {
@@ -788,13 +831,16 @@ tr{break-inside:avoid;page-break-inside:avoid}
 </script></body></html>`;
 }
 
-function officialPrint(report) {
+async function officialPrint(report) {
+  if (await askOfficialTitle(report, "print") === null) return;
+  const oldTitle = document.title;
+  document.title = report.title; // name of the PDF when "save as PDF" is chosen
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
   document.body.appendChild(frame);
   const doc = frame.contentDocument;
   doc.open(); doc.write(buildOfficialPrintHtml(report)); doc.close();
-  const go = () => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 1500); };
+  const go = () => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => { frame.remove(); document.title = oldTitle; }, 1500); };
   (doc.fonts?.ready || Promise.resolve()).then(() => setTimeout(go, 120));
 }
 
