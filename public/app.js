@@ -2646,11 +2646,12 @@ function syncSaveVersions(){
   if(!syncVersionsDirty)return;syncVersionsDirty=false;
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}catch(e){console.warn("تعذر حفظ أرقام الإصدارات محلياً",e)}
 }
-function syncComparable(r){const x={};for(const k of COLUMNS)if(k!=="#")x[k]=r?.[k]??"";return JSON.stringify(x)}
+const SYNC_DERIVED_COLS=new Set(["#","حالة اكتمال بيانات الأسرة"]); /* حقول محسوبة تلقائياً: تغيّرها وحده ليس تعديلاً */
+function syncComparable(r){const x={};for(const k of COLUMNS)if(!SYNC_DERIVED_COLS.has(k))x[k]=r?.[k]??"";return JSON.stringify(x)}
 /* Same answer as comparing syncComparable() strings, without building two JSON strings per record. */
 function syncSameRow(a,b){
   if(a===b)return true;
-  for(const k of COLUMNS){if(k==="#")continue;const x=a?.[k]??"",y=b?.[k]??"";if(x===y)continue;if(typeof x==="object"&&typeof y==="object"&&JSON.stringify(x)===JSON.stringify(y))continue;if(typeof x==="number"&&typeof y==="number"&&!isFinite(x)&&!isFinite(y))continue;return false}
+  for(const k of COLUMNS){if(SYNC_DERIVED_COLS.has(k))continue;const x=a?.[k]??"",y=b?.[k]??"";if(x===y)continue;if(typeof x==="object"&&typeof y==="object"&&JSON.stringify(x)===JSON.stringify(y))continue;if(typeof x==="number"&&typeof y==="number"&&!isFinite(x)&&!isFinite(y))continue;return false}
   return true;
 }
 function syncLoadShadow(){try{syncShadow=syncNormalizeRows(JSON.parse(localStorage.getItem(SYNC_SHADOW_KEY)||"[]"))}catch(e){syncShadow=[]}}
@@ -3091,6 +3092,7 @@ async function syncOnlineReconcile(reason="auto"){
   try{
     await syncInitPending();
     await offlineResetOldPendingOnce();
+    if(!localStorage.getItem(OFFLINE_RESET2_MARK)){try{await offlineDiscardAllTakeCloud(true)}catch(e){console.warn("cloud reset failed; will retry",e)}}
     await fetchSyncRole(true);
     if(!syncRole.configured){
       if(syncRole.isPrimary){} else {console.warn("B1: unconfigured secondary; pending changes preserved");return;}
@@ -6027,3 +6029,32 @@ async function offlineResetOldPendingOnce(){
   return offlineResetRunning;
 }
 document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>offlineResetOldPendingOnce(),800));
+
+/* إلغاء كل التعديلات غير المرفوعة واستبدال نسخة الجهاز بنسخة السحابة كاملة (يدوي، ومرة وحدة تلقائياً). */
+const OFFLINE_RESET2_MARK="aboreiban_pending_reset2_20261210";
+async function offlineDiscardAllTakeCloud(auto=false){
+  if(!navigator.onLine){if(!auto)toast("لازم إنترنت لجلب نسخة السحابة");return}
+  if(!auto&&!confirm("سيتم حذف كل التعديلات اللي ما انرفعت على هذا الجهاز، واعتماد نسخة السحابة لكل السجلات. لا يمكن التراجع. متابعة؟"))return;
+  const ownLock=!auto;
+  if(ownLock){for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));if(syncBusy){toast("المزامنة جارية، حاول بعد قليل");return}syncBusy=true}
+  const btn=document.getElementById("offlineDiscardAllBtn");if(btn)btn.disabled=true;
+  try{
+    await syncInitPending();
+    const snap=await syncFetchAuthoritativeSnapshot();
+    if(!snap||!Array.isArray(snap.records))throw Error("تعذر جلب نسخة السحابة");
+    if(!snap.records.length&&data.length)throw Error("نسخة السحابة فارغة؛ تم الإيقاف للحماية");
+    const next=snap.records.map((x,i)=>{const r=structuredClone(x.data||{});r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);r["#"]=String(i+1);return r});
+    data=syncNormalizeRows(next);renumber();
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+    syncSaveShadow(data);await syncSavePending([]);
+    try{localStorage.removeItem(SYNC_EXPL_DEL_KEY)}catch(e){}
+    if(snap.generation)localStorage.setItem(AUTH_GEN_KEY,String(snap.generation));
+    try{const ds=JSON.parse(localStorage.getItem(DIST_SHADOW_KEY)||"[]");if(Array.isArray(ds)&&ds.length){distShadow=ds;distributions=structuredClone(ds);distSave()}}catch(e){}
+    distSavePending([]);
+    offlineWrite(OFFLINE_CONFLICTS_KEY,{});offlineWrite(OFFLINE_LOG_KEY,[]);
+    localStorage.setItem(OFFLINE_RESET2_MARK,String(Date.now()));
+    try{syncComputedStatuses(false);rebuildFilters();renderAll();renderDistributions?.()}catch(e){}
+    if(!auto)toast(`تم حذف التعديلات المعلّقة واعتماد نسخة السحابة (${data.length.toLocaleString("ar-EG")} سجل)`);
+  }catch(e){if(!auto){toast("تعذر الإلغاء: "+e.message);return}throw e}
+  finally{if(ownLock)syncBusy=false;if(btn)btn.disabled=false;offlineCenterRender?.()}
+}
