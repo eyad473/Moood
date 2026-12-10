@@ -511,23 +511,23 @@ const FAMILY=[
 ];
 const PERSON=[
  ['اسم الفرد',{label:'الاسم الرباعي',wide:true,important:true,required:true,v:'fullname'}],
- ['رقم هوية الفرد',{kind:'id',label:'رقم الهوية',important:true,v:'pid'}],
+ ['رقم هوية الفرد',{kind:'id',label:'رقم الهوية',important:true,required:true,v:'pid'}],
  ['صلة القرابة',{options:RELATIONS,important:true,required:true,v:'rel'}],
- ['الجنس',{kind:'seg',options:['ذكر','أنثى'],important:true}],
- ['الحالة الاجتماعية',{options:['أعزب/عزباء','متزوج/متزوجة','مطلق/مطلقة','أرمل/أرملة','منفصل/منفصلة']}],
- ['تاريخ الميلاد',{kind:'date',important:true,v:'birth'}]
+ ['الجنس',{kind:'seg',options:['ذكر','أنثى'],important:true,required:true}],
+ ['الحالة الاجتماعية',{options:['أعزب/عزباء','متزوج/متزوجة','مطلق/مطلقة','أرمل/أرملة','منفصل/منفصلة'],required:true}],
+ ['تاريخ الميلاد',{kind:'date',important:true,required:true,v:'birth'}]
 ];
 const HEALTH=[
- ['مرض مزمن؟',{label:'هل يوجد مرض مزمن؟',kind:'seg',options:YESNO,flag:'مرض مزمن'}],
- ['نوع المرض',{dep:'مرض مزمن؟',placeholder:'مثال: سكري، ضغط'}],
- ['إصابة؟',{label:'هل توجد إصابة؟',kind:'seg',options:YESNO,flag:'إصابة'}],
- ['سبب الإصابة',{dep:'إصابة؟'}],
- ['تفاصيل الإصابة',{kind:'textarea',wide:true,dep:'إصابة؟'}],
- ['إعاقة؟',{label:'هل توجد إعاقة؟',kind:'seg',options:YESNO,flag:'إعاقة'}],
- ['نوع الإعاقة',{dep:'إعاقة؟'}],
- ['يتيم/منفصل عن ذويه؟',{label:'هل هو يتيم أو منفصل عن ذويه؟',kind:'seg',options:YESNO,flag:'يتيم'}],
- ['حامل؟',{label:'هل هي حامل؟',kind:'seg',options:YESNO,female:true,flag:'حامل'}],
- ['مرضعة؟',{label:'هل هي مرضعة؟',kind:'seg',options:YESNO,female:true,flag:'مرضعة'}],
+ ['مرض مزمن؟',{label:'هل يوجد مرض مزمن؟',kind:'seg',options:YESNO,flag:'مرض مزمن',required:true}],
+ ['نوع المرض',{dep:'مرض مزمن؟',placeholder:'مثال: سكري، ضغط',required:true}],
+ ['إصابة؟',{label:'هل توجد إصابة؟',kind:'seg',options:YESNO,flag:'إصابة',required:true}],
+ ['سبب الإصابة',{dep:'إصابة؟',required:true}],
+ ['تفاصيل الإصابة',{kind:'textarea',wide:true,dep:'إصابة؟',required:true}],
+ ['إعاقة؟',{label:'هل توجد إعاقة؟',kind:'seg',options:YESNO,flag:'إعاقة',required:true}],
+ ['نوع الإعاقة',{dep:'إعاقة؟',required:true}],
+ ['يتيم/منفصل عن ذويه؟',{label:'هل هو يتيم أو منفصل عن ذويه؟',kind:'seg',options:YESNO,flag:'يتيم',required:true}],
+ ['حامل؟',{label:'هل هي حامل؟',kind:'seg',options:YESNO,female:true,flag:'حامل',required:true}],
+ ['مرضعة؟',{label:'هل هي مرضعة؟',kind:'seg',options:YESNO,female:true,flag:'مرضعة',required:true}],
  ['ملاحظات الفرد',{kind:'textarea',wide:true,label:'ملاحظات'}]
 ];
 const SHARED=FAMILY.map(f=>f[0]);
@@ -839,6 +839,10 @@ function validate(key,value,ctx){
  const spec=SPEC[key]||{},v=String(value??'').trim(),changed=ctx.changed,isNew=ctx.isNew;
  const strict=changed||isNew; // نمنع الإرسال فقط عند قيمة عدّلها المستخدم
  const lv=strict?'err':'warn';
+ // الحقول الخاصة بالأنثى أو التابعة لسؤال «نعم» مطلوبة فقط عندما تنطبق
+ const d0=ctx.data||{};
+ if(spec.female&&sv(d0,'الجنس')!=='أنثى'&&!v)return null;
+ if(spec.dep&&sv(d0,spec.dep)!=='نعم'&&!v)return null;
  if(spec.required&&isNew&&!v)return {lv:'err',msg:'هذا الحقل مطلوب للفرد الجديد.'};
  if(spec.required&&!v&&ctx.owner?.placeholder&&ctx.edited?.())return {lv:'err',msg:'أكمل هذا الحقل حتى تحلّ بيانات هذا الفرد محل المكان المحجوز.'};
  if(!v)return null;
@@ -949,7 +953,7 @@ function buildField(ctx,key,spec={}){
   if(spec.v==='birth'){const a=age(v);aux.textContent=a!==null?'العمر: '+ageText(a):''}
   else if(spec.kind==='id'&&!spec.readonly){const d=digits(v);aux.textContent=d?d.length+' / 9':''}
   // الرسائل
-  result=ro?null:validate(key,v,{changed,isNew:ctx.isNew,owner:ctx.owner});
+  result=ro?null:validate(key,v,{changed,isNew:ctx.isNew,owner:ctx.owner,data:ctx.data,edited:ctx.edited});
   const showErr=result&&(result.lv==='warn'||changed||wrap.dataset.touched||ctx.showAll?.());
   wrap.classList.toggle('err',!!showErr&&result.lv==='err');
   msg.replaceChildren();
