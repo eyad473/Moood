@@ -2304,6 +2304,7 @@ function distStableJson(value){
 async function distSync(){
   if(distBusy||!navigator.onLine)return;distBusy=true;
   try{
+    if(!localStorage.getItem("aboreiban_pending_reset_20261210"))await offlineResetOldPendingOnce();
     if(!appReadOnly){
       let pending=distBuildChanges();distSavePending(pending);
       if(pending.length){
@@ -2783,6 +2784,7 @@ async function syncInitialMerge(){
   return await syncAdoptAuthoritativeSnapshot(true);
 }
 async function syncPush({pendingRebuilt=false}={}){
+  if(!localStorage.getItem("aboreiban_pending_reset_20261210"))await offlineResetOldPendingOnce();
   await syncFlushPending();
   let pending=syncLoadPending();
   if(!pending.length&&!pendingRebuilt)pending=syncRebuildPending();
@@ -3088,6 +3090,7 @@ async function syncOnlineReconcile(reason="auto"){
   if(syncBusy||window.__syncManualRequested||!navigator.onLine)return;syncBusy=true;
   try{
     await syncInitPending();
+    await offlineResetOldPendingOnce();
     await fetchSyncRole(true);
     if(!syncRole.configured){
       if(syncRole.isPrimary){} else {console.warn("B1: unconfigured secondary; pending changes preserved");return;}
@@ -5984,3 +5987,43 @@ window.addEventListener("offline",()=>{localStorage.setItem(OFFLINE_FLAG_KEY,"1"
 window.addEventListener("online",()=>offlineCenterRender());
 document.addEventListener("DOMContentLoaded",()=>{if(!navigator.onLine)localStorage.setItem(OFFLINE_FLAG_KEY,"1");setTimeout(offlineCenterRefreshSoon,1500)});
 document.addEventListener("click",e=>{if(e.target.closest('[data-view="offlineChanges"],[data-drawer-view="offlineChanges"]'))offlineCenterRefreshSoon()});
+
+/* تصفير لمرة واحدة (2026-12-10): إلغاء كل التعديلات القديمة اللي ما انرفعت، وإرجاع السجلات لآخر نسخة مؤكدة من السحابة. */
+const OFFLINE_RESET_MARK="aboreiban_pending_reset_20261210";
+let offlineResetRunning=null;
+async function offlineResetOldPendingOnce(){
+  if(localStorage.getItem(OFFLINE_RESET_MARK))return;
+  if(offlineResetRunning)return offlineResetRunning;
+  offlineResetRunning=(async()=>{
+    try{
+      await syncInitPending();
+      syncLoadShadow();
+      if((!Array.isArray(data)||!data.length)){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");if(Array.isArray(saved)&&saved.length)data=saved}catch(e){}}
+      data=syncNormalizeRows(data||[]);
+      const shadowRows=Array.isArray(syncShadow)?syncShadow:[];
+      if(shadowRows.length&&Array.isArray(data)){
+        const ids=new Set(syncBuildChanges().map(c=>c.recordId).concat(syncLoadPending().map(c=>c.recordId)));
+        if(ids.size){
+          const shadowMap=new Map(shadowRows.map(r=>[r.__syncId,r]));
+          const kept=data.filter(r=>!ids.has(r.__syncId));
+          for(const id of ids){const s=shadowMap.get(id);if(s)kept.push(structuredClone(s))}
+          data=kept;renumber();localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+        }
+        syncSaveShadow(data); /* بعد الإرجاع: كل السجلات هي نسخ السحابة المؤكدة */
+      }
+      await syncSavePending([]);
+      try{localStorage.removeItem(SYNC_EXPL_DEL_KEY)}catch(e){}
+      try{
+        const dShadow=JSON.parse(localStorage.getItem(DIST_SHADOW_KEY)||"[]");
+        if(Array.isArray(dShadow)&&dShadow.length){distShadow=dShadow;distributions=structuredClone(dShadow);distSave()}
+      }catch(e){}
+      distSavePending([]);
+      offlineWrite(OFFLINE_CONFLICTS_KEY,{});offlineWrite(OFFLINE_LOG_KEY,[]);
+      localStorage.setItem(OFFLINE_RESET_MARK,String(Date.now()));
+      try{rebuildFilters();renderAll();renderDistributions?.()}catch(e){}
+    }catch(e){console.warn("offline reset failed",e)}
+    finally{offlineResetRunning=null;offlineCenterRender?.()}
+  })();
+  return offlineResetRunning;
+}
+document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>offlineResetOldPendingOnce(),800));
