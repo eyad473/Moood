@@ -2853,16 +2853,18 @@ async function syncPush({pendingRebuilt=false}={}){
   await syncFlushPending();
   return {accepted,total:originalTotal,remaining:pending.length,conflicts};
 }
-async function syncFetchAuthoritativeSnapshot(){
+async function syncFetchAuthoritativeSnapshot(onProgress){
   /* V72: لقطة مُتحقق منها. لا تُقبل لقطة ناقصة: يُفحص العدد الفعلي من الخادم، ويُعاد المحاولة مرة، ثم يُرمى خطأ (لا اعتماد صامت). */
   for(let attempt=0;attempt<2;attempt++){
     let after="", all=[], generation=0, loops=0, serverCount=null, exhausted=true;
     while(loops++<200){
-      const q=`/sync/authoritative?after=${encodeURIComponent(after)}&limit=300`;
+      // Big pages mean fewer round trips; the server caps the size itself and says when more remain.
+      const q=`/sync/authoritative?after=${encodeURIComponent(after)}&limit=1000`;
       const r=await syncFetch(q,{method:"GET"});
       generation=Number(r.generation||generation);
       if(r.actualRecordCount!==undefined)serverCount=Number(r.actualRecordCount);
       all=all.concat(r.records||[]);
+      try{onProgress?.(all.length,serverCount)}catch(_){}
       after=r.nextAfter||after;
       if(!r.hasMore){exhausted=false;break;}
     }
@@ -2943,7 +2945,7 @@ async function syncPrimaryReconcileOnce(){
 }
 /* V72: الجهاز الرئيسي يسحب السجلات النشطة الموجودة في الخادم وغير الموجودة محلياً (إضافة فقط، لا استبدال ولا حذف). */
 let __primaryPullSig="";
-async function syncPrimaryPullMissing(pulse){
+async function syncPrimaryPullMissing(pulse,opts={}){
   if(!syncRole.isPrimary)return {added:0};
   // D3: incoming cloud-only records may be merged while local edits remain queued.
   // Never overwrite existing rows or discard pending edits.
@@ -2952,9 +2954,11 @@ async function syncPrimaryPullMissing(pulse){
   const local=data.filter(r=>String(r.__syncId||"").startsWith("r-")).length;
   const seen=Number(localStorage.getItem(AUTH_GEN_KEY)||0);
   const sig=serverGen+":"+serverCount+":"+local;
-  if(serverGen===seen && !(serverCount>local))return {added:0,skipped:"nochange",serverGen,seen,serverCount,local};
-  if(sig===__primaryPullSig)return {added:0,skipped:"samesig",serverCount,local};
-  const snap=await syncFetchAuthoritativeSnapshot();
+  if(!opts.force){
+    if(serverGen===seen && !(serverCount>local))return {added:0,skipped:"nochange",serverGen,seen,serverCount,local};
+    if(sig===__primaryPullSig)return {added:0,skipped:"samesig",serverCount,local};
+  }
+  const snap=await syncFetchAuthoritativeSnapshot(opts.onProgress);
   const have=new Set(data.map(r=>r.__syncId).filter(Boolean));
   const pidOf=r=>[r["رقم هوية الأسرة"]||"",r["رقم هوية الفرد"]||"",r["اسم الفرد"]||""].join("|");
   const havePid=new Set(data.filter(r=>r["رقم هوية الفرد"]).map(pidOf));
@@ -2970,7 +2974,7 @@ async function syncPrimaryPullMissing(pulse){
     r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);
     data.push(r);have.add(x.recordId);acceptedCloudRows.push(structuredClone(r));added++;
   }
-  __primaryPullSig=sig;
+  __primaryPullSig=opts.force?serverGen+":"+snap.serverCount+":"+(local+added):sig;
   if(added>0){
     renumber();
     localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
@@ -4047,6 +4051,45 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('offline',updateDailyHeader);
 })();
 
+/* First open on a device that has no saved records: download them straight away (before the
+   usual background checks) and keep the opening screen up with the progress, so the app
+   opens with the real numbers instead of zeros. Later opens use the records saved on the device. */
+function firstLoadStatus(text){
+  const splash=document.getElementById("abu-startup");
+  if(splash&&!splash.hidden){try{window.mooodStartupStep?.(3,text)}catch(_){}return}
+  let bar=document.getElementById("firstLoadBanner");
+  if(!text){bar?.remove();return}
+  if(!bar){
+    bar=document.createElement("div");bar.id="firstLoadBanner";bar.setAttribute("role","status");bar.setAttribute("aria-live","polite");
+    bar.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10060;background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100vw - 24px);text-align:center";
+    document.body.appendChild(bar);
+  }
+  bar.textContent=text;
+}
+async function syncFirstLoadIfEmpty(){
+  if(data.length||!navigator.onLine)return false;
+  if(syncBusy)return false;
+  syncBusy=true;
+  const progress=(n,total)=>firstLoadStatus(total?`جارٍ تحميل سجلات المخيم… ${n.toLocaleString("ar-EG")} من ${Number(total).toLocaleString("ar-EG")}`:"جارٍ تحميل سجلات المخيم…");
+  try{
+    await syncInitPending();
+    if(syncLoadPending().length)return false;
+    syncLoadShadow();
+    progress(0,0);
+    if(syncRole?.isPrimary){
+      const r=await syncPrimaryPullMissing(null,{force:true,onProgress:progress});
+      return r.added>0;
+    }
+    const r=await syncAdoptAuthoritativeSnapshot(true);
+    return !!r.changed;
+  }catch(e){
+    console.warn("First load: falling back to the background sync",e);
+    return false;
+  }finally{
+    syncBusy=false;
+    firstLoadStatus("");
+  }
+}
 /* V53.3.1.1_LOGIN_UX_START */
 var protectedAppStarted=false,protectedAppReady=null;
 /* Startup runs in short steps and lets the browser paint between them, so the loading bar moves with the real work instead of freezing. */
@@ -4059,6 +4102,8 @@ function startProtectedApp(){
     // Each initializer is isolated; failures are reported without stopping subsequent setup.
     for(const [name,run,n,text] of [
       ["loadData",()=>loadData(),2,"جارٍ قراءة البيانات المحفوظة…"],
+      // nothing saved on this device yet: wait (at most 25 s) for the records instead of showing zeros
+      ["firstLoad",()=>data.length?null:Promise.race([syncFirstLoadIfEmpty(),new Promise(r=>setTimeout(r,25000))])],
       ["renderAll",()=>{rebuildFilters();renderAll()},3,"جارٍ عرض البيانات…"],
       ["initReportColumns",()=>initReportColumns()],
       ["renderPersonPicker",()=>renderPersonPicker()],
@@ -4066,7 +4111,7 @@ function startProtectedApp(){
       ["installCloudSync",()=>installCloudSync()]
     ]){
       if(n)step(n,text);
-      try{run()}catch(error){console.error("MOODD startup / "+name,error);}
+      try{await run()}catch(error){console.error("MOODD startup / "+name,error);}
       if(n)await startupYield();
     }
     // The distribution log is first fetched 1.2 s after the page loads, which can be before sign-in; fetch it again once the app is really open.

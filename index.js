@@ -1183,7 +1183,8 @@ async function authoritativeSnapshot(request, env) {
   if (!ready) return json({ok:false,error:"لم يتم اعتماد بيانات الجهاز الرئيسي بعد",code:"NOT_READY"},409);
   const url = new URL(request.url);
   const after = cleanString(url.searchParams.get("after"),200);
-  const limit = Math.min(300, Math.max(1, Number(url.searchParams.get("limit") || 250)));
+  // pages come from memory (no D1 read per row), so a page can be large: a new device needs 1–2 requests
+  const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") || 250)));
   // D1 quota: pages come from the in-memory copy of the family records (one small read while nothing changed).
   const all = (await cachedActiveRows(env, 'r')).rows;
   let lo = 0, hi = all.length;
