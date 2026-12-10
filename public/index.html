@@ -2023,7 +2023,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <button class="btn primary no-print" id="offlineUploadBtn" type="button" onclick="offlineUploadNow()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg> رفع التعديلات إلى السحابة</button></div>
 <div class="offline-state" id="offlineState" role="status" aria-live="polite">جارٍ الفحص…</div>
 <p class="muted" id="offlineLastError" hidden></p>
-<h3 class="offline-h">بانتظار الرفع</h3>
+<div class="offline-h-row"><h3 class="offline-h">بانتظار الرفع</h3><button class="btn" id="offlineDiscardAllBtn" type="button" onclick="offlineDiscardAllTakeCloud()">إلغاء الكل واعتماد نسخة السحابة</button></div>
 <div id="offlinePendingList"></div>
 <div class="offline-h-row"><h3 class="offline-h">سجل المزامنة</h3><button class="btn" type="button" onclick="offlineClearLog()">مسح السجل</button></div>
 <div id="offlineLogList"></div>
@@ -2360,7 +2360,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=125"></script>
+<script src="./app.js?v=126"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
