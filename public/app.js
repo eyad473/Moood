@@ -2280,7 +2280,7 @@ function distBuildChanges(){
   }
   return out;
 }
-function distSavePending(c){try{localStorage.setItem(DIST_PENDING_KEY,JSON.stringify(Array.isArray(c)?c:[]))}catch(e){console.error('تعذر حفظ طابور التوزيعات',e);throw e}distRenderPendingCenter?.()}
+function distSavePending(c){try{localStorage.setItem(DIST_PENDING_KEY,JSON.stringify(Array.isArray(c)?c:[]))}catch(e){console.error('تعذر حفظ طابور التوزيعات',e);throw e}distRenderPendingCenter?.();window.offlineCenterRefreshSoon?.()}
 function distLoadPending(){try{const x=JSON.parse(localStorage.getItem(DIST_PENDING_KEY)||'[]');return Array.isArray(x)?x:[]}catch(e){return[]}}
 function distRenderPendingCenter(){
   const box=document.getElementById('distPendingCenter'),badge=document.getElementById('distPendingBadge');
@@ -2328,6 +2328,7 @@ async function distSync(){
               const again=await syncFetch('/sync/push',{method:'POST',body:JSON.stringify({deviceId:syncDeviceId(),changes:retry,scope:'distributions'})});
               for(const y of again.accepted||[])accepted.add(typeof y==='string'?y:y.opId);
             }
+            try{offlineLogAccepted(batch.filter(c=>accepted.has(c.opId)),"dist")}catch(_){}
             for(const c of batch)if(!accepted.has(c.opId))remaining.push(c);
             // Only acknowledge operations the server explicitly accepted.
             for(const c of batch){if(!accepted.has(c.opId))continue;const i=distShadow.findIndex(x=>x.id===c.recordId);if(c.operation==='delete'){if(i>=0)distShadow.splice(i,1)}else if(c.data){if(i>=0)distShadow[i]=structuredClone(c.data);else distShadow.push(structuredClone(c.data))}}
@@ -2662,7 +2663,7 @@ async function syncPendingDbPut(value){const db=await syncPendingDb();try{await 
 function syncLegacyPending(){try{const value=JSON.parse(localStorage.getItem(SYNC_PENDING_KEY)||"[]");return Array.isArray(value)?value:[]}catch(e){throw Error("قائمة المزامنة القديمة غير قابلة للقراءة؛ لم يتم حذفها")}}
 function syncLoadPending(){if(syncPendingMemory!==null)return syncPendingMemory;return syncLegacyPending()}
 async function syncInitPending(){if(syncPendingReady)return syncPendingReady;syncPendingReady=(async()=>{const legacy=syncLegacyPending();const stored=await syncPendingDbGet();const old=Array.isArray(stored)?stored:[];const byOp=new Map();for(const c of old.concat(legacy)){if(c?.opId)byOp.set(c.opId,c)}const combined=[...byOp.values()];await syncPendingDbPut(combined);syncPendingMemory=combined;/* Delete only after a completed IndexedDB transaction. */try{localStorage.removeItem(SYNC_PENDING_KEY)}catch(e){};return combined})().catch(e=>{syncPendingFailure=e;toast("تعذر تهيئة التخزين الآمن للمزامنة: "+e.message);throw e});return syncPendingReady}
-function syncSavePending(changes){if(syncPendingMemory===null)throw Error("لم تكتمل تهيئة التخزين الآمن");const next=structuredClone(changes||[]);syncPendingMemory=next;syncPendingWrite=syncPendingWrite.catch(()=>{}).then(async()=>{await syncPendingDbPut(next);syncPendingFailure=null}).catch(e=>{syncPendingFailure=e;toast("تعذر حفظ تغييرات المزامنة في التخزين الآمن: "+e.message);throw e});syncPendingWrite.catch(()=>{});return syncPendingWrite}
+function syncSavePending(changes){if(syncPendingMemory===null)throw Error("لم تكتمل تهيئة التخزين الآمن");const next=structuredClone(changes||[]);syncPendingMemory=next;window.offlineCenterRefreshSoon?.();syncPendingWrite=syncPendingWrite.catch(()=>{}).then(async()=>{await syncPendingDbPut(next);syncPendingFailure=null}).catch(e=>{syncPendingFailure=e;toast("تعذر حفظ تغييرات المزامنة في التخزين الآمن: "+e.message);throw e});syncPendingWrite.catch(()=>{});return syncPendingWrite}
 async function syncFlushPending(){await syncInitPending();await syncPendingWrite;if(syncPendingFailure)throw syncPendingFailure}
 
 function syncLocalSave(silent=true){
@@ -2829,6 +2830,16 @@ async function syncPush({pendingRebuilt=false}={}){
         if(base&&syncComparable(base)===syncComparable(x.serverData)){syncAdoptVersions([[c.recordId,Number(x.serverVersion)]]);c.baseVersion=Number(x.serverVersion);healed.add(c.recordId)}
       }
       accepted+=okIds.size;
+      try{offlineLogAccepted(batch.filter(c=>okIds.has(c.opId)),"record")}catch(_){}
+      // Record each accepted change as the last confirmed copy right away. Waiting until the whole
+      // queue is empty meant that one held (conflicted) change made the accepted ones look unsent,
+      // so they were sent again, and a new person came back as a false version conflict.
+      {const acc=batch.filter(c=>okIds.has(c.opId)&&!healed.has(c.recordId));
+       if(acc.length){const ver=new Map((r.accepted||[]).filter(x=>x&&typeof x==="object").map(x=>[x.recordId,Number(x.version)||0]));
+        for(const c of acc){const i=syncShadow.findIndex(y=>y.__syncId===c.recordId);
+         if(c.operation==="delete"){if(i>=0)syncShadow.splice(i,1)}
+         else if(c.data){const row=structuredClone(c.data);row.__syncId=c.recordId;row.__syncVersion=ver.get(c.recordId)||Number(row.__syncVersion||0);if(i>=0)syncShadow[i]=row;else syncShadow.push(row)}}
+        try{localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow))}catch(e){console.warn("shadow save",e)}}}
       try{const done=batch.filter(c=>okIds.has(c.opId)&&c.operation==="delete").map(c=>c.recordId);if(done.length){const ex=syncReadIdSet(SYNC_EXPL_DEL_KEY);/* Keep tombstones: authoritative pull must never resurrect explicitly deleted records. */syncWriteIdSet(SYNC_EXPL_DEL_KEY,ex);}}catch(e){}
       conflicts.push(...(r.conflicts||[]).filter(x=>!healed.has(x.recordId)));
       if(okIds.size||healed.size){
@@ -2851,6 +2862,7 @@ async function syncPush({pendingRebuilt=false}={}){
   }
   syncSaveVersions();
   await syncFlushPending();
+  try{offlineStoreConflicts(conflicts,pending)}catch(_){}
   return {accepted,total:originalTotal,remaining:pending.length,conflicts};
 }
 async function syncFetchAuthoritativeSnapshot(onProgress){
@@ -3123,7 +3135,7 @@ async function syncOnlineReconcile(reason="auto"){
       window.__syncLastDetailedError=diagnostics.join(" | ");
       if(diagnostics.length){
         console.warn("D3 sync diagnostics:",window.__syncLastDetailedError);
-        if(!window.__d3Warned){window.__d3Warned=true;toast("المزامنة تحتاج مراجعة — التفاصيل في سجل المتصفح");}
+        if(!window.__d3Warned){window.__d3Warned=true;toast("بعض التعديلات لم تُرفع بعد — التفاصيل في «التعديلات بدون إنترنت»");}
       }
       syncInitialized=true;
       return;
@@ -4328,7 +4340,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     const actions=document.querySelector('.top .actions');if(!actions)return;
     const box=document.createElement('div');box.className='v59-header-tools no-print';
     const btn=document.createElement('button');btn.type='button';btn.className='btn v59-search-open';btn.innerHTML='⌕ بحث شامل <span class="v59-shortcut">Ctrl K</span>';btn.addEventListener('click',openPalette);
-    statusNode=document.createElement('button');statusNode.type='button';statusNode.className='v59-system-chip';statusNode.title='فتح مركز المزامنة وحالة النظام';statusNode.innerHTML='<span class="v59-system-dot"></span><span id="v59SystemLabel">فحص النظام…</span>';statusNode.addEventListener('click',()=>showView('syncCenter'));
+    statusNode=document.createElement('button');statusNode.type='button';statusNode.className='v59-system-chip';statusNode.title='فتح مركز المزامنة وحالة النظام';statusNode.innerHTML='<span class="v59-system-dot"></span><span id="v59SystemLabel">فحص النظام…</span>';statusNode.addEventListener('click',()=>showView(statusNode.dataset.state==='online'?'syncCenter':'offlineChanges'));
     box.append(btn,statusNode);actions.prepend(box);
   }
   function installOperationsPanel(){
@@ -5844,3 +5856,130 @@ async function refreshApprovedIntake(payload, requestId){
   throw Error('لم تظهر جميع سجلات الطلب في السحابة؛ أعد محاولة تحديث الأسرة دون إعادة الاعتماد');
  }finally{syncBusy=false;}
 }
+
+/* ================= التعديلات بدون إنترنت =================
+   One page for everything waiting to reach the cloud (family records and distributions): what is
+   waiting, why it is held, a log of what was synced, and a button to upload now. Conflicts (the
+   record changed in the cloud meanwhile) are never overwritten silently: the user picks a copy. */
+const OFFLINE_LOG_KEY="aboreiban_sync_log_v1", OFFLINE_CONFLICTS_KEY="aboreiban_sync_conflicts_v1", OFFLINE_FLAG_KEY="aboreiban_was_offline_v1";
+function offlineCountText(n){return n===1?"تعديل واحد":n===2?"تعديلين":n<=10?`${n.toLocaleString("ar-EG")} تعديلات`:`${n.toLocaleString("ar-EG")} تعديلاً`}
+function offlineRead(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||"null");return v??fallback}catch(_){return fallback}}
+function offlineWrite(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){console.warn("offline center: storage",e)}}
+function offlineRecordLabel(c){
+  const row=(c.data&&Object.keys(c.data).length?c.data:null)||data.find(r=>r.__syncId===c.recordId)||syncShadow.find(r=>r.__syncId===c.recordId)||{};
+  const name=row["اسم الفرد"]||row["اسم رب الأسرة"]||"فرد بدون اسم";
+  const head=row["اسم رب الأسرة"]&&row["اسم رب الأسرة"]!==name?" — رب الأسرة: "+row["اسم رب الأسرة"]:"";
+  const isNew=!syncShadow.some(r=>r.__syncId===c.recordId);
+  const op=c.operation==="delete"?"حذف فرد":isNew?"إضافة فرد":"تعديل بيانات";
+  return {op,name:name+head};
+}
+function offlineDistLabel(c){
+  const d=c.data||distributions.find(x=>x.id===c.recordId)||distShadow.find(x=>x.id===c.recordId)||{};
+  const who=d.beneficiaryName||d.familyName||"سجل توزيع";
+  return {op:c.operation==="delete"?"حذف توزيع":"تسجيل توزيع",name:who+(d.type?" — "+d.type:"")};
+}
+let offlineSyncedSinceOffline=0,offlineToastTimer=0;
+function offlineLogAccepted(changes,kind){
+  if(!changes?.length)return;
+  const log=offlineRead(OFFLINE_LOG_KEY,[]),at=Date.now();
+  for(const c of changes){const l=kind==="dist"?offlineDistLabel(c):offlineRecordLabel(c);log.unshift({at,kind,op:l.op,name:l.name})}
+  offlineWrite(OFFLINE_LOG_KEY,log.slice(0,300));
+  if(kind==="record"){const cf=offlineRead(OFFLINE_CONFLICTS_KEY,{});let changed=false;for(const c of changes)if(cf[c.recordId]){delete cf[c.recordId];changed=true}if(changed)offlineWrite(OFFLINE_CONFLICTS_KEY,cf)}
+  // after a time without internet, say once how many of those changes reached the cloud
+  if(localStorage.getItem(OFFLINE_FLAG_KEY)==="1"){
+    offlineSyncedSinceOffline+=changes.length;clearTimeout(offlineToastTimer);
+    offlineToastTimer=setTimeout(()=>{const n=offlineSyncedSinceOffline;offlineSyncedSinceOffline=0;
+      if(!(syncLoadPending().length||distLoadPending().length))localStorage.removeItem(OFFLINE_FLAG_KEY);
+      toast(`تمت مزامنة ${offlineCountText(n)} ${n===1?"أُجري":"أُجريت"} بدون إنترنت — التفاصيل في «التعديلات بدون إنترنت»`)},1500);
+  }
+  offlineCenterRefreshSoon();
+}
+function offlineStoreConflicts(conflicts,pending){
+  const cf=offlineRead(OFFLINE_CONFLICTS_KEY,{}),still=new Set((pending||[]).map(c=>c.recordId));
+  for(const id of Object.keys(cf))if(!still.has(id))delete cf[id];
+  for(const x of conflicts||[]){if(!x?.recordId||!still.has(x.recordId))continue;cf[x.recordId]={reason:x.reason||"تعارض مع نسخة السحابة",code:x.code||"",serverVersion:Number.isSafeInteger(Number(x.serverVersion))?Number(x.serverVersion):null,serverData:x.serverData??null,at:Date.now()}}
+  offlineWrite(OFFLINE_CONFLICTS_KEY,cf);offlineCenterRefreshSoon();
+}
+let offlineRefreshQueued=false;
+function offlineCenterRefreshSoon(){if(offlineRefreshQueued)return;offlineRefreshQueued=true;setTimeout(()=>{offlineRefreshQueued=false;try{offlineCenterRender()}catch(e){console.warn(e)}},120)}
+window.offlineCenterRefreshSoon=offlineCenterRefreshSoon;
+function offlineTimeText(t){if(!t)return "";const d=new Date(Number(t)),today=new Date();const hm=d.toLocaleTimeString("ar-EG",{hour:"numeric",minute:"2-digit"});return d.toDateString()===today.toDateString()?"اليوم "+hm:d.toLocaleDateString("ar-EG",{day:"numeric",month:"numeric"})+" "+hm}
+function offlinePendingItems(){
+  let recs=[];try{recs=syncLoadPending()}catch(_){recs=[]}
+  const cf=offlineRead(OFFLINE_CONFLICTS_KEY,{});
+  const items=recs.map(c=>({kind:"record",c,...offlineRecordLabel(c),at:c.updatedAt,conflict:cf[c.recordId]||null}));
+  for(const c of distLoadPending())items.push({kind:"dist",c,...offlineDistLabel(c),at:c.updatedAt||0,conflict:null});
+  return items.sort((a,b)=>Number(b.at||0)-Number(a.at||0));
+}
+function offlineCenterRender(){
+  const items=offlinePendingItems(),n=items.length,online=navigator.onLine;
+  document.querySelectorAll('[data-badge="offlineChanges"]').forEach(el=>{el.textContent=n>99?"99+":String(n);el.hidden=!n;el.setAttribute("aria-label",n+" تعديل بانتظار الرفع")});
+  const box=document.getElementById("offlineChanges");if(!box)return;
+  const st=document.getElementById("offlineState");
+  if(st){st.dataset.state=online?(n?"pending":"ok"):"offline";st.textContent=!online?"غير متصل بالإنترنت — التعديلات محفوظة على هذا الجهاز وتُرفع تلقائياً عند عودة الاتصال":n?`متصل — ${offlineCountText(n)} بانتظار الرفع`:"متصل — كل التعديلات مرفوعة إلى السحابة"}
+  const btn=document.getElementById("offlineUploadBtn");if(btn){btn.disabled=!online||appReadOnly||!!window.__offlineUploading;btn.title=online?"":"يتطلب اتصالاً بالإنترنت"}
+  const last=document.getElementById("offlineLastError");if(last){const t=window.__syncLastDetailedError||"";last.hidden=!t;last.textContent=t?"آخر محاولة: "+t:""}
+  const list=document.getElementById("offlinePendingList");
+  if(list){
+    if(appReadOnly){list.innerHTML='<div class="empty">هذا جهاز عرض: التعديلات تتم من الجهاز الرئيسي فقط.</div>'}
+    else if(!n){list.innerHTML='<div class="empty">لا توجد تعديلات بانتظار الرفع.</div>'}
+    else list.innerHTML=items.map(it=>{
+      const cf=it.conflict,id=esc(it.c.recordId);
+      const status=cf?`<span class="badge danger">لم تُرفع: ${esc(cf.reason)}</span>`:`<span class="badge warn">${online?"بانتظار الرفع":"بانتظار الإنترنت"}</span>`;
+      const canKeep=cf&&cf.serverVersion!==null&&!["PURGED","EXPLICIT_DELETE_REQUIRED"].includes(cf.code);
+      const actions=cf?`<div class="offline-actions">${canKeep?`<button class="btn primary" type="button" onclick="offlineKeepMine('${id}')">اعتماد تعديلي ورفعه</button>`:""}<button class="btn" type="button" onclick="offlineTakeCloud('${id}')">اعتماد نسخة السحابة</button></div>`:"";
+      return `<div class="offline-item${cf?" is-conflict":""}"><div class="offline-main"><b>${esc(it.op)}</b> — ${esc(it.name)}<small>${it.kind==="dist"?"التوزيعات":"سجلات الأسر"}${it.at?" · "+esc(offlineTimeText(it.at)):""}</small></div>${status}${actions}</div>`;
+    }).join("");
+  }
+  const logBox=document.getElementById("offlineLogList");
+  if(logBox){const log=offlineRead(OFFLINE_LOG_KEY,[]);logBox.innerHTML=log.length?log.slice(0,100).map(x=>`<div class="offline-item is-done"><div class="offline-main"><b>✓ تمت مزامنة ${esc(x.op)}</b> — ${esc(x.name)}<small>${x.kind==="dist"?"التوزيعات":"سجلات الأسر"} · ${esc(offlineTimeText(x.at))}</small></div></div>`).join(""):'<div class="empty">لم تتم مزامنة أي تعديل بعد.</div>'}
+}
+async function offlineUploadNow(){
+  if(!navigator.onLine){toast("لا يوجد اتصال بالإنترنت. التعديلات محفوظة على هذا الجهاز وستُرفع عند عودة الاتصال.");return}
+  if(appReadOnly||window.__offlineUploading)return;
+  window.__offlineUploading=true;offlineCenterRender();
+  const btn=document.getElementById("offlineUploadBtn");const label=btn?.textContent;if(btn)btn.textContent="جارٍ الرفع…";
+  try{
+    for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));
+    await syncInitPending();syncRebuildPending();
+    await syncOnlineReconcile("manual");
+    try{distSavePending(distBuildChanges());await distSync()}catch(e){console.warn("dist upload",e)}
+    const left=offlinePendingItems();
+    const conflicts=left.filter(x=>x.conflict).length;
+    toast(!left.length?"تم رفع كل التعديلات إلى السحابة":conflicts?`لم يُرفع ${offlineCountText(left.length)}، منها ${offlineCountText(conflicts)} ${conflicts===1?"يحتاج":"تحتاج"} قرارك بسبب تعارض مع السحابة`:`لم يُرفع ${offlineCountText(left.length)} بعد — ستُعاد المحاولة تلقائياً`);
+  }catch(e){toast("تعذر رفع التعديلات الآن: "+(e?.message||"خطأ غير معروف")+" — التعديلات ما زالت محفوظة على الجهاز")}
+  finally{window.__offlineUploading=false;if(btn)btn.textContent=label;offlineCenterRender()}
+}
+/* Conflict: keep this device's copy and send it over the newer cloud version (asked for explicitly). */
+async function offlineKeepMine(recordId){
+  const cf=offlineRead(OFFLINE_CONFLICTS_KEY,{})[recordId];if(!cf||cf.serverVersion===null)return;
+  if(!confirm("سيُرفع تعديلك ويحل محل نسخة السحابة الأحدث لهذا السجل. متابعة؟"))return;
+  for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));
+  syncAdoptVersions([[recordId,cf.serverVersion]]);syncVersionsDirty=true;syncSaveVersions();
+  syncSavePending(syncLoadPending().map(c=>c.recordId===recordId?{...c,baseVersion:cf.serverVersion}:c));
+  await syncFlushPending();
+  const all=offlineRead(OFFLINE_CONFLICTS_KEY,{});delete all[recordId];offlineWrite(OFFLINE_CONFLICTS_KEY,all);
+  await offlineUploadNow();
+}
+/* Conflict: drop this device's change and take the cloud copy (or the cloud deletion). */
+async function offlineTakeCloud(recordId){
+  const cf=offlineRead(OFFLINE_CONFLICTS_KEY,{})[recordId];if(!cf)return;
+  if(!confirm("سيُلغى تعديلك على هذا الجهاز وتُعتمد نسخة السحابة. متابعة؟"))return;
+  for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));
+  syncBusy=true;
+  try{
+    const apply=rows=>{const i=rows.findIndex(r=>r.__syncId===recordId);
+      if(cf.serverData){const next={...structuredClone(cf.serverData),__syncId:recordId,__syncVersion:Number(cf.serverVersion||0)};if(i>=0)rows[i]=next;else rows.push(next)}
+      else if(i>=0)rows.splice(i,1)};
+    apply(data);apply(syncShadow);
+    renumber();localStorage.setItem(STORAGE_KEY,JSON.stringify(data));localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));
+    syncSavePending(syncLoadPending().filter(c=>c.recordId!==recordId));await syncFlushPending();
+    const all=offlineRead(OFFLINE_CONFLICTS_KEY,{});delete all[recordId];offlineWrite(OFFLINE_CONFLICTS_KEY,all);
+    rebuildFilters();renderAll();toast("تم اعتماد نسخة السحابة لهذا السجل");
+  }finally{syncBusy=false;offlineCenterRender()}
+}
+function offlineClearLog(){if(!confirm("مسح سجل المزامنة من هذا الجهاز؟ (لا يؤثر على البيانات)"))return;offlineWrite(OFFLINE_LOG_KEY,[]);offlineCenterRender()}
+window.addEventListener("offline",()=>{localStorage.setItem(OFFLINE_FLAG_KEY,"1");offlineCenterRender()});
+window.addEventListener("online",()=>offlineCenterRender());
+document.addEventListener("DOMContentLoaded",()=>{if(!navigator.onLine)localStorage.setItem(OFFLINE_FLAG_KEY,"1");setTimeout(offlineCenterRefreshSoon,1500)});
+document.addEventListener("click",e=>{if(e.target.closest('[data-view="offlineChanges"],[data-drawer-view="offlineChanges"]'))offlineCenterRefreshSoon()});
