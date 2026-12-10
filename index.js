@@ -3092,11 +3092,36 @@ async function familyUpdateAdmin(request,env) {
     if(decision!=='approve')return json({ok:false,error:'الإجراء غير صحيح.'},400);
     let snapshot,payload;try{snapshot=JSON.parse(row.snapshot_json);payload=JSON.parse(row.payload_json)}catch{return json({ok:false,error:'بيانات الطلب تالفة.'},500)}
     const current=await familyUpdateRows(env,row.family_id), currentMap=new Map(current.map(x=>[x.recordId,x]));
-    if(current.length!==(snapshot.records||[]).length)return json({ok:false,error:'تعارض في البيانات: تغير عدد سجلات الأسرة بعد تقديم الطلب. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
-    for(const old of snapshot.records||[]) {
-      const cur=currentMap.get(old.recordId);
-      if(!cur||cur.version!==old.version)return json({ok:false,error:'تعارض في البيانات: تم تعديل أحد سجلات الأسرة بعد تقديم الطلب. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
+    /* فحص على مستوى الخانة: التعارض فقط إذا تغيّرت بعد تقديم الطلب نفسُ الخانات اللي الأسرة طالبة تعدّلها.
+       الخانات المحسوبة تلقائياً (حالة الاكتمال) وأي خانة ثانية تغيّرت لا توقف الاعتماد، وتبقى قيمتها الحالية محفوظة. */
+    const FU_DERIVED=new Set(['#','حالة اكتمال بيانات الأسرة','__syncId','__syncVersion']);
+    const fuVal=v=>v===undefined||v===null?'':(typeof v==='object'?JSON.stringify(v):String(v).trim());
+    const snapMap=new Map((snapshot.records||[]).map(x=>[x.recordId,x]));
+    const conflictFields=[];
+    const mergedUpdates=new Map();
+    for(const item of payload.updates||[]) {
+      const cur=currentMap.get(item.recordId), old=snapMap.get(item.recordId);
+      if(!cur||!old)return json({ok:false,error:'تعارض في البيانات: أحد سجلات الأسرة المطلوب تعديلها لم يعد موجوداً. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
+      const want=item.data||{}, base=old.data||{}, now0=cur.data||{};
+      const merged={...now0};
+      for(const k of new Set([...Object.keys(want),...Object.keys(base)])) {
+        if(FU_DERIVED.has(k))continue;
+        const w=fuVal(want[k]), b=fuVal(base[k]), c=fuVal(now0[k]);
+        if(w===b)continue;                    // الأسرة ما غيّرت هاي الخانة: تبقى القيمة الحالية
+        if(c!==b&&c!==w){conflictFields.push(k);continue}  // حدا غيّر نفس الخانة لقيمة ثانية
+        if(k in want)merged[k]=want[k]; else delete merged[k];
+      }
+      mergedUpdates.set(item.recordId,merged);
     }
+    for(const id0 of payload.deletions||[]) {
+      const cur=currentMap.get(id0), old=snapMap.get(id0);
+      if(!cur||!old)continue;
+      for(const k of new Set([...Object.keys(cur.data||{}),...Object.keys(old.data||{})])) {
+        if(FU_DERIVED.has(k))continue;
+        if(fuVal(cur.data?.[k])!==fuVal(old.data?.[k])){conflictFields.push(k);break}
+      }
+    }
+    if(conflictFields.length)return json({ok:false,error:'تعارض في البيانات: تم تعديل نفس الخانات المطلوبة ('+[...new Set(conflictFields)].slice(0,6).join('، ')+') بعد تقديم الطلب. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
     const statements=[],device='family-update:'+String(auth.username||'admin'),opIds=[];
     const addExistingChange=(recordId,operation,data,currentRow)=>{
       const version=currentRow.version+1,updatedAt=t,opId='family-update:'+id+':'+recordId;
@@ -3111,8 +3136,9 @@ async function familyUpdateAdmin(request,env) {
     };
     for(const item of payload.updates||[]) {
       const cur=currentMap.get(item.recordId);
-      if(!cur||supportNorm(item.data?.['رقم هوية الأسرة'])!==supportNorm(row.family_id))return json({ok:false,error:'تعذر التحقق من سجل ضمن الطلب.'},409);
-      addExistingChange(item.recordId,'upsert',item.data,cur);
+      const mergedData=mergedUpdates.get(item.recordId)||item.data;
+      if(!cur||supportNorm(mergedData?.['رقم هوية الأسرة'])!==supportNorm(row.family_id))return json({ok:false,error:'تعذر التحقق من سجل ضمن الطلب.'},409);
+      addExistingChange(item.recordId,'upsert',mergedData,cur);
     }
     for(const id0 of payload.deletions||[]) {
       const cur=currentMap.get(id0);if(!cur)return json({ok:false,error:'تعذر العثور على فرد مطلوب حذفه.'},409);
