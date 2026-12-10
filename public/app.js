@@ -927,6 +927,49 @@ function ageOf(r){
 function personAgeDisplay(record){
   return ageOf(record)??(birthDateOnly(record["تاريخ الميلاد"])?"":record["العمر التقريبي"]??"");
 }
+/* Exact age in completed months; needs a valid birth date. */
+function ageInMonths(r){
+  const p=ageParts(r?.["تاريخ الميلاد"]);
+  return p?p.years*12+p.months:null;
+}
+function arabicYearsText(n){return n===1?"سنة":n===2?"سنتين":n<=10?`${n} سنوات`:`${n} سنة`}
+function arabicMonthsText(n){return n===1?"شهر":n===2?"شهرين":n<=10?`${n} أشهر`:`${n} شهراً`}
+/* Under 5 years the age is written with months ("سنة و4 أشهر"); otherwise as before. */
+function ageDetailedDisplay(r){
+  const total=ageInMonths(r);
+  if(total===null||total>=60)return personAgeDisplay(r);
+  const y=Math.floor(total/12),m=total%12;
+  if(!y&&!m)return "أقل من شهر";
+  if(!y)return arabicMonthsText(m);
+  if(!m)return arabicYearsText(y);
+  return `${arabicYearsText(y)} و${arabicMonthsText(m)}`;
+}
+/* Reads "from" / "to" ages (years + months) of the classified report. */
+function classifiedAgeRange(){
+  const num=id=>{const v=document.getElementById(id)?.value;return v===""||v==null?null:Math.max(0,Number(v)||0)};
+  const minY=num("cr_minage"),minM=num("cr_minage_m"),maxY=num("cr_maxage"),maxM=num("cr_maxage_m");
+  const min=minY===null&&minM===null?null:(minY||0)*12+(minM||0);
+  // "إلى 1 سنة" without months keeps the old meaning: up to 1 year and 11 months
+  const max=maxY===null&&maxM===null?null:(maxY||0)*12+(maxM===null?11:maxM);
+  return {min,max,usesMonths:minM!==null||maxM!==null};
+}
+/* true / false, or null when the age can't be known precisely enough */
+function classifiedAgePass(r,range){
+  if(range.min===null&&range.max===null)return true;
+  let months=ageInMonths(r);
+  if(months===null){
+    if(range.usesMonths||birthDateOnly(r["تاريخ الميلاد"]))return null;
+    const years=ageOf(r); // approximate age only: whole years, as before
+    if(years===null)return null;
+    months=years*12;
+    if(range.max!==null&&years*12>range.max)return false;
+    if(range.min!==null&&years*12+11<range.min)return false;
+    return true;
+  }
+  if(range.min!==null&&months<range.min)return false;
+  if(range.max!==null&&months>range.max)return false;
+  return true;
+}
 function hasSpecial(r,type){
   if(type==="injured") return (r["إصابة؟"]||r["إصابة?"])==="نعم";
   if(type==="pregnant") return r["حامل؟"]==="نعم";
@@ -1052,7 +1095,7 @@ function reportValue(r,c){
   if(c==="عدد أفراد الأسرة") return familyCount(r);
   if(c.startsWith("رب الأسرة — ")){ const h=familyHeadRecord(r); const m={"رب الأسرة — رقم الهوية":"رقم هوية الفرد","رب الأسرة — رقم الجوال":"رقم الجوال","رب الأسرة — رقم الجوال البديل":"رقم جوال بديل","رب الأسرة — العنوان":"العنوان","رب الأسرة — داخل/خارج المخيم":"داخل/خارج المخيم","رب الأسرة — المحافظة الأصلية":"المحافظة الأصلية","رب الأسرة — حالة المسكن الأصلي":"حالة المسكن الأصلي","رب الأسرة — نوع السكن الحالي":"نوع السكن الحالي","رب الأسرة — الحالة الاجتماعية":"الحالة الاجتماعية","رب الأسرة — تاريخ الميلاد":"تاريخ الميلاد","رب الأسرة — 年齢":"العمر التقريبي","رب الأسرة — العمر":"العمر التقريبي","رب الأسرة — الجنس":"الجنس","رب الأسرة — مرض مزمن":"مرض مزمن؟","رب الأسرة — نوع المرض":"نوع المرض","رب الأسرة — إصابة":"إصابة؟","رب الأسرة — سبب الإصابة":"سبب الإصابة","رب الأسرة — تفاصيل الإصابة":"تفاصيل الإصابة","رب الأسرة — إعاقة":"إعاقة؟","رب الأسرة — نوع الإعاقة":"نوع الإعاقة","رب الأسرة — يتيم/منفصل":"يتيم/منفصل عن ذويه؟","رب الأسرة — حامل":"حامل؟","رب الأسرة — مرضعة":"مرضعة؟","رب الأسرة — ملاحظات":"ملاحظات الفرد"}; const k=m[c]; return k==="العمر التقريبي"?(h?(ageOf(h)??h[k]??""):""):(h?.[k]??""); }
   if(c.startsWith("الزوجة — ")){ const w=wifeRecord(r); if(!w)return ""; const m={"الزوجة — الاسم":"اسم الفرد","الزوجة — رقم الهوية":"رقم هوية الفرد","الزوجة — العمر":"العمر التقريبي","الزوجة — تاريخ الميلاد":"تاريخ الميلاد","الزوجة — الجنس":"الجنس","الزوجة — الحالة الاجتماعية":"الحالة الاجتماعية","الزوجة — مرض مزمن":"مرض مزمن؟","الزوجة — نوع المرض":"نوع المرض","الزوجة — إصابة":"إصابة؟","الزوجة — سبب الإصابة":"سبب الإصابة","الزوجة — تفاصيل الإصابة":"تفاصيل الإصابة","الزوجة — إعاقة":"إعاقة؟","الزوجة — نوع الإعاقة":"نوع الإعاقة","الزوجة — يتيم/منفصل":"يتيم/منفصل عن ذويه؟","الزوجة — حامل":"حامل؟","الزوجة — مرضعة":"مرضعة؟","الزوجة — ملاحظات":"ملاحظات الفرد"}; const k=m[c]; return k==="العمر التقريبي"?(ageOf(w)??w[k]??""):(w[k]??""); }
-  return c==="العمر التقريبي"?(ageOf(r)??r[c]??""):(r[c]??"");
+  return c==="العمر التقريبي"?ageDetailedDisplay(r):(r[c]??"");
 }
 
 function renderPersonPicker(){
@@ -1114,13 +1157,19 @@ function setReportPreset(type){
    widowed:["كشف الأرامل","أنثى","","","","widowed"],
    divorced:["كشف المطلقات","أنثى","","","","divorced"],
    orphan:["كشف الأيتام","","0","18","","orphan"],
-   children:["كشف الأطفال","","0","17","",""]
+   children:["كشف الأطفال","","0","17","",""],
+   infants:["كشف الرضّع من 0 حتى 6 أشهر","","0","0","","",0,6],
+   toddlers18:["كشف الأطفال من 0 حتى سنة و6 أشهر","","0","1","","",0,6],
+   under2:["كشف الأطفال تحت سنتين","","0","1","","",0,11],
+   under5:["كشف الأطفال تحت 5 سنوات","","0","4","","",0,11]
   };
   const c=configs[type]; classifiedTitle=c[0];
   document.getElementById("cr_name").value=c[0];
   document.getElementById("cr_gender").value=c[1];
   document.getElementById("cr_minage").value=c[2];
   document.getElementById("cr_maxage").value=c[3];
+  document.getElementById("cr_minage_m").value=c[6]??"";
+  document.getElementById("cr_maxage_m").value=c[7]??"";
   document.getElementById("cr_rel").value="";
   document.getElementById("cr_special").value=c[5]||"";
   selectedPeople.clear();
@@ -1138,6 +1187,8 @@ function clearCustomReport(clearName=true){
   document.getElementById("cr_gender").value="";
   document.getElementById("cr_minage").value="";
   document.getElementById("cr_maxage").value="";
+  document.getElementById("cr_minage_m").value="";
+  document.getElementById("cr_maxage_m").value="";
   document.getElementById("cr_rel").value="";
   document.getElementById("cr_special").value="";
   document.getElementById("cr_person_search").value="";
@@ -1867,7 +1918,7 @@ function conditionFieldOptions(){
   ["العنوان","العنوان"],["داخل/خارج المخيم","مكان الإقامة (داخل/خارج المخيم)"],["حالة اكتمال بيانات الأسرة","حالة الأسرة"],
   ["المحافظة الأصلية","المحافظة الأصلية"],["نوع السكن الحالي","نوع السكن"],["اسم الفرد","اسم الفرد"],
   ["رقم هوية الفرد","رقم هوية الفرد"],["صلة القرابة","صلة القرابة"],["الجنس","الجنس"],["الحالة الاجتماعية","الحالة الاجتماعية"],
-  ["العمر","العمر"],["عدد أفراد الأسرة","عدد الأفراد في الأسرة"],["مرض مزمن؟","مرض مزمن"],["نوع المرض","نوع المرض"],["إصابة؟","إصابة"],["سبب الإصابة","سبب الإصابة"],
+  ["العمر","العمر (بالسنوات)"],["العمر بالأشهر","العمر بالأشهر"],["عدد أفراد الأسرة","عدد الأفراد في الأسرة"],["مرض مزمن؟","مرض مزمن"],["نوع المرض","نوع المرض"],["إصابة؟","إصابة"],["سبب الإصابة","سبب الإصابة"],
   ["تفاصيل الإصابة","تفاصيل الإصابة"],["إعاقة؟","إعاقة"],["نوع الإعاقة","نوع الإعاقة"],["يتيم/منفصل عن ذويه؟","يتيم"],
   ["حامل؟","حامل"],["مرضعة؟","مرضعة"],["بيانات ناقصة","بيانات ناقصة"]
  ];
@@ -1884,6 +1935,7 @@ function reportConditionValue(row,field){
  const family=familyPeople(row);
  const head=family.find(x=>smartStatusNorm(x["صلة القرابة"])==="رب الاسره")||family[0]||row;
  if(field==="العمر")return ageOf(row);
+ if(field==="العمر بالأشهر")return ageInMonths(row);
  if(field==="عدد أفراد الأسرة")return familyCount(row);
  if(field==="بيانات ناقصة")return familyStatus(family).status!=="مكتملة"?"نعم":"لا";
  if(field==="حالة اكتمال بيانات الأسرة")return head["حالة اكتمال بيانات الأسرة"]||familyStatus(family).status;
@@ -1895,11 +1947,12 @@ function reportConditionNormalize(v){return String(v??"").normalize("NFKC").repl
 function renderConditionRows(){
  const box=document.getElementById("conditionRows");if(!box)return;
  const fields=conditionFieldOptions();
- const ops=[["contains","يحتوي على"],["eq","يساوي"],["neq","لا يساوي"],["min","أكبر أو يساوي"],["max","أصغر أو يساوي"],["filled","معبأ"],["empty","فارغ"]];
+ const ops=[["contains","يحتوي على"],["eq","يساوي"],["neq","لا يساوي"],["min","أكبر أو يساوي"],["max","أصغر أو يساوي"],["between","بين (من - إلى)"],["filled","معبأ"],["empty","فارغ"]];
+ const hint=c=>c.op==="between"?(c.field==="العمر بالأشهر"?"مثال: 0-18":"مثال: 5-10"):c.field==="العمر بالأشهر"?"عدد الأشهر، مثال: 18":"";
  box.innerHTML=reportConditions.map((c,i)=>`<div class="condition-row">
   <div class="field"><label>الحقل</label><select aria-label="حقل الشرط ${i+1}" onchange="reportConditions[${i}].field=this.value;renderConditionRows()">${fields.map(([v,l])=>`<option value="${esc(v)}" ${c.field===v?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
   <div class="field"><label>العملية</label><select aria-label="عملية الشرط ${i+1}" onchange="reportConditions[${i}].op=this.value;renderConditionRows()">${ops.map(([v,l])=>`<option value="${v}" ${c.op===v?"selected":""}>${l}</option>`).join("")}</select></div>
-  <div class="field condition-value"><label>القيمة</label><input aria-label="قيمة الشرط ${i+1}" value="${esc(c.value??"")}" oninput="reportConditions[${i}].value=this.value" ${["filled","empty"].includes(c.op)?"disabled":""}></div>
+  <div class="field condition-value"><label>القيمة</label><input aria-label="قيمة الشرط ${i+1}" value="${esc(c.value??"")}" oninput="reportConditions[${i}].value=this.value" placeholder="${esc(hint(c))}" ${["filled","empty"].includes(c.op)?"disabled":""}></div>
   <button class="btn danger" type="button" onclick="removeReportCondition(${i})">حذف</button>
  </div>`).join("")||'<div class="empty" style="padding:15px">لم تتم إضافة شروط متقدمة. يمكنك الاعتماد على الشروط الأساسية أعلاه.</div>';
 }
@@ -1908,6 +1961,12 @@ function conditionPass(r,c){
  const v=reportConditionValue(r,c.field),target=c.value??"",op=c.op||"contains";
  if(op==="filled")return v!==null&&v!==undefined&&String(v).trim()!=="";
  if(op==="empty")return v===null||v===undefined||String(v).trim()==="";
+ if(op==="between"){
+  const m=reportConditionNormalize(target).match(/(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/);
+  if(!m||v===null||v===undefined||String(v).trim()==="")return false;
+  const number=Number(reportConditionNormalize(v)),a=Number(m[1]),b=Number(m[2]);
+  return Number.isFinite(number)&&number>=Math.min(a,b)&&number<=Math.max(a,b);
+ }
  if(["min","max"].includes(op)){
   if(v===null||v===undefined||String(v).trim()===""||String(target).trim()==="")return false;
   const number=Number(reportConditionNormalize(v)),limit=Number(reportConditionNormalize(target));
@@ -1919,8 +1978,9 @@ function conditionPass(r,c){
  if(op==="neq")return actual!==expected;
  return actual.includes(expected);
 }
-function applyAdvancedConditions(r){
- const conditions=reportConditions.filter(c=>c&&c.field);
+const REPORT_AGE_FIELDS=new Set(["العمر","العمر بالأشهر"]);
+function applyAdvancedConditions(r,skipAge=false){
+ const conditions=reportConditions.filter(c=>c&&c.field&&!(skipAge&&REPORT_AGE_FIELDS.has(c.field)));
  if(!conditions.length)return true;
  const mode=document.querySelector('input[name="conditionMode"]:checked')?.value||"and";
  return mode==="or"?conditions.some(c=>conditionPass(r,c)):conditions.every(c=>conditionPass(r,c));
@@ -1928,29 +1988,45 @@ function applyAdvancedConditions(r){
 function runCustomReport(){
  const name=(document.getElementById("cr_name").value||"").trim()||"كشف مصنف";
  const gender=document.getElementById("cr_gender").value;
- const min=document.getElementById("cr_minage").value===""?null:+document.getElementById("cr_minage").value;
- const max=document.getElementById("cr_maxage").value===""?null:+document.getElementById("cr_maxage").value;
+ const ageRange=classifiedAgeRange();
  const special=document.getElementById("cr_special").value;
  const rel=(document.getElementById("cr_rel").value||"").trim().toLowerCase();
  const onlySelected=document.getElementById("cr_only_selected").checked;
  syncReportColumns(); classifiedTitle=name;
+ const advancedAge=reportConditions.some(c=>c&&REPORT_AGE_FIELDS.has(c.field));
+ const ageFilterUsed=ageRange.min!==null||ageRange.max!==null||advancedAge;
+ const missingAge=[];
  classifiedRows=data.filter(r=>{
    if(onlySelected && !selectedPeople.has(personIdOf(r)))return false;
    if(gender && normalizeGender(r["الجنس"])!==normalizeGender(gender))return false;
-   const age=ageOf(r);
-   if(min!==null && (age===null || age<min))return false;
-   if(max!==null && (age===null || age>max))return false;
    if(special && !hasSpecial(r,special))return false;
    if(rel && !String(r["صلة القرابة"]||"").toLowerCase().includes(rel))return false;
-   if(!applyAdvancedConditions(r))return false;
-   return true;
+   const agePass=classifiedAgePass(r,ageRange);
+   if(agePass===false)return false;
+   if(agePass===true&&applyAdvancedConditions(r))return true;
+   // a person left out only because the age can't be worked out is listed, not silently dropped
+   const advUnknown=reportConditions.some(c=>c&&(c.field==="العمر بالأشهر"&&ageInMonths(r)===null||c.field==="العمر"&&ageOf(r)===null));
+   if((agePass===null||advUnknown)&&applyAdvancedConditions(r,true))missingAge.push(r);
+   return false;
  });
+ renderAgeMissingNotice(ageFilterUsed?missingAge:[]);
  const colsForScope=reportColumns();
  if(reportUsesOnlyFamilyLevelColumns(colsForScope)) classifiedRows=uniqueFamilyRows(classifiedRows);
 
  const sort=document.getElementById("cr_sort").value;
- classifiedRows.sort((a,b)=>sort==="name"?(a["اسم الفرد"]||"").localeCompare(b["اسم الفرد"]||"","ar"):sort==="age"?(ageOf(a)??999)-(ageOf(b)??999):(a["اسم رب الأسرة"]||"").localeCompare(b["اسم رب الأسرة"]||"","ar"));
+ const monthsForSort=r=>ageInMonths(r)??(ageOf(r)===null?99999:ageOf(r)*12);
+ classifiedRows.sort((a,b)=>sort==="name"?(a["اسم الفرد"]||"").localeCompare(b["اسم الفرد"]||"","ar"):sort==="age"?monthsForSort(a)-monthsForSort(b):(a["اسم رب الأسرة"]||"").localeCompare(b["اسم رب الأسرة"]||"","ar"));
  renderClassified(); toast(`تم إنشاء ${name} — ${classifiedRows.length} سجل`);
+}
+
+function renderAgeMissingNotice(list){
+ const box=document.getElementById("classifiedAgeNotice");if(!box)return;
+ if(!list.length){box.hidden=true;box.innerHTML="";return}
+ const n=list.length;
+ box.hidden=false;
+ box.innerHTML=`<b>تنبيه:</b> ${n===1?"فرد واحد بدون تاريخ ميلاد صحيح، فلم يُحسب عمره بدقة ولم يدخل الكشف. أكمل تاريخ ميلاده ليدخل.":`${n===2?"فردان":n.toLocaleString("ar-EG")+" أفراد"} بدون تاريخ ميلاد صحيح، فلم تُحسب أعمارهم بدقة ولم يدخلوا الكشف. أكمل تواريخ ميلادهم ليدخلوا.`}
+<button class="btn" type="button" aria-expanded="false" onclick="const l=this.nextElementSibling;l.hidden=!l.hidden;this.setAttribute('aria-expanded',String(!l.hidden));this.textContent=l.hidden?'عرض الأسماء':'إخفاء الأسماء'">عرض الأسماء</button>
+<ol hidden>${list.map(r=>`<li>${esc(r["اسم الفرد"]||"بدون اسم")} — رب الأسرة: ${esc(r["اسم رب الأسرة"]||"")}${r["رقم هوية الفرد"]?` — هوية: ${esc(r["رقم هوية الفرد"])}`:""}${r["العمر التقريبي"]?` — العمر التقريبي: ${esc(r["العمر التقريبي"])}`:""}</li>`).join("")}</ol>`;
 }
 
 /* مجموعات الأشخاص المختارين */
@@ -3566,9 +3642,9 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
   function refreshReportTemplates(){const s=document.getElementById("savedReportTemplate");if(!s)return;const g=getTemplates();s.innerHTML='<option value="">الكشوف المحفوظة</option>'+Object.keys(g).sort((a,b)=>a.localeCompare(b,"ar")).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");}
   window.saveCurrentReportTemplate=function(){
     const name=(document.getElementById("cr_name")?.value||"").trim();if(!name){alert("اكتب اسم الكشف أولاً");return;}
-    syncReportColumns();const t=getTemplates();t[name]={name,gender:document.getElementById("cr_gender").value,min:document.getElementById("cr_minage").value,max:document.getElementById("cr_maxage").value,special:document.getElementById("cr_special").value,rel:document.getElementById("cr_rel").value,sort:document.getElementById("cr_sort").value,onlySelected:document.getElementById("cr_only_selected")?.checked||false,columns:[...selectedReportColumns],conditions:JSON.parse(JSON.stringify(reportConditions||[])),conditionMode:document.querySelector('input[name="conditionMode"]:checked')?.value||"and"};localStorage.setItem(REPORT_TEMPLATES_KEY,JSON.stringify(t));refreshReportTemplates();document.getElementById("savedReportTemplate").value=name;toast("تم حفظ إعداد الكشف");
+    syncReportColumns();const t=getTemplates();t[name]={name,gender:document.getElementById("cr_gender").value,min:document.getElementById("cr_minage").value,max:document.getElementById("cr_maxage").value,minM:document.getElementById("cr_minage_m").value,maxM:document.getElementById("cr_maxage_m").value,special:document.getElementById("cr_special").value,rel:document.getElementById("cr_rel").value,sort:document.getElementById("cr_sort").value,onlySelected:document.getElementById("cr_only_selected")?.checked||false,columns:[...selectedReportColumns],conditions:JSON.parse(JSON.stringify(reportConditions||[])),conditionMode:document.querySelector('input[name="conditionMode"]:checked')?.value||"and"};localStorage.setItem(REPORT_TEMPLATES_KEY,JSON.stringify(t));refreshReportTemplates();document.getElementById("savedReportTemplate").value=name;toast("تم حفظ إعداد الكشف");
   };
-  window.loadReportTemplate=function(name){if(!name)return;const t=getTemplates()[name];if(!t)return;document.getElementById("cr_name").value=t.name||name;document.getElementById("cr_gender").value=t.gender||"";document.getElementById("cr_minage").value=t.min||"";document.getElementById("cr_maxage").value=t.max||"";document.getElementById("cr_special").value=t.special||"";document.getElementById("cr_rel").value=t.rel||"";document.getElementById("cr_sort").value=t.sort||"family";if(document.getElementById("cr_only_selected"))document.getElementById("cr_only_selected").checked=!!t.onlySelected;selectedReportColumns=[...(t.columns||[])];reportConditions=JSON.parse(JSON.stringify(t.conditions||[]));const radio=document.querySelector(`input[name="conditionMode"][value="${t.conditionMode||"and"}"]`);if(radio)radio.checked=true;initReportColumns();renderConditionRows();runCustomReport();toast("تم تحميل إعداد الكشف");};
+  window.loadReportTemplate=function(name){if(!name)return;const t=getTemplates()[name];if(!t)return;document.getElementById("cr_name").value=t.name||name;document.getElementById("cr_gender").value=t.gender||"";document.getElementById("cr_minage").value=t.min||"";document.getElementById("cr_maxage").value=t.max||"";document.getElementById("cr_minage_m").value=t.minM??"";document.getElementById("cr_maxage_m").value=t.maxM??"";document.getElementById("cr_special").value=t.special||"";document.getElementById("cr_rel").value=t.rel||"";document.getElementById("cr_sort").value=t.sort||"family";if(document.getElementById("cr_only_selected"))document.getElementById("cr_only_selected").checked=!!t.onlySelected;selectedReportColumns=[...(t.columns||[])];reportConditions=JSON.parse(JSON.stringify(t.conditions||[]));const radio=document.querySelector(`input[name="conditionMode"][value="${t.conditionMode||"and"}"]`);if(radio)radio.checked=true;initReportColumns();renderConditionRows();runCustomReport();toast("تم تحميل إعداد الكشف");};
   window.deleteCurrentReportTemplate=function(){const s=document.getElementById("savedReportTemplate"),name=s?.value;if(!name){toast("اختر كشفاً محفوظاً أولاً");return;}if(confirm(`حذف إعداد الكشف «${name}»؟`)){const t=getTemplates();delete t[name];localStorage.setItem(REPORT_TEMPLATES_KEY,JSON.stringify(t));refreshReportTemplates();toast("تم حذف إعداد الكشف");}};
 
   // Smart dashboard.
@@ -3582,7 +3658,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
   }
   const oldRenderDashboard=window.renderDashboard;
   window.renderDashboard=function(){if(typeof oldRenderDashboard==="function")oldRenderDashboard();const c=dashboardCounts();for(const [id,vv] of Object.entries({dashChildren:c.children,dashHealthTotal:c.health,dashMissingPeople:c.missing})){const el=document.getElementById(id);if(el)el.textContent=Number(vv).toLocaleString('ar-EG');}refreshSyncCenter(false);};
-  window.openSmartReport=function(type){showView("classified");setTimeout(()=>{if(type==="children")setReportPreset("children");else if(type==="missing"){document.getElementById("cr_name").value="كشف البيانات الناقصة";document.getElementById("cr_gender").value="";document.getElementById("cr_minage").value="";document.getElementById("cr_maxage").value="";document.getElementById("cr_special").value="";document.getElementById("cr_rel").value="";selectedReportColumns=["اسم الفرد","اسم رب الأسرة","رقم هوية الفرد","رقم الجوال","تاريخ الميلاد","العمر التقريبي","الجنس","الحالة الاجتماعية"];reportConditions=[{field:"اسم الفرد",op:"empty",value:""},{field:"رقم هوية الفرد",op:"empty",value:""},{field:"تاريخ الميلاد",op:"empty",value:""}];const rm=document.querySelector('input[name="conditionMode"][value="or"]');if(rm)rm.checked=true;initReportColumns();renderConditionRows();runCustomReport();}else{document.getElementById("cr_name").value="كشف الحالات الصحية";document.getElementById("cr_special").value="";selectedReportColumns=["اسم الفرد","اسم رب الأسرة","رقم هوية الفرد","رقم الجوال","الجنس","العمر التقريبي","مرض مزمن؟","إصابة؟","إعاقة؟"];reportConditions=[{field:"مرض مزمن؟",op:"eq",value:"نعم"},{field:"إصابة؟",op:"eq",value:"نعم"},{field:"إعاقة؟",op:"eq",value:"نعم"}];const rh=document.querySelector('input[name="conditionMode"][value="or"]');if(rh)rh.checked=true;initReportColumns();renderConditionRows();runCustomReport();}},50);};
+  window.openSmartReport=function(type){showView("classified");setTimeout(()=>{if(type==="children")setReportPreset("children");else if(type==="missing"){document.getElementById("cr_name").value="كشف البيانات الناقصة";document.getElementById("cr_gender").value="";document.getElementById("cr_minage").value="";document.getElementById("cr_maxage").value="";document.getElementById("cr_minage_m").value="";document.getElementById("cr_maxage_m").value="";document.getElementById("cr_special").value="";document.getElementById("cr_rel").value="";selectedReportColumns=["اسم الفرد","اسم رب الأسرة","رقم هوية الفرد","رقم الجوال","تاريخ الميلاد","العمر التقريبي","الجنس","الحالة الاجتماعية"];reportConditions=[{field:"اسم الفرد",op:"empty",value:""},{field:"رقم هوية الفرد",op:"empty",value:""},{field:"تاريخ الميلاد",op:"empty",value:""}];const rm=document.querySelector('input[name="conditionMode"][value="or"]');if(rm)rm.checked=true;initReportColumns();renderConditionRows();runCustomReport();}else{document.getElementById("cr_name").value="كشف الحالات الصحية";document.getElementById("cr_special").value="";selectedReportColumns=["اسم الفرد","اسم رب الأسرة","رقم هوية الفرد","رقم الجوال","الجنس","العمر التقريبي","مرض مزمن؟","إصابة؟","إعاقة؟"];reportConditions=[{field:"مرض مزمن؟",op:"eq",value:"نعم"},{field:"إصابة؟",op:"eq",value:"نعم"},{field:"إعاقة؟",op:"eq",value:"نعم"}];const rh=document.querySelector('input[name="conditionMode"][value="or"]');if(rh)rh.checked=true;initReportColumns();renderConditionRows();runCustomReport();}},50);};
 
   // Sync center. Health is intentionally throttled so opening/rendering views cannot consume D1 reads.
   let __syncHealthCache=null,__syncHealthAt=0;

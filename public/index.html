@@ -545,7 +545,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 .dashboard-links{display:flex;gap:8px;flex-wrap:wrap}
 .mini-stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px}
 .mini-stat b{font-size:22px;display:block}
-.condition-row{display:grid;grid-template-columns:1.2fr 1fr 1.4fr auto;gap:7px;align-items:end;margin-bottom:8px}
+.condition-row{display:grid;grid-template-columns:1.2fr 1fr 1.4fr auto;gap:7px;align-items:end;margin-bottom:8px}.age-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}.age-pair input{min-width:0}.age-missing-notice{margin:0 0 10px;padding:10px 12px;border:1px solid #f59e0b;background:#fffbeb;color:#78350f;border-radius:12px;font-size:13px;line-height:1.7}.age-missing-notice button{margin-inline-start:8px}.age-missing-notice ol{margin:8px 0 0;padding-inline-start:22px}
 .issue-row{border:1px solid #fecaca;background:#fff7f7;border-radius:12px;padding:10px;margin-bottom:8px}
 .issue-row.warn{border-color:#fde68a;background:#fffbeb}
 .lock-overlay{position:fixed;inset:0;background:#0f172a;z-index:9999;display:none;align-items:center;justify-content:center;padding:18px}
@@ -1877,12 +1877,16 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="btn" onclick="setReportPreset('divorced')">المطلقات</button>
 <button class="btn" onclick="setReportPreset('orphan')">كشف الأيتام</button>
 <button class="btn" onclick="setReportPreset('children')">كشف الأطفال</button>
+<button class="btn" onclick="setReportPreset('infants')">الرضّع (0–6 أشهر)</button>
+<button class="btn" onclick="setReportPreset('toddlers18')">من 0 حتى سنة و6 أشهر</button>
+<button class="btn" onclick="setReportPreset('under2')">تحت سنتين</button>
+<button class="btn" onclick="setReportPreset('under5')">تحت 5 سنوات</button>
 </div>
 <div class="formgrid no-print" style="margin-bottom:12px">
 <div class="field span2"><label>اسم الكشف المخصص</label><input id="cr_name" placeholder="مثال: كشف نساء الأرامل داخل المخيم"/></div>
 <div class="field"><label>الجنس</label><select id="cr_gender"><option value="">الكل</option><option value="ذكر">ذكور</option><option value="أنثى">إناث</option></select></div>
-<div class="field"><label>العمر من</label><input id="cr_minage" max="120" min="0" placeholder="من" type="number"/></div>
-<div class="field"><label>العمر إلى</label><input id="cr_maxage" max="120" min="0" placeholder="إلى" type="number"/></div>
+<div class="field"><label>العمر من (سنة / شهر)</label><div class="age-pair"><input id="cr_minage" aria-label="العمر من: سنوات" inputmode="numeric" max="120" min="0" placeholder="سنة" type="number"/><input id="cr_minage_m" aria-label="العمر من: أشهر" inputmode="numeric" min="0" placeholder="شهر" type="number"/></div></div>
+<div class="field"><label>العمر إلى (سنة / شهر)</label><div class="age-pair"><input id="cr_maxage" aria-label="العمر إلى: سنوات" inputmode="numeric" max="120" min="0" placeholder="سنة" type="number"/><input id="cr_maxage_m" aria-label="العمر إلى: أشهر" inputmode="numeric" min="0" placeholder="شهر" type="number"/></div></div>
 <div class="field"><label>حالة خاصة</label>
 <select id="cr_special">
 <option value="">بدون شرط</option>
@@ -1949,6 +1953,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <p id="classifiedMeta"></p>
 </div>
 <div class="muted" id="classifiedCount" style="margin-bottom:8px"></div>
+<div class="age-missing-notice no-print" id="classifiedAgeNotice" hidden></div>
 <div class="tablewrap">
 <table class="table">
 <thead id="classifiedHead"></thead>
@@ -2317,7 +2322,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=119"></script>
+<script src="./app.js?v=120"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
