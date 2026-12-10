@@ -285,6 +285,14 @@ function renderTable(){
  renderPages(Math.ceil(filtered.length/ps));
  document.getElementById("printMeta").textContent=`تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')} — عدد السجلات: ${filtered.length}`;
 }
+function printRecords(){
+ const rows=filtered.length?filtered:data;
+ if(!rows.length){toast("لا توجد سجلات للطباعة");return}
+ const health=r=>[r["مرض مزمن؟"]==="نعم"?"مرض مزمن":"",(r["إصابة؟"]||r["إصابة?"])==="نعم"?"إصابة":"",r["إعاقة؟"]==="نعم"?"إعاقة":""].filter(Boolean).join("، ");
+ officialPrint({org:"مخيم أبو عريبان",title:"كشف المستفيدين",
+  columns:["اسم الفرد","اسم رب الأسرة","رقم الهوية","رقم الجوال","صلة القرابة","الجنس","العمر","داخل/خارج المخيم","الحالة الصحية"],
+  rows:rows.map(r=>[r["اسم الفرد"]||"",r["اسم رب الأسرة"]||"",r["رقم هوية الفرد"]||r["رقم هوية الأسرة"]||"",r["رقم الجوال"]||"",r["صلة القرابة"]||"",r["الجنس"]||"",personAgeDisplay(r),r["داخل/خارج المخيم"]||"",health(r)]),date:new Date()});
+}
 function renderPages(total){
  const box=document.getElementById("pages"); if(total<=1){box.innerHTML="";return}
  let s=`<button class="pagebtn" ${page===1?"disabled":""} onclick="page--;renderTable()">‹</button>`;
@@ -523,18 +531,276 @@ function worksheetXML(matrix,headerRow,title){
  const colsXml=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("");
  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="${headerRow||1}" topLeftCell="A${(headerRow||1)+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="24"/><cols>${colsXml}</cols><sheetData>${rows.join("")}</sheetData>${headerRef?`<autoFilter ref="${headerRef}"/>`:''}<mergeCells count="3"><mergeCell ref="A1:${colName(maxCols)}1"/><mergeCell ref="A2:${colName(maxCols)}2"/><mergeCell ref="A3:${colName(maxCols)}3"/></mergeCells></worksheet>`;
 }
+/* Every Excel export goes through the official layout: "مخيم أبو عريبان", the sheet title,
+   then one bordered table. matrix rows before opts.headerRow (titles, dates, counts) are dropped. */
 function downloadXLSX(matrix,name,opts={}){
- const enc=new TextEncoder(), sheet=worksheetXML(matrix,opts.headerRow||0,opts.title||"");
- const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="16"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="E8EEF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="1" borderId="0"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="1" borderId="0"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>`;
- const files=[
-  {name:"[Content_Types].xml",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
-  {name:"_rels/.rels",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
-  {name:"xl/workbook.xml",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="كشف المخيم" sheetId="1" r:id="rId1"/></sheets></workbook>`},
-  {name:"xl/_rels/workbook.xml.rels",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
-  {name:"xl/styles.xml",data:styles},
-  {name:"xl/worksheets/sheet1.xml",data:sheet}
- ];
- const bytes=zipStore(files);const blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});downloadBlob(blob,name);
+ const report=officialReportFromMatrix(matrix,opts);
+ downloadOfficialXlsx(report,name);
+}
+function officialReportFromMatrix(matrix,opts={}){
+ const h=Math.max(1,opts.headerRow||1);
+ let columns=(matrix[h-1]||[]).map(c=>String(c??""));
+ let rows=matrix.slice(h).filter(r=>Array.isArray(r)&&r.some(v=>v!==null&&v!==undefined&&v!==""));
+ // the official sheet numbers its rows itself
+ if(["#","م"].includes(columns[0]?.trim())){columns=columns.slice(1);rows=rows.map(r=>r.slice(1))}
+ rows=rows.map(r=>columns.map((_,i)=>r[i]??""));
+ return {org:"مخيم أبو عريبان",title:opts.title||"الكشف",subtitle:opts.subtitle||"",columns,rows,date:new Date()};
+}
+/* ===== Official reports: formatted Excel + print layout without losing data =====
+ * report = {
+ *   org: "إدارة وكشف المخيمات — إدارة مخيم أبو عريبان",
+ *   title: "كشف مصنف",
+ *   subtitle: "",                    // optional (e.g. filter description)
+ *   columns: ["اسم الفرد", ...],     // header labels (without #)
+ *   rows: [["...", ...], ...],       // values, same order as columns
+ *   date: new Date()
+ * }
+ * Depends on zipStore(), xmlEsc(), colName() that already exist in app.js.
+ */
+const OFFICIAL_REPORT = {
+  navy: "1F3A5F", headFill: "1F3A5F", headText: "FFFFFF", zebra: "F3F6FA", border: "000000"
+};
+
+function officialDateText(d = new Date()) {
+  const p = n => String(n).padStart(2, "0");
+  let h = d.getHours(); const ampm = h < 12 ? "ص" : "م"; h = h % 12 || 12;
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} — ${p(h)}:${p(d.getMinutes())} ${ampm}`;
+}
+
+/* column kind decides alignment and width rules */
+function officialColumnKind(label) {
+  const l = String(label || "");
+  if (/ملاحظ|تفاصيل|العنوان|عنوان|سبب|نوع المرض|نوع الإعاقة/.test(l)) return "long";
+  if (/اسم/.test(l)) return "name";
+  if (/هوية|جوال|هاتف|تاريخ/.test(l)) return "code";
+  return "short";
+}
+
+/* visual length: Arabic letters are narrower than the Excel "0" width unit */
+function officialTextUnits(s) {
+  s = String(s ?? "");
+  let u = 0;
+  for (const ch of s) u += /[؀-ۿ]/.test(ch) ? 0.92 : (/[0-9]/.test(ch) ? 1 : 1.05);
+  return u;
+}
+
+function officialColumnWidths(report) {
+  const limits = { name: [16, 70], code: [12, 16], short: [7, 16], long: [22, 46] };
+  return report.columns.map((label, ci) => {
+    const kind = officialColumnKind(label);
+    const [min, max] = limits[kind];
+    let longest = 0;
+    report.rows.forEach(r => String(r[ci] ?? "").split(/\r?\n/).forEach(line => { longest = Math.max(longest, officialTextUnits(line)); }));
+    // header may wrap onto 2–3 lines, so it only needs about half its length
+    const headerNeed = Math.min(officialTextUnits(label), Math.max(officialTextUnits(label) / 2 + 2, 9));
+    // names are never split onto two lines: the column takes the full longest name
+    const w = Math.max(min, headerNeed, kind === "name" ? Math.ceil(longest) + 5 : Math.ceil(longest) + 3);
+    return Math.min(max, Math.round(w * 10) / 10);
+  });
+}
+
+/* how many lines a value needs inside a column of the given width */
+function officialLinesFor(value, width) {
+  const usable = Math.max(1, width - 1.5);
+  return String(value ?? "").split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(officialTextUnits(line) / usable)), 0);
+}
+
+function officialSheetName(title) {
+  return (String(title || "الكشف").replace(/[\[\]:*?\/\\]/g, " ").trim() || "الكشف").slice(0, 31).trim();
+}
+
+function buildOfficialXlsxFiles(report) {
+  const cols = ["#", ...report.columns];
+  const widths = [5.5, ...officialColumnWidths(report)];
+  const n = cols.length, last = colName(n);
+  const totalWidth = widths.reduce((a, b) => a + b, 0);
+  // ~ A4 portrait holds ≈ 95 width units at 100%, landscape ≈ 140
+  const landscape = totalWidth > 100;
+  const kinds = ["short", ...report.columns.map(officialColumnKind)];
+  // camp name grows with the sheet width so it fills the top of the page
+  const orgSize = Math.max(26, Math.min(44, Math.round(totalWidth / 3.4)));
+  const titleSize = Math.max(16, Math.min(22, Math.round(orgSize * 0.55)));
+  const date = officialDateText(report.date || new Date());
+
+  /* styles:
+     0 default | 1 org title | 2 report title | 3 meta | 4 table header
+     5 cell center | 6 cell right (names/long text) | 7 center zebra | 8 right zebra
+     9 signature label | 10 total line | 11 # column | 12 # zebra */
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="7">
+<font><sz val="11"/><color rgb="FF000000"/><name val="Arial"/></font>
+<font><b/><sz val="${orgSize}"/><color rgb="FF000000"/><name val="Arial"/></font>
+<font><b/><sz val="${titleSize}"/><color rgb="FF000000"/><name val="Arial"/></font>
+<font><sz val="10"/><color rgb="FF4B5563"/><name val="Arial"/></font>
+<font><b/><sz val="11"/><color rgb="FF${OFFICIAL_REPORT.headText}"/><name val="Arial"/></font>
+<font><b/><sz val="11"/><color rgb="FF111827"/><name val="Arial"/></font>
+<font><sz val="10"/><color rgb="FF000000"/><name val="Arial"/></font>
+</fonts>
+<fills count="4">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF${OFFICIAL_REPORT.headFill}"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF${OFFICIAL_REPORT.zebra}"/><bgColor indexed="64"/></patternFill></fill>
+</fills>
+<borders count="4">
+<border><left/><right/><top/><bottom/><diagonal/></border>
+<border><left style="thin"><color rgb="FF${OFFICIAL_REPORT.border}"/></left><right style="thin"><color rgb="FF${OFFICIAL_REPORT.border}"/></right><top style="thin"><color rgb="FF${OFFICIAL_REPORT.border}"/></top><bottom style="thin"><color rgb="FF${OFFICIAL_REPORT.border}"/></bottom><diagonal/></border>
+<border><left/><right/><top/><bottom style="medium"><color rgb="FF${OFFICIAL_REPORT.navy}"/></bottom><diagonal/></border>
+<border><left/><right/><top style="thin"><color rgb="FF111827"/></top><bottom/><diagonal/></border>
+</borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="15">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1" indent="1" readingOrder="2"/></xf>
+<xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1" indent="1" readingOrder="2"/></xf>
+<xf numFmtId="0" fontId="5" fillId="0" borderId="3" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1" readingOrder="2"/></xf>
+<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
+<xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="6" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" shrinkToFit="1" indent="1" readingOrder="2"/></xf>
+<xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" shrinkToFit="1" indent="1" readingOrder="2"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+  const rowsXml = [];
+  const str = (ref, v, s) => (v === null || v === undefined || v === "") ? `<c r="${ref}" s="${s}"/>` : `<c r="${ref}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+  const num = (ref, v, s) => `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+  const blankRow = (r, s, ht) => `<row r="${r}" ht="${ht}" customHeight="1">${cols.map((_, i) => `<c r="${colName(i + 1)}${r}" s="${s}"/>`).join("")}</row>`;
+  const mergedRow = (r, text, s, ht) => `<row r="${r}" ht="${ht}" customHeight="1">${str("A" + r, text, s)}${cols.slice(1).map((_, i) => `<c r="${colName(i + 2)}${r}" s="${s}"/>`).join("")}</row>`;
+
+  rowsXml.push(mergedRow(1, report.org || "مخيم أبو عريبان", 1, Math.round(orgSize * 1.55)));
+  rowsXml.push(mergedRow(2, report.title + (report.subtitle ? ` — ${report.subtitle}` : ""), 2, Math.round(titleSize * 1.7)));
+  rowsXml.push(`<row r="3" ht="8" customHeight="1"/>`);
+  const HR = 4;
+  const headerLines = Math.max(...cols.map((c, i) => officialLinesFor(c, widths[i])));
+  rowsXml.push(`<row r="${HR}" ht="${Math.max(30, 15 * headerLines + 8)}" customHeight="1">${cols.map((c, i) => str(colName(i + 1) + HR, c, 4)).join("")}</row>`);
+
+  report.rows.forEach((row, ri) => {
+    const r = HR + 1 + ri, zebra = ri % 2 === 1;
+    const lines = Math.max(1, ...report.columns.map((_, ci) => kinds[ci + 1] === "name" ? 1 : officialLinesFor(row[ci], widths[ci + 1])));
+    const cells = [`<c r="A${r}" s="${zebra ? 12 : 11}"><v>${ri + 1}</v></c>`];
+    report.columns.forEach((_, ci) => {
+      const kind = kinds[ci + 1];
+      const right = kind === "name" || kind === "long";
+      const v = row[ci], style = kind === "name" ? (zebra ? 14 : 13) : right ? (zebra ? 8 : 6) : (zebra ? 7 : 5);
+      cells.push(kind === "short" && typeof v === "number" && Number.isFinite(v) ? num(colName(ci + 2) + r, v, zebra ? 7 : 5) : str(colName(ci + 2) + r, v ?? "", style));
+    });
+    // explicit height so wrapped text is never clipped (Excel, LibreOffice and print)
+    rowsXml.push(`<row r="${r}" ht="${Math.max(22, 14.5 * lines + 7)}" customHeight="1">${cells.join("")}</row>`);
+  });
+
+  const lastData = HR + report.rows.length;
+  const merges = [`A1:${last}1`, `A2:${last}2`];
+
+  const colsXml = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<dimension ref="A1:${last}${lastData}"/>
+<sheetViews><sheetView workbookViewId="0" rightToLeft="1" showGridLines="0" zoomScale="100"><pane ySplit="${HR}" topLeftCell="A${HR + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${HR + 1}" sqref="A${HR + 1}"/></sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="22" customHeight="1"/>
+<cols>${colsXml}</cols>
+<sheetData>${rowsXml.join("")}</sheetData>
+<autoFilter ref="A${HR}:${last}${lastData}"/>
+<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>
+<printOptions horizontalCentered="1"/>
+<pageMargins left="0.3" right="0.3" top="0.45" bottom="0.55" header="0.2" footer="0.25"/>
+<pageSetup paperSize="9" orientation="${landscape ? "landscape" : "portrait"}" fitToWidth="1" fitToHeight="0"/>
+<headerFooter><oddFooter>&amp;C&amp;"Arial"&amp;9صفحة &amp;P من &amp;N</oddFooter></headerFooter>
+</worksheet>`;
+
+  const sheetName = officialSheetName(report.title);
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<bookViews><workbookView/></bookViews>
+<sheets><sheet name="${xmlEsc(sheetName)}" sheetId="1" r:id="rId1"/></sheets>
+<definedNames>
+<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${xmlEsc(sheetName.replace(/'/g, "''"))}'!$A$${HR}:$${last}$${lastData}</definedName>
+<definedName name="_xlnm.Print_Titles" localSheetId="0">'${xmlEsc(sheetName.replace(/'/g, "''"))}'!$${HR}:$${HR}</definedName>
+<definedName name="_xlnm.Print_Area" localSheetId="0">'${xmlEsc(sheetName.replace(/'/g, "''"))}'!$A$1:$${last}$${lastData}</definedName>
+</definedNames>
+</workbook>`;
+
+  return [
+    { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: "xl/workbook.xml", data: workbook },
+    { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: "xl/styles.xml", data: styles },
+    { name: "xl/worksheets/sheet1.xml", data: sheet }
+  ];
+}
+
+/* Print / preview: a standalone page printed from a hidden iframe, so the app's
+   screen layout (scroll boxes, sticky headers, min-width) can't cut columns. */
+function buildOfficialPrintHtml(report) {
+  const cols = report.columns;
+  const kinds = cols.map(officialColumnKind);
+  const widths = officialColumnWidths(report);
+  const total = widths.reduce((a, b) => a + b, 5.5);
+  const landscape = total > 100;
+  const fs = cols.length <= 6 ? 11.5 : cols.length <= 9 ? 10.5 : cols.length <= 13 ? 9.5 : 8.5;
+  const date = officialDateText(report.date || new Date());
+  const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(report.title)}</title>
+<style>
+@page{size:A4 ${landscape ? "landscape" : "portrait"};margin:11mm 9mm 13mm;
+ @bottom-center{content:"صفحة " counter(page) " من " counter(pages);font:9pt Arial,sans-serif;color:#555}}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:Arial,"Segoe UI",Tahoma,sans-serif;color:#000;font-size:${fs}pt}
+.head{text-align:center;margin-bottom:10px}
+.head .org{font-size:${landscape ? 36 : 30}pt;font-weight:800;color:#000;line-height:1.25}
+.head .title{font-size:${landscape ? 20 : 18}pt;font-weight:700;margin-top:4px;color:#000}
+table{width:100%;border-collapse:collapse;table-layout:auto;border:1.5px solid #000}
+thead{display:table-header-group}
+th,td{border:1px solid #000;padding:4px 5px;vertical-align:middle;text-align:center;white-space:normal;overflow-wrap:break-word;word-break:normal;line-height:1.45}
+td.c{white-space:nowrap;direction:ltr;unicode-bidi:plaintext}
+td.s{white-space:nowrap}
+td.r:not(.l){white-space:nowrap}
+th{white-space:normal}
+th{min-width:9mm}
+th{background:#${OFFICIAL_REPORT.headFill};color:#fff;font-weight:700}
+td.r{text-align:right}
+td.n{color:#000}
+tbody tr:nth-child(even) td{background:#${OFFICIAL_REPORT.zebra}}
+tr{break-inside:avoid;page-break-inside:avoid}
+.total{margin-top:6px;font-weight:700}
+.page{width:${landscape ? 279 : 192}mm;margin:0 auto}
+@media screen{body{background:#e5e7eb;padding:20px 0}.page{background:#fff;outline:9mm solid #fff;box-shadow:0 0 0 9mm #fff,0 2px 14px 9mm rgba(0,0,0,.12)}}
+</style></head><body><div class="page">
+<div class="head"><div class="org">${e(report.org || "مخيم أبو عريبان")}</div><div class="title">${e(report.title)}${report.subtitle ? " — " + e(report.subtitle) : ""}</div></div>
+<table>
+<thead><tr><th>#</th>${cols.map(c => `<th>${e(c)}</th>`).join("")}</tr></thead>
+<tbody>${report.rows.map((r, i) => `<tr><td class="n">${i + 1}</td>${cols.map((_, ci) => `<td class="${{ name: "r", long: "r l", code: "c", short: "s" }[kinds[ci]]}">${e(r[ci]).replace(/\r?\n/g, "<br>")}</td>`).join("")}</tr>`).join("")}</tbody>
+</table>
+</div>
+<script>
+/* safety net: if the table is still wider than the page, shrink it to fit instead of cutting columns */
+(function(){var t=document.querySelector("table"),box=t.parentElement;function fit(){t.style.zoom="";var r=box.clientWidth/t.scrollWidth;if(r<1)t.style.zoom=Math.max(.55,r).toFixed(3)}fit();window.addEventListener("beforeprint",fit)})();
+</script></body></html>`;
+}
+
+function officialPrint(report) {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  doc.open(); doc.write(buildOfficialPrintHtml(report)); doc.close();
+  const go = () => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 1500); };
+  (doc.fonts?.ready || Promise.resolve()).then(() => setTimeout(go, 120));
+}
+
+function downloadOfficialXlsx(report, filename) {
+  const bytes = zipStore(buildOfficialXlsxFiles(report));
+  downloadBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename.endsWith(".xlsx") ? filename : filename + ".xlsx");
 }
 function backup(){
  const payload={app:"إدارة وكشف المخيمات",version:2,createdAt:new Date().toISOString(),columns:COLUMNS,data,sectors:loadCampSectors()};
@@ -916,8 +1182,9 @@ function exportClassifiedExcel(){
 
 function printClassified(){
  if(!classifiedRows.length){toast("أنشئ كشفاً مصنفاً أولاً");return}
- showView("classified");
- setTimeout(()=>window.print(),50);
+ const cols=reportColumns();
+ const labels=cols.map(c=>(REPORT_COLUMNS.find(x=>x[0]===c)||["",c])[1]);
+ officialPrint({org:"مخيم أبو عريبان",title:classifiedTitle,columns:labels,rows:classifiedRows.map(r=>cols.map(c=>reportValue(r,c))),date:new Date()});
 }
 
 
@@ -1146,23 +1413,8 @@ function printFamilyReport(){
   });
 
   const title=mode==="head"?"كشف أرباب الأسر":"كشف العائلات";
-  document.getElementById("familyPrintTitle").textContent=title;
-  document.getElementById("familyPrintMeta").textContent=`تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')} — عدد العائلات: ${rows.length}`;
-
-  const tableHead=columns.map(c=>`<th>${esc(familyPrintLabel(c))}</th>`).join("");
-  const body=rows.map(x=>`<tr><td>${x.index}</td>${columns.map(c=>`<td>${esc(String(familyPrintValue(x.r,x.people,c)||""))}</td>`).join("")}</tr>`).join("");
-  document.getElementById("familyPrintTable").innerHTML=`
-    <table>
-      <thead><tr><th>#</th>${tableHead}</tr></thead>
-      <tbody>${body}</tbody>
-    </table>`;
-
   closeModal("familyPrintModal");
-  document.body.classList.add("family-printing");
-  setTimeout(()=>{
-    window.print();
-    setTimeout(()=>document.body.classList.remove("family-printing"),700);
-  },100);
+  officialPrint({org:"مخيم أبو عريبان",title,columns:columns.map(familyPrintLabel),rows:rows.map(x=>columns.map(c=>String(familyPrintValue(x.r,x.people,c)||""))),date:new Date()});
 }
 
 
@@ -4524,7 +4776,7 @@ function removeCampFamilyFromSector(encodedKey){
 }
 function printSector(){
   const current=campSectorFamilies().filter(f=>campSectorAssignmentMap().get(f.key)===selectedCampSector).sort((a,b)=>a.name.localeCompare(b.name,"ar"));if(!current.length){toast("لا توجد عائلات في هذا القاطع للطباعة");return}
-  const body=document.body;body.classList.add("sector-printing");const oldTitle=document.title;document.title=`كشف عائلات القاطع ${selectedCampSector} - مخيم أبو عريبان`;const cleanup=()=>{body.classList.remove("sector-printing");document.title=oldTitle;window.removeEventListener("afterprint",cleanup)};window.addEventListener("afterprint",cleanup);window.print();setTimeout(cleanup,1500);
+  officialPrint(officialReportFromMatrix(campSectorExcelMatrix(campSectorExcelRows(selectedCampSector),""),{headerRow:6,title:"كشف عائلات القاطع "+selectedCampSector}));
 }
 window.addEventListener("storage",e=>{if(e.key===CAMP_SECTORS_STORAGE_KEY&&document.getElementById("sectors")?.classList.contains("active"))renderCampSectors()});
 
@@ -4566,12 +4818,9 @@ function exportCampSectorExcel(){
 }
 function exportAllCampSectorsExcel(){
   try{
-    const summary=CAMP_SECTOR_NAMES.map(sector=>["القاطع "+sector,campSectorExcelRows(sector).length]);
-    const total=summary.reduce((n,r)=>n+r[1],0);
-    const matrix=[["إدارة وكشف المخيمات — إدارة مخيم أبو عريبان"],["كشف جميع قواطع المخيم"],[`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}`],[`إجمالي العائلات الموزعة على القواطع: ${total}`],[],["ملخص القواطع","عدد العائلات"],...summary,[],...CAMP_SECTOR_NAMES.flatMap(sector=>{
-      const rows=campSectorExcelRows(sector);
-      return [[`كشف عائلات القاطع ${sector}`],[`عدد العائلات: ${rows.length}`],[],["م","القاطع","اسم رب الأسرة","رقم هوية الأسرة","رقم الجوال","العنوان","عدد أفراد الأسرة"],...rows.map(row=>[row["م"],row["القاطع"],row["اسم رب الأسرة"],row["رقم هوية الأسرة"],row["رقم الجوال"],row["العنوان"],row["عدد أفراد الأسرة"]]),[]];
-    })];
+    const rows=CAMP_SECTOR_NAMES.flatMap(sector=>campSectorExcelRows(sector));
+    if(!rows.length){toast("لا توجد عائلات موزعة على القواطع لتصديرها");return}
+    const matrix=campSectorExcelMatrix(rows,"");
     downloadXLSX(matrix,`كشف_جميع_قواطع_مخيم_أبو_عريبان_${dateStamp()}.xlsx`,{headerRow:6,title:"كشف جميع قواطع المخيم"});
     toast("تم تصدير جميع القواطع في ملف Excel واحد");
   }catch(e){console.error("All camp sectors Excel export",e);toast("تعذر تصدير Excel: "+(e?.message||"يرجى إعادة المحاولة"))}
@@ -5171,7 +5420,7 @@ function fundExport(){
   ['م','اسم رب الأسرة','رقم هوية الأسرة','الشهر','المطلوب (₪)','المدفوع (₪)','المتبقي (₪)','حالة السداد'],
   ...families.map((f,i)=>{const x=fundState(f);return [i+1,f.name,f.id,month,x.required===null?'غير محدد':x.required/100,x.total/100,x.remaining===null?'غير محدد':x.remaining/100,x.label];})
  ];
- try{downloadXLSX(matrix,'كشف_صندوق_أبو_عريبان_'+scope+'_'+month+'.xlsx',{headerRow:6,title:'كشف '+titles[scope]});toast('تم تصدير '+titles[scope]+' بصيغة Excel XLSX');}
+ try{downloadXLSX(matrix,'كشف_صندوق_أبو_عريبان_'+scope+'_'+month+'.xlsx',{headerRow:6,title:'كشف '+titles[scope],subtitle:'الشهر: '+month});toast('تم تصدير '+titles[scope]+' بصيغة Excel XLSX');}
  catch(e){console.error(e);alert('تعذر تصدير كشف Excel: '+(e?.message||'خطأ غير معروف'));}
 }
 
