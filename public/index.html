@@ -1658,7 +1658,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 </section>
 <section class="view" id="records">
 <div class="card">
-<div class="cardhead"><h2>كشف المستفيدين</h2><div class="actions no-print"><button class="btn primary" onclick="openPersonModal()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg> إضافة فرد</button><button class="btn" onclick="window.print()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-printer"></use></svg> طباعة</button></div></div>
+<div class="cardhead"><h2>كشف المستفيدين</h2><div class="actions no-print"><button class="btn primary" onclick="openPersonModal()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg> إضافة فرد</button><button class="btn" onclick="printRecords()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-printer"></use></svg> طباعة</button></div></div>
 <div class="filters no-print">
 <div class="field"><label>بحث فوري</label><input id="q" oninput="scheduleRecordFilters()" placeholder="اسم، هوية، جوال، عنوان..."/></div>
 <div class="field"><label>صلة القرابة</label><select id="rel" onchange="applyFilters()"><option value="">الكل</option></select></div>
@@ -2317,7 +2317,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=117"></script>
+<script src="./app.js?v=118"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
