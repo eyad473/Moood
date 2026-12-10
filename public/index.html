@@ -1522,6 +1522,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="tab" data-view="records"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg> السجلات</button>
 <button class="tab" data-view="classified"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg> الكشوفات المصنفة</button>
 <button class="tab" data-view="trash"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg> سلة المهملات</button>
+<button class="tab" data-view="offlineChanges"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg> التعديلات بدون إنترنت<i class="abu-badge abu-badge-tab" data-badge="offlineChanges" hidden>0</i></button>
 <button class="tab" data-view="syncCenter"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg> مركز المزامنة</button>
 <button class="tab" data-view="settings"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg> الحماية والبيانات</button>
 <button class="tabx" type="button" onclick="displayAuthLogout()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg> تسجيل الخروج</button>
@@ -2006,6 +2007,32 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <div class="ll-list" id="llList"></div>
 </div>
 </section>
+<section class="view" id="offlineChanges">
+<div class="card">
+<div class="cardhead"><div><h2>التعديلات بدون إنترنت</h2><p class="muted">كل تعديل تعمله بدون إنترنت يُحفظ على هذا الجهاز ويُرفع للسحابة تلقائياً أول ما يرجع الاتصال. من هنا بتشوف شو بانتظار الرفع وشو تمت مزامنته.</p></div>
+<button class="btn primary no-print" id="offlineUploadBtn" type="button" onclick="offlineUploadNow()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg> رفع التعديلات إلى السحابة</button></div>
+<div class="offline-state" id="offlineState" role="status" aria-live="polite">جارٍ الفحص…</div>
+<p class="muted" id="offlineLastError" hidden></p>
+<h3 class="offline-h">بانتظار الرفع</h3>
+<div id="offlinePendingList"></div>
+<div class="offline-h-row"><h3 class="offline-h">سجل المزامنة</h3><button class="btn" type="button" onclick="offlineClearLog()">مسح السجل</button></div>
+<div id="offlineLogList"></div>
+</div>
+</section>
+<style>
+.offline-state{padding:12px 14px;border-radius:12px;font-weight:700;margin:4px 0 10px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+.offline-state[data-state="pending"]{background:#fffbeb;color:#92400e;border-color:#fcd34d}
+.offline-state[data-state="offline"]{background:#f1f5f9;color:#334155;border-color:#cbd5e1}
+.offline-h{margin:18px 0 8px;font-size:16px}.offline-h-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.offline-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:12px;margin-bottom:8px;background:var(--card,#fff)}
+.offline-item.is-conflict{border-color:#fca5a5;background:#fef2f2}.offline-item.is-done{background:#f8fafc}
+.offline-main{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}.offline-main small{display:block;color:var(--muted,#64748b);margin-top:2px}
+.offline-actions{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%}
+html[data-theme="dark"] .offline-state{background:#0f2a22;color:#a7f3d0;border-color:#14532d}
+html[data-theme="dark"] .offline-state[data-state="pending"]{background:#2a2110;color:#fcd34d;border-color:#78350f}
+html[data-theme="dark"] .offline-state[data-state="offline"]{background:#172033;color:#cbd5e1;border-color:#334155}
+html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}html[data-theme="dark"] .offline-item.is-conflict{background:#2a1215;border-color:#7f1d1d}
+</style>
 <section class="view" id="syncCenter">
 <div class="card">
 <div class="cardhead"><div><h2>مركز المزامنة السحابية</h2><p class="muted">مراقبة اتصال التطبيق بقاعدة Cloudflare D1 وإدارة المزامنة بين الأجهزة.</p></div><button class="btn primary no-print" onclick="syncCenterNow()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg> مزامنة الآن</button></div>
@@ -2294,6 +2321,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
    <button data-drawer-view="whatsapp"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب العائلات</button>
    <button data-drawer-view="loginLog"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg></span>سجل دخول الأهالي</button>
    <button type="button" data-drawer-view="trash"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg></span>سلة المهملات</button>
+   <button type="button" data-drawer-view="offlineChanges"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg></span>التعديلات بدون إنترنت<i class="abu-badge abu-badge-inline" data-badge="offlineChanges" hidden>0</i></button>
    <button data-drawer-view="syncCenter"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg></span>السحابة</button>
    <button data-drawer-view="settings"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg></span>الإعدادات</button>
    <button type="button" onclick="displayAuthLogout()"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg></span>تسجيل الخروج</button>
@@ -2322,7 +2350,7 @@ html[data-theme="dark"] .ll-row{background:#141e2b;border-color:#334154}
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=121"></script>
+<script src="./app.js?v=122"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
