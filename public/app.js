@@ -5861,7 +5861,8 @@ async function refreshApprovedIntake(payload, requestId){
    One page for everything waiting to reach the cloud (family records and distributions): what is
    waiting, why it is held, a log of what was synced, and a button to upload now. Conflicts (the
    record changed in the cloud meanwhile) are never overwritten silently: the user picks a copy. */
-const OFFLINE_LOG_KEY="aboreiban_sync_log_v1", OFFLINE_CONFLICTS_KEY="aboreiban_sync_conflicts_v1", OFFLINE_FLAG_KEY="aboreiban_was_offline_v1";
+const OFFLINE_LOG_KEY="aboreiban_sync_log_v2", OFFLINE_CONFLICTS_KEY="aboreiban_sync_conflicts_v1", OFFLINE_FLAG_KEY="aboreiban_was_offline_v1";
+try{localStorage.removeItem("aboreiban_sync_log_v1")}catch(e){} /* تصفير سجل المزامنة القديم والبدء من الصفر */
 function offlineCountText(n){return n===1?"تعديل واحد":n===2?"تعديلين":n<=10?`${n.toLocaleString("ar-EG")} تعديلات`:`${n.toLocaleString("ar-EG")} تعديلاً`}
 function offlineRead(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||"null");return v??fallback}catch(_){return fallback}}
 function offlineWrite(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){console.warn("offline center: storage",e)}}
