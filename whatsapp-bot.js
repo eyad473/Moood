@@ -95,20 +95,32 @@ async function enqueue(env, { kind, key, familyId, familyName, text, media, acto
     const r = await env.DB.prepare(`INSERT OR IGNORE INTO wa_outbox(id,dedupe_key,kind,family_id,family_name,candidates_json,text,media_json,status,next_at,created_by,created_at,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), key, kind, familyId, String(familyName || '').slice(0, 200),
       JSON.stringify(candidates), text, media ? JSON.stringify(media) : '', familyId ? 'pending' : 'no_number', t, String(actor || '').slice(0, 120), t, t).run();
+    if (r.meta?.changes && familyId) await waKick(env);
     return { queued: !!r.meta?.changes };
   } catch (e) { console.log('wa enqueue failed', kind, String(e?.message || e)); return { error: true }; }
+}
+// يوقظ البوت السحابي فوراً بدل انتظار دورته التالية
+let lastKick = 0;
+export async function waKick(env, force) {
+  if (!env?.WA_LIVE) return;
+  // الدفعات الجماعية (مثل التوزيعات) توقظه مرة واحدة؛ البوت يكمل الصندوق كله في دورته
+  if (!force && Date.now() - lastKick < 2000) return;
+  lastKick = Date.now();
+  try { await env.WA_LIVE.get(env.WA_LIVE.idFromName('main')).fetch('https://wa-live/kick', { method: 'POST' }); } catch (e) { console.log('wa kick', String(e?.message || e)); }
 }
 async function cancelByKey(env, key, why) {
   try { await waSchema(env); await env.DB.prepare(`UPDATE wa_outbox SET status='cancelled',error=?,updated_at=? WHERE dedupe_key=? AND status IN ('pending','retry','no_number')`).bind(why, t0(), key).run(); } catch {}
 }
 
-const sign = portal => `\n\nإدارة مخيم أبو عريبان\nبوابة الأهالي: ${portal}`;
+const sign = () => `\n\nإدارة مخيم أبو عريبان`;
+// لا روابط في رسائل واتساب: تُزال أيضاً من الرسائل القديمة المنتظرة في الصندوق
+const noLinks = t => String(t || '').replace(/\n*[^\n]*:\s*https?:\/\/\S+/g, '').replace(/https?:\/\/\S+/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
 export async function waSupportCreated(env, r) {
   const s = await settings(env);
   return enqueue(env, {
     kind: 'support_created', key: 'support_created:' + r.ticketNo, familyId: r.familyId, familyName: r.familyName,
-    text: `السلام عليكم ورحمة الله وبركاته،\nتم استلام طلبكم لدى إدارة مخيم أبو عريبان.\n\nرقم الطلب: *${r.ticketNo}*\nنوع الطلب: ${r.requestType}\nالموضوع: ${r.subject}\n\nسنوافيكم بالرد على هذا الرقم فور مراجعة الطلب. احتفظوا برقم الطلب للمتابعة، ويمكنكم إرساله هنا في أي وقت لمعرفة حالته.` + sign(s.portalUrl)
+    text: `السلام عليكم ورحمة الله وبركاته،\nتم استلام طلبكم لدى إدارة مخيم أبو عريبان.\n\nرقم الطلب: *${r.ticketNo}*\nنوع الطلب: ${r.requestType}\nالموضوع: ${r.subject}\n\nسنوافيكم بالرد على هذا الرقم فور مراجعة الطلب. احتفظوا برقم الطلب للمتابعة، ويمكنكم إرساله هنا في أي وقت لمعرفة حالته.` + sign()
   });
 }
 export async function waSupportReply(env, r, actor) {
@@ -116,7 +128,7 @@ export async function waSupportReply(env, r, actor) {
   const head = r.status === 'تم الحل' ? 'تمت معالجة طلبكم' : r.status === 'مرفوض' ? 'نعتذر عن قبول طلبكم' : 'ورد رد من الإدارة على طلبكم';
   return enqueue(env, {
     kind: 'support_reply', key: `support_reply:${r.ticketNo}:${r.updatedAt}`, familyId: r.familyId, familyName: r.familyName, actor,
-    text: `السلام عليكم ورحمة الله،\n${head} رقم *${r.ticketNo}*${r.subject ? ` («${r.subject}»)` : ''}.\n\n${r.staffReply ? '*رد الإدارة:*\n' + r.staffReply : ''}${r.status === 'تم الحل' && r.resolution ? `\n\n*الإجراء المتخذ:*\n${r.resolution}` : ''}\n\nحالة الطلب: *${r.status}*` + sign(s.portalUrl)
+    text: `السلام عليكم ورحمة الله،\n${head} رقم *${r.ticketNo}*${r.subject ? ` («${r.subject}»)` : ''}.\n\n${r.staffReply ? '*رد الإدارة:*\n' + r.staffReply : ''}${r.status === 'تم الحل' && r.resolution ? `\n\n*الإجراء المتخذ:*\n${r.resolution}` : ''}\n\nحالة الطلب: *${r.status}*` + sign()
   });
 }
 export async function waFundPayment(env, p) {
@@ -124,7 +136,7 @@ export async function waFundPayment(env, p) {
   const s = await settings(env);
   const remaining = Math.max(0, (p.requiredAgorot || 0) - (p.paidAgorot || 0));
   const statusLabel = remaining === 0 ? 'مسددة بالكامل' : 'مسددة جزئياً';
-  const text = `السلام عليكم ورحمة الله،\nتم استلام مساهمتكم الشهرية لصندوق مخيم أبو عريبان، شكراً لكم.\n\nالأسرة: ${p.familyName}\nعن شهر: ${monthLabel(p.month)}\nالمبلغ المستلم: *${shekel(p.amountAgorot)}*\nالمدفوع لهذا الشهر: ${shekel(p.paidAgorot)} من ${shekel(p.requiredAgorot)}${remaining ? `\nالمتبقي: ${shekel(remaining)}` : ''}\nحالة الشهر: ${statusLabel}\nرقم الوصل: *${p.id}*\nالتاريخ: ${arDateTime.format(new Date(p.createdAt || t0()))}\n\nمرفق صورة الوصل للاحتفاظ بها.` + sign(s.portalUrl);
+  const text = `السلام عليكم ورحمة الله،\nتم استلام مساهمتكم الشهرية لصندوق مخيم أبو عريبان، شكراً لكم.\n\nالأسرة: ${p.familyName}\nعن شهر: ${monthLabel(p.month)}\nالمبلغ المستلم: *${shekel(p.amountAgorot)}*\nالمدفوع لهذا الشهر: ${shekel(p.paidAgorot)} من ${shekel(p.requiredAgorot)}${remaining ? `\nالمتبقي: ${shekel(remaining)}` : ''}\nحالة الشهر: ${statusLabel}\nرقم الوصل: *${p.id}*\nالتاريخ: ${arDateTime.format(new Date(p.createdAt || t0()))}\n\nمرفق صورة الوصل للاحتفاظ بها.` + sign();
   return enqueue(env, {
     kind: 'fund', key: 'fund:' + p.id, familyId: p.familyId, familyName: p.familyName, actor: p.actor, text,
     media: { type: 'fund_receipt', receiptNo: String(p.id), familyName: p.familyName, month: p.month, monthLabel: monthLabel(p.month),
@@ -153,7 +165,7 @@ export async function waDistributions(env, list) {
       ? `استفاد ${d.beneficiaryType === 'طفل' ? 'الطفل' : ''} ${d.beneficiaryName} من أسرة ${familyName || 'حضرتكم'}`.replace(/\s+/g, ' ')
       : `استفادت أسرة ${familyName || d.beneficiaryName || 'حضرتكم'}`;
     const qty = d.quantity != null && d.quantity !== '' ? `${d.quantity}${d.unit ? ' ' + d.unit : ''}` : '';
-    const text = `السلام عليكم ورحمة الله،\nنفيدكم بأنه ${who} من مساعدة:\n\n*${d.type || 'مساعدة'}*${qty ? `\nالكمية: ${qty}` : ''}\nالتاريخ: ${dayLabel(d.date || delivered)}${d.reference ? `\nرقم المرجع: ${d.reference}` : ''}${d.campaign ? `\nالحملة: ${d.campaign}` : ''}\n\nنسأل الله أن يكون عوناً لكم.` + sign(s.portalUrl);
+    const text = `السلام عليكم ورحمة الله،\nنفيدكم بأنه ${who} من مساعدة:\n\n*${d.type || 'مساعدة'}*${qty ? `\nالكمية: ${qty}` : ''}\nالتاريخ: ${dayLabel(d.date || delivered)}${d.reference ? `\nرقم المرجع: ${d.reference}` : ''}${d.campaign ? `\nالحملة: ${d.campaign}` : ''}\n\nنسأل الله أن يكون عوناً لكم.` + sign();
     await enqueue(env, { kind: 'dist', key: 'dist:' + recordId, familyId, familyName, text });
   }
 }
@@ -213,7 +225,7 @@ async function claim(request, env) {
       continue;
     }
     let media = null; try { media = r.media_json ? JSON.parse(r.media_json) : null; } catch {}
-    items.push({ id: r.id, kind: r.kind, familyName: r.family_name, candidates: cands, text: r.text, media });
+    items.push({ id: r.id, kind: r.kind, familyName: r.family_name, candidates: cands, text: noLinks(r.text), media });
   }
   return j({ ok: true, items });
 }
@@ -286,11 +298,11 @@ async function inbound(request, env) {
       if (row && !owner && local) { try { owner = (await D.candidates(env, row.family_id)).some(c => D.localMobile(c.number) === local); } catch {} }
       reply = owner
         ? `طلبكم رقم *${row.ticket_no}*${row.subject ? ` («${row.subject}»)` : ''}\nالحالة: *${row.status}*\nآخر تحديث: ${arDateTime.format(new Date(Number(row.updated_at)))}${row.staff_reply ? `\n\n*رد الإدارة:*\n${row.staff_reply}` : '\n\nلم يصدر رد بعد، وسنبلغكم هنا فور الرد.'}`
-        : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة الأهالي:\n' + s.portalUrl;
+        : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة أهالي مخيم أبو عريبان.';
     } else {
       const last = await env.DB.prepare(`SELECT created_at FROM wa_inbound WHERE number=? AND reply<>'' ORDER BY created_at DESC LIMIT 1`).bind(number).first();
       if (!last || t - Number(last.created_at) > 12 * 3600e3) {
-        reply = `أهلاً بكم في خدمة الإشعارات الآلية لإدارة مخيم أبو عريبان 🌿\n\nهذا الرقم مخصص للإشعارات، ولا تتم متابعة المحادثات منه بشكل مباشر.\n\n• لمعرفة حالة طلب: أرسلوا رقم الطلب المكوّن من 6 أرقام.\n• لتقديم طلب أو شكوى: ${s.portalUrl}\n• لإيقاف الإشعارات: أرسلوا كلمة «إيقاف».`;
+        reply = `أهلاً بكم في خدمة الإشعارات الآلية لإدارة مخيم أبو عريبان 🌿\n\nهذا الرقم مخصص للإشعارات، ولا تتم متابعة المحادثات منه بشكل مباشر.\n\n• لمعرفة حالة طلب: أرسلوا رقم الطلب المكوّن من 6 أرقام.\n• لتقديم طلب أو شكوى: من بوابة أهالي مخيم أبو عريبان\n• لإيقاف الإشعارات: أرسلوا كلمة «إيقاف».`;
       }
     }
   }
@@ -349,10 +361,12 @@ async function adminAction(request, env, auth) {
       ? await env.DB.prepare(`UPDATE wa_outbox SET status='pending',attempts=0,next_at=?,error='',created_at=CASE WHEN created_at<? THEN ? ELSE created_at END,updated_at=? WHERE id=? AND status IN ('failed','no_number','no_whatsapp','expired','retry','cancelled','optout')`).bind(t, t - EXPIRE_MS + 3600e3, t, t, id).run()
       : await env.DB.prepare(`UPDATE wa_outbox SET status='cancelled',error='أُلغيت من الإدارة',updated_at=? WHERE id=? AND status IN ('pending','retry','no_number')`).bind(t, id).run();
     if (!r.meta?.changes) return j({ ok: false, error: 'لا يمكن تنفيذ الإجراء على هذه الرسالة في حالتها الحالية' }, 409);
+    if (act === 'retry') await waKick(env, true);
     return j({ ok: true });
   }
   if (act === 'retryAll') {
     const r = await env.DB.prepare(`UPDATE wa_outbox SET status='pending',attempts=0,next_at=?,error='',updated_at=? WHERE status IN ('failed','expired') AND created_at>?`).bind(t, t, t - 7 * 86400000).run();
+    if (r.meta?.changes) await waKick(env, true);
     return j({ ok: true, count: r.meta?.changes || 0 });
   }
   if (act === 'test') {
@@ -362,6 +376,7 @@ async function adminAction(request, env, auth) {
     const cands = /^5[69]/.test(local) ? ['970' + local, '972' + local] : ['972' + local];
     await env.DB.prepare(`INSERT INTO wa_outbox(id,dedupe_key,kind,candidates_json,text,status,next_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`)
       .bind(crypto.randomUUID(), 'test:' + crypto.randomUUID(), 'test', JSON.stringify(cands), text.slice(0, 2000), 'pending', t, String(auth.username || 'admin'), t, t).run();
+    await waKick(env, true);
     return j({ ok: true });
   }
   return j({ ok: false, error: 'إجراء غير معروف' }, 400);
