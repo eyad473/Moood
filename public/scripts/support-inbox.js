@@ -48,7 +48,7 @@ function shareText(r,o={}){
  if(o.reply!==false&&r.resolution)L.push('*الحل المتخذ:*',r.resolution);
  if(o.note&&r.internalNote)L.push('*ملاحظة داخلية:*',r.internalNote);
  if(r.attachments?.length)L.push(`المرفقات: ${r.attachments.length}`);
- L.push('────────────','إدارة مخيم أبو عريبان · منظومة MOOD');
+ L.push('────────────','إدارة مخيم أبو عريبان');
  return L.join('\n');
 }
 function familyReplyText(r){
@@ -163,13 +163,13 @@ async function ticketImage(r,o={}){
  ctx.fillStyle=BRAND.navy;ctx.fillRect(0,fy,W,92);
  stripe.forEach((col,i)=>{ctx.fillStyle=col;ctx.fillRect(i*W/4,fy,W/4,6)});
  ctx.fillStyle='#fff';ctx.textAlign='right';ctx.font=f(600,26);ctx.fillText('إدارة مخيم أبو عريبان',W-P,fy+58);
- ctx.textAlign='left';ctx.font=f(500,22);ctx.globalAlpha=.8;ctx.fillText('منظومة MOOD · مستند للمتابعة الداخلية',P,fy+56);ctx.globalAlpha=1;
+ 
  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('تعذر إنشاء الصورة')),'image/png'));
 }
 
 /* ======================================================================= */
 export async function render(root,api){
- const S={items:[],filter:'open',type:'',priority:'',query:'',sort:'priority',openTicket:null,loadedAt:0,lastNew:null};
+ const S={items:[],filter:'open',type:'',priority:'',query:'',sort:'newest',openTicket:null,loadedAt:0,lastNew:null};
  document.querySelectorAll('.fx-drawer.si,.fx-scrim.si').forEach(n=>n.remove());
  const wrapEl=$('div',undefined,'fx si-root');
 
@@ -189,7 +189,7 @@ export async function render(root,api){
  const mkSel=(label,opts,val,on)=>{const s=$('select','','fx-select',{'aria-label':label});opts.forEach(([v,l])=>{const o=$('option',l);o.value=v;s.append(o)});s.value=val;s.onchange=()=>on(s.value);return s};
  const typeSel=mkSel('نوع الطلب',[['','كل الأنواع'],...TYPES.map(t=>[t,t])],'',v=>{S.type=v;drawList()});
  const prioSel=mkSel('الأولوية',[['','كل الأولويات'],...PRIORITIES.map(t=>[t,t])],'',v=>{S.priority=v;drawList()});
- const sortSel=mkSel('ترتيب',[['priority','العاجل ثم الأقدم'],['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث']],S.sort,v=>{S.sort=v;drawList()});
+ const sortSel=mkSel('ترتيب',[['newest','الأحدث أولاً'],['priority','العاجل ثم الأقدم'],['oldest','الأقدم أولاً'],['updated','آخر تحديث']],S.sort,v=>{S.sort=v;drawList()});
  tools.append(sBox,typeSel,prioSel,sortSel);
  const chips=$('div',undefined,'fx-chips',{role:'group','aria-label':'تصفية حسب الحالة'});
  const FILTERS=[['open','بانتظار المعالجة'],...STATUSES.map(s=>[s,s]),['all','الكل']];
@@ -254,7 +254,7 @@ export async function render(root,api){
   const pr=x=>({'عاجل':0,'مهم':1}[x.priority]??2);
   const sorts={newest:(a,b)=>b.createdAt-a.createdAt,oldest:(a,b)=>a.createdAt-b.createdAt,updated:(a,b)=>b.updatedAt-a.updatedAt,
    priority:(a,b)=>Number(OPEN(b.status))-Number(OPEN(a.status))||pr(a)-pr(b)||(OPEN(a.status)?a.createdAt-b.createdAt:b.updatedAt-a.updatedAt)};
-  return list.sort(sorts[S.sort]||sorts.priority);
+  return list.sort(sorts[S.sort]||sorts.newest);
  }
  function drawList(){
   FILTERS.forEach(([k])=>{
