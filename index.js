@@ -3,6 +3,7 @@ import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
 import { handleAiChat } from "./ai-assistant.js";
+import { voiceIncoming } from "./voice-call.js";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -3285,6 +3286,7 @@ export default {
 
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/voice/incoming" && ["GET","POST"].includes(request.method)) return voiceIncoming(request, env);
       if (url.pathname === "/update" && request.method === "GET")
         return env.ASSETS.fetch(new Request(new URL("/update.html", request.url), request));
       if (url.pathname === "/family-updates/verify" && request.method === "POST")
