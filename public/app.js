@@ -128,6 +128,7 @@ function showView(id){
  if(current?.id==="familyIntake")document.getElementById("familyIntakeResults")?.replaceChildren();
  if(current?.id==="familyUpdates")document.getElementById("familyUpdatesResults")?.replaceChildren();
  if(current?.id==="trash")document.getElementById("trashResults")?.replaceChildren();
+ if(current?.id==="waBot")document.getElementById("waBotResults")?.replaceChildren();
  if(current?.id==="supportInbox"){document.getElementById("supportInboxResults")?.replaceChildren();document.querySelectorAll(".fx-drawer.si,.fx-scrim.si").forEach(n=>n.remove())}
  cancelAnimationFrame(viewRenderFrame);
  current?.classList.remove("active");
@@ -136,7 +137,7 @@ function showView(id){
  const render={
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
-  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,trash:renderTrash,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,waBot:renderWaBot,trash:renderTrash,familySearch:()=>document.getElementById("familySearchInput")?.focus()
  }[id];
  if(render){
   // Let the navigation state paint before building the section.
@@ -5752,6 +5753,16 @@ async function renderFamilyUpdates(){
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
   window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
+}
+
+async function renderWaBot(){
+ const view=document.getElementById("waBot"),root=document.getElementById("waBotResults");
+ if(!view?.classList.contains("active")||!root)return;
+ const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
+ try{
+  const {render}=await import("./scripts/wa-bot-admin.js?v=1");
+  if(view.classList.contains("active"))await render(root,authFetch);
+ }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة واتساب الآلي.";}
 }
 
 async function renderSupportInbox(){

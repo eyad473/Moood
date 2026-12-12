@@ -3,6 +3,7 @@ import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
 import { handleAiChat } from "./ai-assistant.js";
+import { waInit, waRoute, waSupportCreated, waSupportReply, waFundPayment, waFundVoided, waDistributions } from "./whatsapp-bot.js";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -530,6 +531,7 @@ async function push(request, env) {
   const conflicts = [];
   const skipped = [];
   const statements = [];
+  const waNewDists = [];
 
   // V67: server-side guard for the active campaign rule (one aid type per family).
   // This is additive: it uses existing dist:* records and does not change the D1 schema.
@@ -710,6 +712,7 @@ async function push(request, env) {
     );
 
     accepted.push({ opId, recordId, version: nextVersion, updatedAt, operation });
+    if (recordId.startsWith('dist:') && !current && operation === 'upsert' && data && !campaignCancelled(data)) waNewDists.push({ recordId, data });
     if (recordId.startsWith('dist:')) {
       if (operation === 'delete' || campaignCancelled(data)) campaignActive.delete(recordId);
       else campaignActive.set(recordId, data);
@@ -732,6 +735,7 @@ async function push(request, env) {
     }
   }
 
+  if (waNewDists.length) { try { waReady(); await waDistributions(env, waNewDists); } catch (e) { console.log('wa dist enqueue failed', String(e?.message || e)); } }
   const latest = await env.DB.prepare("SELECT seq FROM sync_changes ORDER BY seq DESC LIMIT 1").first();
   await setMeta(env,"latest_seq",Number(latest?.seq||0));
   const changedRecords = accepted.some(x => String(x.recordId || "").startsWith("r-"));
@@ -1802,6 +1806,7 @@ async function aiChatWithRoutineIntake(request,env){
 }
 
 async function supportSubmit(request, env) {
+  waReady();
   await ensureSupportSchema(env);
   let b; try { b=await request.json(); } catch { return json({ok:false,error:'البيانات المرسلة غير صالحة'},400); }
   const token=cleanString(request.headers.get('X-Support-Session')||b.sessionToken||'',200);
@@ -1847,6 +1852,7 @@ async function supportSubmit(request, env) {
     }
   }
   if(!saved) return json({ok:false,error:'تعذر إنشاء رقم متابعة الآن. يرجى المحاولة مرة أخرى.'},503);
+  await waSupportCreated(env,{ticketNo,requestType:type,subject,familyId,familyName});
   return json({ok:true,ticketNo,status:'قيد المتابعة',attachmentCount:attachments.length,message:'تم استلام طلبك وحفظه لدى إدارة المخيم. احتفظ برقم المتابعة المكوّن من 6 أرقام.'},201);
 }
 async function supportStatus(request, env) {
@@ -1946,7 +1952,10 @@ async function supportUpdate(request, env) {
   const action=status!==cur.status?"status":changed.includes("الرد")?"reply":"edit";
   try{await env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),ticket,action,cur.status,status,"تحديث: "+changed.join("، "),actor,t).run()}catch(e){}
   const fresh=await env.DB.prepare(`SELECT ${SUPPORT_ADMIN_COLS} FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first();
-  return json({ok:true,item:supportAdminDto(fresh||cur)});
+  const dto=supportAdminDto(fresh||cur);
+  // A new reply, or a final decision, is sent to the family by the WhatsApp bot (when enabled).
+  if((changed.includes("الرد")&&reply.trim())||(status!==cur.status&&["تم الحل","مرفوض"].includes(status))){waReady();await waSupportReply(env,dto,actor)}
+  return json({ok:true,item:dto});
 }
 
 
@@ -2005,6 +2014,7 @@ async function fundVoid(request,env){
  const result=await env.DB.prepare('UPDATE camp_fund_payments SET voided_at=?,voided_by=?,void_reason=? WHERE id=? AND voided_at IS NULL').bind(Date.now(),auth.session.username||'admin',reason,id).run();
  if(result.meta?.changes!==1)return json({ok:false,error:'تغيرت الدفعة أثناء العملية؛ حدّث الكشف'},409);
  await notifyFundChange(env,row.family_id);
+ waReady();await waFundVoided(env,id);
  return json({ok:true,id});
 }
 function fundMonth(v) { return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(v||"")) && String(v)>="2026-11"; }
@@ -2071,6 +2081,17 @@ async function fundSave(request,env) {
   return fundRecordPayment(env,{familyId,familyName,month,payment,note,required,expected,actor:auth.session.username||'admin'});
 }
 
+function waReady(){waInit({json,getMeta,setMeta,ensureSchema,requirePrimaryDevice,candidates:kashfWhatsappCandidates,kashfSchema:kashfWhatsappSchema,localMobile:kashfLocalMobile})}
+async function waFundReceipt(env,paymentId,actor){
+  try{
+    waReady();
+    const p=await env.DB.prepare(`SELECT id,family_id,family_name,month,amount_agorot,created_at,created_by FROM camp_fund_payments WHERE id=? AND voided_at IS NULL`).bind(paymentId).first();
+    if(!p)return;
+    const sum=await env.DB.prepare(`SELECT COALESCE(SUM(amount_agorot),0) AS paid FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL`).bind(p.family_id,p.month).first();
+    const required=await fundFamilyRate(env,p.family_id);
+    await waFundPayment(env,{id:p.id,familyId:p.family_id,familyName:p.family_name,month:p.month,amountAgorot:Number(p.amount_agorot),paidAgorot:Number(sum?.paid||0),requiredAgorot:Number(required||sum?.paid||0),createdAt:Number(p.created_at),actor:actor||p.created_by});
+  }catch(e){console.log('wa fund receipt failed',String(e?.message||e))}
+}
 async function fundRecordPayment(env,{familyId,familyName,month,payment,note,required,expected,actor,eventId=null}){
   const createdAt=Date.now();
   const result=await env.DB.prepare(`WITH due AS (
@@ -2090,6 +2111,7 @@ async function fundRecordPayment(env,{familyId,familyName,month,payment,note,req
     .bind(required,familyId,month,familyId,familyId,familyName,month,payment,note,createdAt,actor,eventId,payment,expected,expected,required,eventId).run();
   if(result.meta?.changes===1){
     await notifyFundChange(env,familyId);
+    await waFundReceipt(env,result.meta.last_row_id,actor);
     return json({ok:true,id:result.meta.last_row_id,
     ...(eventId ? fundPaymentStatus(required,required-expected+payment) : {
       payment:{id:result.meta.last_row_id,family_id:familyId,family_name:familyName,month,amount_agorot:payment,note,created_at:createdAt,created_by:actor}
@@ -2135,6 +2157,7 @@ async function fundAutoApply(env,eventId){
       AND (SELECT COALESCE(SUM(amount_agorot),0) FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL)=0`).bind(familyId,familyName,month,Number(event.amount_agorot),t,eventId,eventId,familyId,month),
     env.DB.prepare(`UPDATE palpay_notification_inbox SET status=CASE WHEN EXISTS(SELECT 1 FROM camp_fund_payments WHERE source_event_id=?) THEN 'auto_paid' ELSE status END WHERE event_id=?`).bind(eventId,eventId)
   ]);
+  if(result?.[0]?.meta?.changes===1)await waFundReceipt(env,result[0].meta.last_row_id,'palpay_auto');
   return result;
 }
 
@@ -2780,6 +2803,7 @@ async function staffContributions(request,env){
       AND (created_by=? OR ?=1)`).bind(Date.now(),actor,reason,id,familyId,month,actor,Number(admin)).run();
     if(result.meta?.changes!==1)return json({ok:false,error:'الدفعة غير متاحة للإلغاء أو ملغاة مسبقاً'},409);
     await notifyFundChange(env,familyId);
+    waReady();await waFundVoided(env,id);
     return json({ok:true,month,residence,...await fundPaidStatus(env,familyId,month,required)});
   }
   if(required===null)return json({ok:false,error:'مكان إقامة الأسرة بحاجة للمراجعة'},409);
@@ -3342,6 +3366,7 @@ export default {
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "POST") return await saveAnnouncement(request, env);
+      if (url.pathname.startsWith("/wa-bot/") || url.pathname.startsWith("/wa/admin")) { waInit({json,getMeta,setMeta,ensureSchema,requirePrimaryDevice,candidates:kashfWhatsappCandidates,kashfSchema:kashfWhatsappSchema,localMobile:kashfLocalMobile}); const wa = await waRoute(request, env, url); if (wa) return wa; }
       if (url.pathname === "/support/challenge" && request.method === "POST") return await supportChallenge(request, env);
       if (url.pathname === "/support/verify" && request.method === "POST") return await supportVerify(request, env);
       if (url.pathname === "/support/contact" && request.method === "POST") return await supportSaveWhatsapp(request, env);

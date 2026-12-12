@@ -115,7 +115,7 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 #familyIntake .cardhead{display:flex;flex-direction:column;align-items:stretch;gap:12px}#familyIntake .cardhead .actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .cardhead .actions>*{flex:1;white-space:normal;text-align:center}#familyIntake .fi-list{display:grid;gap:12px}#familyIntake .fi-count{font-size:13px;color:var(--muted);margin:0}#familyIntake .fi-card{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:12px;min-width:0}#familyIntake .fi-header{display:flex;align-items:center;justify-content:space-between;gap:8px}#familyIntake .fi-header h3{font-size:16px;margin:0 0 6px;overflow-wrap:anywhere}#familyIntake .fi-status{display:inline-block;background:var(--fi-status-bg);color:var(--fi-status);border-radius:8px;padding:3px 8px;font-size:12px;margin:0}#familyIntake .fi-ref{display:block;direction:ltr;text-align:right;color:var(--muted);font-size:11px;margin-top:5px}#familyIntake .fi-header button{flex-shrink:0;font-size:13px;padding:8px 12px}#familyIntake .fi-content:not(:empty){display:grid;gap:10px;margin-top:12px}#familyIntake .fi-group{background:var(--fi-soft);border-radius:12px;padding:12px;min-width:0}#familyIntake .fi-group h4{font-size:15px;margin:0 0 8px;color:var(--text);border-inline-start:3px solid var(--fi-accent);padding-inline-start:8px}#familyIntake .fi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}#familyIntake .fi-field{min-width:0;padding:6px 0;border-bottom:1px solid var(--line)}#familyIntake .fi-field dt{font-size:12px;line-height:1.5;margin:0}#familyIntake .fi-field dd{font-size:14px;font-weight:600;line-height:1.6;margin:3px 0 0;color:var(--text);overflow-wrap:anywhere}#familyIntake .fi-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#familyIntake .fi-actions select{grid-column:1/-1;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;padding:8px}#familyIntake .fi-actions button{white-space:normal;min-height:44px;font-size:14px}#familyIntake .fi-actions button:not(.primary){color:#b91c1c}html[data-theme=dark] #familyIntake .fi-actions button:not(.primary){color:#fca5a5}
 </style>
 <style id="family-updates-style">
-#familyUpdates,#supportInbox{min-width:0;overflow-x:hidden;overflow-x:clip}
+#familyUpdates,#supportInbox,#waBot{min-width:0;overflow-x:hidden;overflow-x:clip}
 #familyIntake{min-width:0;overflow-x:hidden;overflow-x:clip}
 #familyIntake .fi-head-actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .fi-head-actions>*{flex:1 1 auto;text-decoration:none}
 #familyIntakeResults{margin-top:6px}
@@ -137,7 +137,7 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 .fx-d-foot .fx-classify+.fx-btn{flex:0 1 auto}
 .fu-spinner{width:38px;height:38px;margin:22px auto;border-radius:50%;border:4px solid #2563eb26;border-top-color:#2563eb;animation:fx-spin .8s linear infinite}
 .fx,.fx *,.fx-drawer,.fx-drawer *,.fx-overlay,.fx-overlay *{box-sizing:border-box;min-width:0}
-.fx,.fx-drawer,.fx-overlay,#familyIntake,#familyUpdates,#supportInbox{--fx-p:var(--primary,#2563eb);--fx-ok:#059669;--fx-bad:#dc2626;--fx-warn:#d97706;--fx-new:#7c3aed;--fx-soft:color-mix(in srgb,var(--fx-p) 8%,var(--card,#fff));--fx-line:var(--line,#e5e7eb);--fx-card:var(--card,#fff);--fx-text:var(--text,#172033);--fx-muted:var(--muted,#64748b);--fx-bg:var(--bg,#f5f7fb)}
+.fx,.fx-drawer,.fx-overlay,#familyIntake,#familyUpdates,#supportInbox,#waBot{--fx-p:var(--primary,#2563eb);--fx-ok:#059669;--fx-bad:#dc2626;--fx-warn:#d97706;--fx-new:#7c3aed;--fx-soft:color-mix(in srgb,var(--fx-p) 8%,var(--card,#fff));--fx-line:var(--line,#e5e7eb);--fx-card:var(--card,#fff);--fx-text:var(--text,#172033);--fx-muted:var(--muted,#64748b);--fx-bg:var(--bg,#f5f7fb)}
 .fx{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:var(--fx-text);width:100%;max-width:100%}
 .fx [hidden],.fx-drawer [hidden],.fx-overlay [hidden],.fx-drawer[hidden],.fx-scrim[hidden]{display:none!important}
 .fx-ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -364,6 +364,40 @@ html[data-theme=dark] .fx-badge.b-reviewing{color:#fbbf24}
 @media(prefers-reduced-motion:reduce){.fx *,.fx-drawer,.fx-drawer *,.fx-overlay,.fx-overlay *,.fx-toast{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* above the mobile bottom navigation (z-index 9999) */
+/* واتساب الآلي (wa-bot-admin.js) */
+.wa-hero{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:16px 18px;border-radius:18px;border:1px solid var(--fx-line);background:var(--fx-card);border-inline-start:5px solid var(--c,#64748b)}
+.wa-hero.ok{--c:var(--fx-ok)}.wa-hero.warn{--c:var(--fx-warn)}.wa-hero.bad{--c:var(--fx-bad)}
+.wa-hero-main{flex:1 1 280px;display:grid;gap:6px}.wa-hero h3{margin:0;font-size:18px;display:flex;align-items:center;gap:9px}
+.wa-dot{width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 20%,transparent);flex:none}
+.wa-hero.ok .wa-dot{animation:wa-pulse 2s infinite}@keyframes wa-pulse{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--c) 5%,transparent)}}
+.wa-qr{display:grid;justify-items:center;gap:6px;padding:12px;background:#fff;border-radius:16px;border:1px solid var(--fx-line)}.wa-qr img{width:240px;height:240px;image-rendering:pixelated}
+.wa-err{margin:0;color:var(--fx-bad);font-size:12.5px}
+.wa-steps{list-style:none;margin:0;padding:12px 14px;display:grid;gap:12px;counter-reset:s}
+.wa-steps li{padding:10px 12px;border:1px solid var(--fx-line);border-radius:13px;display:grid;gap:6px}.wa-steps li.done{border-color:color-mix(in srgb,var(--fx-ok) 40%,transparent);background:color-mix(in srgb,var(--fx-ok) 6%,transparent)}
+.wa-steps li.done>b::after{content:" ✓";color:var(--fx-ok)}
+.wa-step-body{display:grid;gap:8px;justify-items:start}.wa-ul{margin:0;padding-inline-start:20px;font-size:13.5px;line-height:1.9}.wa-ul code,.wa-steps code{background:var(--fx-bg);padding:1px 6px;border-radius:6px;direction:ltr;display:inline-block}
+.wa-token{direction:ltr;text-align:left;user-select:all;background:var(--fx-bg);padding:12px;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px}
+.wa-toggles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 14px}
+.wa-toggle{display:flex;gap:11px;align-items:flex-start;padding:11px 12px;border:1px solid var(--fx-line);border-radius:13px;cursor:pointer}
+.wa-toggle b{display:block;font-size:14px}.wa-toggle small{display:block;color:var(--fx-muted);font-size:12px;line-height:1.6}
+.wa-toggle input{appearance:none;flex:none;width:44px;height:26px;border-radius:13px;background:#cbd5e1;position:relative;cursor:pointer;transition:background .2s;margin:2px 0 0}
+.wa-toggle input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:inset-inline-start .2s;box-shadow:0 1px 3px #0003}
+.wa-toggle input:checked{background:var(--fx-ok)}.wa-toggle input:checked::after{inset-inline-start:21px}
+.wa-toggle input:focus-visible{outline:3px solid color-mix(in srgb,var(--fx-p) 45%,transparent);outline-offset:2px}
+.wa-extra{display:grid;grid-template-columns:2fr 1fr;gap:10px;padding:0 14px 14px;align-items:end}.wa-extra .wa-toggle{grid-column:1/-1}
+.wa-field{display:grid;gap:5px;font-size:13px;font-weight:700}.wa-field.wide{grid-column:1/2}
+.wa-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.wa-msg{display:flex;gap:11px;align-items:flex-start;padding:12px 13px;border-radius:15px;border:1px solid var(--fx-line);background:var(--fx-card);border-inline-start:4px solid var(--c,#94a3b8)}
+.wa-msg.t-ok{--c:var(--fx-ok)}.wa-msg.t-p{--c:var(--fx-p)}.wa-msg.t-w{--c:var(--fx-warn)}.wa-msg.t-bad{--c:var(--fx-bad)}
+.wa-msg-ic{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.wa-msg-t{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wa-msg-t b{overflow-wrap:anywhere}
+.wa-badge{font-size:11.5px;font-weight:700;padding:1px 9px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
+.wa-badge.t-ok{--c:var(--fx-ok)}.wa-badge.t-p{--c:var(--fx-p)}.wa-badge.t-w{--c:var(--fx-warn)}.wa-badge.t-bad{--c:var(--fx-bad)}.wa-badge.t-x{--c:#64748b}
+.wa-det summary{cursor:pointer;font-size:12.5px;color:var(--fx-p);margin-top:4px}.wa-pre{white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.8;background:var(--fx-bg);padding:10px;border-radius:10px;margin:6px 0 0;overflow-wrap:anywhere}
+.wa-in{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.wa-acts{display:flex;gap:6px;flex-wrap:wrap;flex:none}
+.wa-test{display:grid;gap:10px;padding:14px;max-width:520px}
+@media(max-width:620px){.wa-toggles,.wa-extra{grid-template-columns:1fr}.wa-field.wide{grid-column:auto}.wa-msg{flex-wrap:wrap}.wa-acts{width:100%}.wa-qr img{width:220px;height:220px}}
 /* صندوق طلبات الدعم الفني (support-inbox.js) */
 .si-b-new{background:color-mix(in srgb,#2563eb 14%,transparent)!important;color:#2563eb!important}
 .si-b-reviewing{background:color-mix(in srgb,var(--fx-warn) 16%,transparent)!important;color:#b45309!important}
@@ -1580,6 +1614,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="tab" data-view="distributions"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg> إدارة التوزيعات</button>
 <button class="tab" type="button" data-view="supportInbox"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg> طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-tab" data-badge="support" hidden>0</i></button>
 <button class="tabx" type="button" data-menu-action="campAnnouncements"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg> إعلانات المخيم</button>
+<button class="tab" data-view="waBot"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب الآلي</button>
 <button class="tab" data-view="whatsapp"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب العائلات</button>
 <button class="tab" data-view="loginLog"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg> سجل دخول الأهالي</button>
 <button class="tab" data-view="records"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg> السجلات</button>
@@ -1782,6 +1817,12 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
    <div class="actions no-print"><button class="fx-btn ghost sm" type="button" id="trashRefresh">تحديث السلة</button></div>
   </div>
   <div id="trashResults" aria-live="polite"></div>
+ </div>
+</section>
+<section class="view" id="waBot" dir="rtl">
+ <div class="card">
+  <div class="cardhead"><div><h2>واتساب الآلي</h2><p class="muted">إشعارات تلقائية للأسر من رقم واتساب المخيم: استلام طلبات الدعم والرد عليها، وصولات المساهمة الشهرية، والاستفادة من التوزيعات.</p></div></div>
+  <div id="waBotResults" aria-live="polite"><p class="muted">افتح هذا القسم للتحميل.</p></div>
  </div>
 </section>
 <section class="view" id="supportInbox" dir="rtl">
@@ -2386,6 +2427,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
    <button type="button" data-drawer-view="campFund" aria-label="فتح تبويب صندوق المخيم"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg></span>صندوق المخيم</button>
    <button data-drawer-view="distributions"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg></span>التوزيعات</button>
    <button type="button" data-drawer-view="supportInbox"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg></span>طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-inline" data-badge="support" hidden>0</i></button>
+   <button type="button" data-drawer-view="waBot"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب الآلي</button>
    <button type="button" data-menu-action="campAnnouncements"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg></span>إعلانات المخيم</button>
    <button data-drawer-view="whatsapp"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب العائلات</button>
    <button data-drawer-view="loginLog"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg></span>سجل دخول الأهالي</button>
@@ -2419,7 +2461,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=127"></script>
+<script src="./app.js?v=128"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
