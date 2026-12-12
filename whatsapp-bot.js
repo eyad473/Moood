@@ -113,7 +113,7 @@ async function cancelByKey(env, key, why) {
 }
 
 const sign = () => '\n\nمع خالص التحية والتقدير،\n*إدارة مخيم أبو عريبان*';
-const hello = 'السلام عليكم ورحمة الله وبركاته،\n\n';
+const hello = '';
 // لا روابط في رسائل واتساب: تُزال أيضاً من الرسائل القديمة المنتظرة في الصندوق
 const noLinks = t => String(t || '').replace(/\n*[^\n]*:\s*https?:\/\/\S+/g, '').replace(/https?:\/\/\S+/g, '').replace(/\n{3,}/g, '\n\n').trim();
 const issued = () => arDateTime.format(new Date(t0()));
