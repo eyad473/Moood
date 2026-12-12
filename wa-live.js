@@ -11,8 +11,17 @@ const rand = (a, b) => a + Math.floor(Math.random() * (b - a));
 const logger = { level: 'warn', child() { return logger; }, trace() {}, debug() {}, info() {},
   warn() {}, error(...a) { try { console.log('wa-live', JSON.stringify(a).slice(0, 400)); } catch {} }, fatal(...a) { logger.error(...a); } };
 
+// Cloudflare (nodejs_compat): Buffer.prototype.utf8Write(str, offset) يحسب الطول خطأً عند وجود offset
+// (يتجاوز نهاية المخزن بمقدار offset)، فيفشل ترميز protobuf لأي نص من 40 حرفاً فأكثر بـ RangeError،
+// ويظهر في Baileys كـ «All encryptions failed». نعيد توجيهه إلى write() الصحيحة.
+function fixBufferUtf8Write() {
+  const P = globalThis.Buffer?.prototype;
+  if (!P || P.__moodUtf8Fix) return;
+  P.utf8Write = function (str, offset = 0, length = this.length - (offset >>> 0)) { return this.write(String(str), offset >>> 0, length >>> 0, 'utf8'); };
+  Object.defineProperty(P, '__moodUtf8Fix', { value: true });
+}
 let B = null;
-const baileys = async () => (B ||= await import('baileys'));
+const baileys = async () => { fixBufferUtf8Write(); return (B ||= await import('baileys')); };
 
 let resvgReady = null, assetCache = null;
 export async function renderReceipt(env, media) {
