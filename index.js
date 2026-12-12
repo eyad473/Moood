@@ -975,9 +975,9 @@ async function recoveryC3Restore(request, env) {
  try{
   const result=await env.DB.batch([
    env.DB.prepare("INSERT INTO sync_changes(op_id,record_id,operation,data_json,updated_at,version,device_id,created_at) SELECT ?,record_id,'upsert',?, ?, ?, ?, ? FROM sync_records WHERE record_id=? AND deleted=1 AND version=?").bind(op,source.data_json,t,next,auth.deviceId||'recovery-c3',t,id,expected),
-   env.DB.prepare('UPDATE sync_records SET data_json=?,deleted=0,version=?,updated_at=?,updated_by=? WHERE record_id=? AND deleted=1 AND version=?').bind(source.data_json,next,t,auth.deviceId||'recovery-c3',id,expected)
+   env.DB.prepare('UPDATE sync_records SET data_json=?,deleted=0,version=?,updated_at=?,updated_by=? WHERE record_id=? AND deleted=1 AND version=? RETURNING record_id').bind(source.data_json,next,t,auth.deviceId||'recovery-c3',id,expected)
   ]);
-  if(Number(result[0]?.meta?.changes)!==1||Number(result[1]?.meta?.changes)!==1)return json({ok:false,error:'لم تتم الاستعادة بسبب تغيير متزامن؛ افحص السجل مجددًا',code:'CONFLICT'},409);
+  if(Number(result[0]?.meta?.changes)!==1||(result[1]?.results||[]).length!==1)return json({ok:false,error:'لم تتم الاستعادة بسبب تغيير متزامن؛ افحص السجل مجددًا',code:'CONFLICT'},409);
   return json({ok:true,recordId:id,version:next,sourceSeq:seq,message:'تمت الاستعادة بنجاح؛ اجلب التحديثات بعد التأكد من السجل'});
  }catch(e){return json({ok:false,error:'تعذر إتمام الاستعادة. أعد فحص السجل ولا تكرر الطلب عشوائيًا',code:'RECOVERY_FAILED'},409)}
 }
@@ -1096,10 +1096,11 @@ async function trashPurge(request, env) {
       statements.push(env.DB.prepare(`DELETE FROM sync_changes WHERE record_id=? AND (operation='upsert' OR data_json IS NOT NULL) AND ${inTrash}`).bind(id, id));
       for (const b of backups) statements.push(env.DB.prepare(`DELETE FROM "${b}" WHERE record_id=? AND ${inTrash}`).bind(id, id));
       finals.push([id, statements.length]);
-      statements.push(env.DB.prepare(`DELETE FROM sync_records WHERE record_id=? AND deleted=1`).bind(id));
+      statements.push(env.DB.prepare(`DELETE FROM sync_records WHERE record_id=? AND deleted=1 RETURNING record_id`).bind(id));
     }
     const result = await env.DB.batch(statements);
-    for (const [id, index] of finals) if (Number(result[index]?.meta?.changes) === 1) purgedIds.push(id);
+    // triggers on sync_records add to meta.changes, so count the returned rows instead
+    for (const [id, index] of finals) if ((result[index]?.results || []).length === 1) purgedIds.push(id);
   }
   const done = new Set(purgedIds);
   return json({ ok:true, purged:purgedIds.length, purgedIds, notInTrash:ids.filter(id => !done.has(id)) });
@@ -1139,11 +1140,11 @@ async function trashRestore(request, env) {
       statements.push(env.DB.prepare(`INSERT INTO sync_changes(op_id,record_id,operation,data_json,updated_at,version,device_id,created_at)
         SELECT ?,record_id,'upsert',?,?,?,?,? FROM sync_records WHERE record_id=? AND deleted=1 AND version=?`)
         .bind("trash-restore:" + item.id + ":" + next, item.dataJson, t, next, by, t, item.id, item.version));
-      statements.push(env.DB.prepare(`UPDATE sync_records SET data_json=?,deleted=0,version=?,updated_at=?,updated_by=? WHERE record_id=? AND deleted=1 AND version=?`)
+      statements.push(env.DB.prepare(`UPDATE sync_records SET data_json=?,deleted=0,version=?,updated_at=?,updated_by=? WHERE record_id=? AND deleted=1 AND version=? RETURNING record_id`)
         .bind(item.dataJson, next, t, by, item.id, item.version));
     }
     const result = await env.DB.batch(statements);
-    chunk.forEach((item, k) => { if (Number(result[k * 2 + 1]?.meta?.changes) === 1) restoredIds.push(item.id); });
+    chunk.forEach((item, k) => { if ((result[k * 2 + 1]?.results || []).length === 1) restoredIds.push(item.id); });
   }
   const latest = await env.DB.prepare("SELECT COALESCE(MAX(seq),0) AS seq FROM sync_changes").first();
   let authoritativeGeneration = Number(await getMeta(env, "authoritative_generation") || 0);
