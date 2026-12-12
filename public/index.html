@@ -115,7 +115,7 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 #familyIntake .cardhead{display:flex;flex-direction:column;align-items:stretch;gap:12px}#familyIntake .cardhead .actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .cardhead .actions>*{flex:1;white-space:normal;text-align:center}#familyIntake .fi-list{display:grid;gap:12px}#familyIntake .fi-count{font-size:13px;color:var(--muted);margin:0}#familyIntake .fi-card{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:12px;min-width:0}#familyIntake .fi-header{display:flex;align-items:center;justify-content:space-between;gap:8px}#familyIntake .fi-header h3{font-size:16px;margin:0 0 6px;overflow-wrap:anywhere}#familyIntake .fi-status{display:inline-block;background:var(--fi-status-bg);color:var(--fi-status);border-radius:8px;padding:3px 8px;font-size:12px;margin:0}#familyIntake .fi-ref{display:block;direction:ltr;text-align:right;color:var(--muted);font-size:11px;margin-top:5px}#familyIntake .fi-header button{flex-shrink:0;font-size:13px;padding:8px 12px}#familyIntake .fi-content:not(:empty){display:grid;gap:10px;margin-top:12px}#familyIntake .fi-group{background:var(--fi-soft);border-radius:12px;padding:12px;min-width:0}#familyIntake .fi-group h4{font-size:15px;margin:0 0 8px;color:var(--text);border-inline-start:3px solid var(--fi-accent);padding-inline-start:8px}#familyIntake .fi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}#familyIntake .fi-field{min-width:0;padding:6px 0;border-bottom:1px solid var(--line)}#familyIntake .fi-field dt{font-size:12px;line-height:1.5;margin:0}#familyIntake .fi-field dd{font-size:14px;font-weight:600;line-height:1.6;margin:3px 0 0;color:var(--text);overflow-wrap:anywhere}#familyIntake .fi-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#familyIntake .fi-actions select{grid-column:1/-1;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;padding:8px}#familyIntake .fi-actions button{white-space:normal;min-height:44px;font-size:14px}#familyIntake .fi-actions button:not(.primary){color:#b91c1c}html[data-theme=dark] #familyIntake .fi-actions button:not(.primary){color:#fca5a5}
 </style>
 <style id="family-updates-style">
-#familyUpdates{min-width:0;overflow-x:hidden;overflow-x:clip}
+#familyUpdates,#supportInbox{min-width:0;overflow-x:hidden;overflow-x:clip}
 #familyIntake{min-width:0;overflow-x:hidden;overflow-x:clip}
 #familyIntake .fi-head-actions{display:flex;flex-wrap:wrap;gap:8px}#familyIntake .fi-head-actions>*{flex:1 1 auto;text-decoration:none}
 #familyIntakeResults{margin-top:6px}
@@ -137,7 +137,7 @@ html,body,body *,body *::before,body *::after,button,input,select,textarea,optio
 .fx-d-foot .fx-classify+.fx-btn{flex:0 1 auto}
 .fu-spinner{width:38px;height:38px;margin:22px auto;border-radius:50%;border:4px solid #2563eb26;border-top-color:#2563eb;animation:fx-spin .8s linear infinite}
 .fx,.fx *,.fx-drawer,.fx-drawer *,.fx-overlay,.fx-overlay *{box-sizing:border-box;min-width:0}
-.fx,.fx-drawer,.fx-overlay,#familyIntake,#familyUpdates{--fx-p:var(--primary,#2563eb);--fx-ok:#059669;--fx-bad:#dc2626;--fx-warn:#d97706;--fx-new:#7c3aed;--fx-soft:color-mix(in srgb,var(--fx-p) 8%,var(--card,#fff));--fx-line:var(--line,#e5e7eb);--fx-card:var(--card,#fff);--fx-text:var(--text,#172033);--fx-muted:var(--muted,#64748b);--fx-bg:var(--bg,#f5f7fb)}
+.fx,.fx-drawer,.fx-overlay,#familyIntake,#familyUpdates,#supportInbox{--fx-p:var(--primary,#2563eb);--fx-ok:#059669;--fx-bad:#dc2626;--fx-warn:#d97706;--fx-new:#7c3aed;--fx-soft:color-mix(in srgb,var(--fx-p) 8%,var(--card,#fff));--fx-line:var(--line,#e5e7eb);--fx-card:var(--card,#fff);--fx-text:var(--text,#172033);--fx-muted:var(--muted,#64748b);--fx-bg:var(--bg,#f5f7fb)}
 .fx{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:var(--fx-text);width:100%;max-width:100%}
 .fx [hidden],.fx-drawer [hidden],.fx-overlay [hidden],.fx-drawer[hidden],.fx-scrim[hidden]{display:none!important}
 .fx-ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -364,6 +364,59 @@ html[data-theme=dark] .fx-badge.b-reviewing{color:#fbbf24}
 @media(prefers-reduced-motion:reduce){.fx *,.fx-drawer,.fx-drawer *,.fx-overlay,.fx-overlay *,.fx-toast{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* above the mobile bottom navigation (z-index 9999) */
+/* صندوق طلبات الدعم الفني (support-inbox.js) */
+.si-b-new{background:color-mix(in srgb,#2563eb 14%,transparent)!important;color:#2563eb!important}
+.si-b-reviewing{background:color-mix(in srgb,var(--fx-warn) 16%,transparent)!important;color:#b45309!important}
+.si-b-replied{background:color-mix(in srgb,#0e7490 14%,transparent)!important;color:#0e7490!important}
+.si-b-resolved{background:color-mix(in srgb,var(--fx-ok) 14%,transparent)!important;color:var(--fx-ok)!important}
+.si-b-rejected{background:color-mix(in srgb,var(--fx-bad) 12%,transparent)!important;color:var(--fx-bad)!important}
+html[data-theme=dark] .si-b-reviewing{color:#fbbf24!important}html[data-theme=dark] .si-b-replied{color:#22d3ee!important}
+.fx-req.si-s-new{--s:#2563eb}.fx-req.si-s-reviewing{--s:var(--fx-warn)}.fx-req.si-s-replied{--s:#0e7490}.fx-req.si-s-resolved{--s:var(--fx-ok)}.fx-req.si-s-rejected{--s:var(--fx-bad)}
+.fx-kpi.k-replied{--c:#0e7490}
+.fx-tag.si-p-u{color:#fff;background:var(--fx-bad);border-color:var(--fx-bad)}.fx-tag.si-p-i{color:#b45309;background:color-mix(in srgb,var(--fx-warn) 14%,transparent);border-color:transparent}
+.fx-tag.si-t-ok{color:var(--fx-ok);background:color-mix(in srgb,var(--fx-ok) 10%,transparent);border-color:transparent}
+.si-subj{font-size:13.5px;color:var(--fx-text);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.si-tl{grid-template-columns:repeat(4,1fr)}
+.si-req{padding:13px 14px;display:grid;gap:10px}
+.si-req-subj{margin:0;font-size:16px;line-height:1.6;overflow-wrap:anywhere}
+.si-req-msg{margin:0;white-space:pre-wrap;line-height:1.9;font-size:14.5px;overflow-wrap:anywhere;background:var(--fx-bg);border-radius:12px;padding:11px 13px}
+.si-text small{display:block;color:var(--fx-muted);font-size:12px;margin-bottom:3px}.si-text p{margin:0;white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere}
+.si-acts{display:flex;gap:6px;flex-wrap:wrap;padding:0 13px 13px}
+.si-files{display:grid;gap:6px;padding:10px 13px}
+.si-file{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--fx-line);border-radius:12px;flex-wrap:wrap}
+.si-file b{display:block;font-size:13.5px;overflow-wrap:anywhere}
+.si-file-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:color-mix(in srgb,var(--fx-p) 12%,transparent);color:var(--fx-p);font-size:11px;font-weight:800;flex:none}
+.si-form{display:grid;gap:14px;padding:13px 14px}
+.si-field{display:grid;gap:7px}
+.si-field>label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700;font-size:13.5px}
+.si-hint{font-weight:500;font-size:11.5px;color:var(--fx-muted);background:var(--fx-bg);padding:1px 8px;border-radius:7px}
+.si-seg{display:flex;flex-wrap:wrap;gap:6px}
+.si-seg-b{flex:1 1 auto;min-height:40px;padding:6px 12px;border-radius:11px;border:1.5px solid var(--fx-line);background:var(--fx-card);color:var(--fx-text);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;transition:all .15s;--c:var(--fx-p)}
+.si-seg.sm .si-seg-b{min-height:36px;flex:0 1 auto;min-width:76px}
+.si-seg-b:hover{border-color:var(--c)}
+.si-seg-b.on{background:var(--c);border-color:var(--c);color:#fff;box-shadow:0 5px 14px color-mix(in srgb,var(--c) 30%,transparent)}
+.si-seg-b:focus-visible{outline:3px solid color-mix(in srgb,var(--c) 45%,transparent);outline-offset:2px}
+.si-sg-new{--c:#2563eb}.si-sg-reviewing{--c:var(--fx-warn)}.si-sg-replied{--c:#0e7490}.si-sg-resolved{--c:var(--fx-ok)}.si-sg-rejected{--c:var(--fx-bad)}
+.si-pg-n{--c:#64748b}.si-pg-i{--c:var(--fx-warn)}.si-pg-u{--c:var(--fx-bad)}
+.si-tpl{display:flex;gap:5px;flex-wrap:wrap}.si-tpl .fx-chip{min-height:32px;font-size:12px;font-weight:500}
+.si-count{justify-self:end;color:var(--fx-muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.si-dirty{font-size:12.5px;color:var(--fx-muted);min-height:0}.si-dirty.on{color:#b45309;font-weight:700}
+.si-foot-row{display:flex;gap:8px;flex-wrap:wrap;width:100%}.si-foot-row .fx-btn.primary{flex:1 1 180px}
+.si-foot-hint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;font-size:12.5px;padding:7px 10px;border-radius:11px;background:color-mix(in srgb,#0e7490 10%,transparent)}
+.si-foot-hint>span{flex:1}
+.si-log{padding:10px 13px}
+.si-events{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.si-events li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--fx-line);font-size:13px}.si-events li:last-child{border-bottom:0}
+.si-events i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px}
+.si-events b{display:block;font-weight:600}.si-events small{display:block;color:var(--fx-muted);font-size:11.5px}
+.si-pre{margin:10px 0 0;padding:12px;border-radius:12px;background:var(--fx-bg);border:1px solid var(--fx-line);white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.8;max-height:42vh;overflow:auto;overflow-wrap:anywhere;direction:rtl;text-align:right}
+.si-share-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.si-check{display:flex;align-items:center;gap:7px;font-size:13px;padding:7px 9px;border:1px solid var(--fx-line);border-radius:10px;cursor:pointer}
+.si-check input{width:18px;height:18px;accent-color:var(--fx-p);margin:0}
+.si-warn{color:#b45309;font-size:12.5px;margin:8px 0 0}
+.si-preview{display:block;max-width:100%;max-height:62vh;margin:10px auto 0;border-radius:12px;border:1px solid var(--fx-line);object-fit:contain}
+.fx-modal.si-img-modal{width:min(560px,100%)}
+@media(max-width:620px){.si-tl{grid-template-columns:repeat(2,1fr);row-gap:14px}.si-tl li:nth-child(2)::before{display:none}.si-share-opts{grid-template-columns:1fr}.si-foot-row .fx-btn{flex:1 1 auto}}
 .fx-scrim{z-index:10002}.fx-drawer{z-index:10003}.fx-overlay{z-index:10010}.fx-toasts{z-index:10011}
 .fx-note.ok{background:color-mix(in srgb,var(--fx-ok) 12%,transparent)}.fx-note.info{background:var(--fx-soft)}
 .fx-d-foot .fx-btn.danger-soft{flex:1 1 40%}.fx-d-foot .fx-btn.ok{flex:1 1 55%;order:0}
@@ -1525,7 +1578,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="tab" data-view="campMap"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map"></use></svg> خريطة المخيم</button>
 <button class="tab" data-view="campFund"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> صندوق المخيم</button>
 <button class="tab" data-view="distributions"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg> إدارة التوزيعات</button>
-<button class="tabx" type="button" data-menu-action="supportInbox"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg> طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-tab" data-badge="support" hidden>0</i></button>
+<button class="tab" type="button" data-view="supportInbox"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg> طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-tab" data-badge="support" hidden>0</i></button>
 <button class="tabx" type="button" data-menu-action="campAnnouncements"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg> إعلانات المخيم</button>
 <button class="tab" data-view="whatsapp"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب العائلات</button>
 <button class="tab" data-view="loginLog"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg> سجل دخول الأهالي</button>
@@ -1729,6 +1782,12 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
    <div class="actions no-print"><button class="fx-btn ghost sm" type="button" id="trashRefresh">تحديث السلة</button></div>
   </div>
   <div id="trashResults" aria-live="polite"></div>
+ </div>
+</section>
+<section class="view" id="supportInbox" dir="rtl">
+ <div class="card">
+  <div class="cardhead"><div><h2>صندوق طلبات الدعم الفني</h2><p class="muted">متابعة طلبات أهالي المخيم: المراجعة، الرد على الأسرة، توثيق الحل، ومشاركة الطلب نصاً أو صورة عبر واتساب.</p></div></div>
+  <div id="supportInboxResults" aria-live="polite"><p class="muted">افتح هذا القسم لتحميل الطلبات.</p></div>
  </div>
 </section>
 <section class="view" id="familyUpdates" dir="rtl">
@@ -2326,7 +2385,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
    <button data-drawer-view="classified"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg></span>الكشوفات</button>
    <button type="button" data-drawer-view="campFund" aria-label="فتح تبويب صندوق المخيم"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg></span>صندوق المخيم</button>
    <button data-drawer-view="distributions"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg></span>التوزيعات</button>
-   <button type="button" data-menu-action="supportInbox"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg></span>طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-inline" data-badge="support" hidden>0</i></button>
+   <button type="button" data-drawer-view="supportInbox"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg></span>طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-inline" data-badge="support" hidden>0</i></button>
    <button type="button" data-menu-action="campAnnouncements"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg></span>إعلانات المخيم</button>
    <button data-drawer-view="whatsapp"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب العائلات</button>
    <button data-drawer-view="loginLog"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg></span>سجل دخول الأهالي</button>
@@ -2360,7 +2419,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=126"></script>
+<script src="./app.js?v=127"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
