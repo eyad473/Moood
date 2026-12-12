@@ -21,7 +21,30 @@ function fixBufferUtf8Write() {
   Object.defineProperty(P, '__moodUtf8Fix', { value: true });
 }
 let B = null;
-const baileys = async () => { fixBufferUtf8Write(); return (B ||= await import('baileys')); };
+// الحل الجذري: كتابة النصوص في protobuf بمرمّز UTF-8 الخاص بالمكتبة (JavaScript خالص) بدل utf8Write،
+// مع إبقاء المخرجات Buffer كما تتوقعها Baileys.
+async function fixProtobufStrings() {
+  const pb = (await import('protobufjs/minimal.js')).default;
+  const BW = pb?.BufferWriter;
+  if (!BW || BW.prototype.__moodUtf8Fix) return;
+  const utf8 = pb.util.utf8;
+  BW.prototype.string = function (value) {
+    const len = utf8.length(value);
+    this.uint32(len);
+    if (len) this._push((v, buf, pos) => { utf8.write(v, buf, pos); }, len, value);
+    return this;
+  };
+  Object.defineProperty(BW.prototype, '__moodUtf8Fix', { value: true });
+}
+// فحص ذاتي: ترميز رسالة عربية طويلة، يُعرض نتيجته في حالة البوت
+function selfTest(W) {
+  try { const t = 'السلام عليكم ورحمة الله، تم استلام مساهمتكم الشهرية لصندوق مخيم أبو عريبان. '.repeat(6); W.encodeWAMessage({ conversation: t }); return ''; }
+  catch (e) { return 'selftest: ' + String(e?.message || e).slice(0, 160); }
+}
+const baileys = async () => {
+  if (!B) { fixBufferUtf8Write(); await fixProtobufStrings(); B = await import('baileys'); B.__selfTest = selfTest(B); }
+  return B;
+};
 
 let resvgReady = null, assetCache = null;
 export async function renderReceipt(env, media) {
@@ -62,7 +85,7 @@ export class WaLiveBase extends DurableObject {
     this.lastBeat = Date.now();
     this.prepare();
     try {
-      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, version: 'cloud-1', host: 'خادم MOOD السحابي', mode: 'cloud' });
+      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-3' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud' });
       this.paused = !!r.paused;
     } catch (e) { console.log('wa-live beat', String(e?.message || e)); }
   }
