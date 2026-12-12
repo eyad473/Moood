@@ -85,7 +85,7 @@ export class WaLiveBase extends DurableObject {
     this.lastBeat = Date.now();
     this.prepare();
     try {
-      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-3' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud' });
+      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-4' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud' });
       this.paused = !!r.paused;
     } catch (e) { console.log('wa-live beat', String(e?.message || e)); }
   }
@@ -233,10 +233,18 @@ export class WaLiveBase extends DurableObject {
   }
   // رسم الوصل في نسخة منفصلة: لو تجاوز الرسم حدود المعالجة لا ينقطع اتصال واتساب، ويُرسل الوصل نصاً
   async receipt(media) {
-    const stub = this.env.WA_LIVE.get(this.env.WA_LIVE.idFromName('receipt-renderer'));
-    const r = await stub.fetch('https://wa-live/render', { method: 'POST', body: JSON.stringify(media) });
-    if (!r.ok) throw new Error('render ' + r.status);
-    return new Uint8Array(await r.arrayBuffer());
+    let why = '';
+    for (let i = 0; i < 2; i++) {
+      try {
+        const stub = this.env.WA_LIVE.get(this.env.WA_LIVE.idFromName('receipt-renderer'));
+        const r = await stub.fetch('https://wa-live/render', { method: 'POST', body: JSON.stringify(media) });
+        if (r.ok) return new Uint8Array(await r.arrayBuffer());
+        why = 'render ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200);
+      } catch (e) { why = String(e?.message || e).slice(0, 200); }
+    }
+    // احتياط: الرسم مباشرة في هذه النسخة
+    try { return await renderReceipt(this.env, media); }
+    catch (e) { throw new Error(why + ' | direct: ' + String(e?.message || e).slice(0, 200)); }
   }
   // نتيجة التحقق من الرقم تُحفظ مؤقتاً فلا يتكرر السؤال عنه في كل رسالة
   async resolve(n) {
@@ -285,7 +293,8 @@ export class WaLiveBase extends DurableObject {
     }
     if (!target) return { id: item.id, ok: false, noWhatsapp: true, notOnWhatsapp };
     // الصورة تُجهَّز بالتوازي مع مؤشر «يكتب…» بدل انتظار متتابع
-    const imgP = item.media?.type ? this.receipt(item.media).catch(e => { console.log('wa-live receipt', String(e?.message || e)); return null; }) : Promise.resolve(null);
+    let imgError = '';
+    const imgP = item.media?.type ? this.receipt(item.media).catch(e => { imgError = String(e?.message || e).slice(0, 400); console.log('wa-live receipt', imgError); return null; }) : Promise.resolve(null);
     await sock.sendPresenceUpdate('composing', target.jid).catch(() => {});
     const [img] = await Promise.all([imgP, sleep(rand(700, 1300))]);
     let sent;
@@ -301,7 +310,7 @@ export class WaLiveBase extends DurableObject {
       catch (e2) { throw new Error(`تعذر تشفير الرسالة للمستلم${cause ? ' (' + String(cause).slice(0, 160) + ')' : ''}`); }
     }
     await sock.sendPresenceUpdate('paused', target.jid).catch(() => {});
-    return { id: item.id, ok: true, sentTo: target.number, messageId: sent?.key?.id || '', notOnWhatsapp };
+    return { id: item.id, ok: true, sentTo: target.number, messageId: sent?.key?.id || '', notOnWhatsapp, imgError };
   }
   async cycle() {
     if (this.sending || this.S.state !== 'open' || !this.sock) return;
@@ -361,8 +370,10 @@ export class WaLiveBase extends DurableObject {
       return Response.json({ ok: true });
     }
     if (p === '/render' && request.method === 'POST') {
-      const png = await renderReceipt(this.env, await request.json());
-      return new Response(png, { headers: { 'content-type': 'image/png' } });
+      try {
+        const png = await renderReceipt(this.env, await request.json());
+        return new Response(png, { headers: { 'content-type': 'image/png' } });
+      } catch (e) { return new Response(String(e?.stack || e?.message || e).slice(0, 600), { status: 500 }); }
     }
     if (p === '/logout') {
       await st.put('enabled', false);

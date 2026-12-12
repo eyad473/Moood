@@ -98,9 +98,21 @@ export function distNoticeSvg(m, logo) {
   const rows = [['المستفيد', m.beneficiary || m.familyName], ...(m.beneficiary && m.familyName && m.beneficiary !== m.familyName ? [['الأسرة', m.familyName]] : []),
     ...(m.quantity ? [['الكمية', m.quantity]] : []), ['تاريخ التسليم', m.date], ...(m.campaign ? [['الجهة / الحملة', m.campaign]] : [])];
   const card = rowsCard(630, rows);
-  const H = 630 + card.h + 40 + 150;
+  // تفاصيل المساعدة (عناصرها) في بطاقة مستقلة أسفل البيانات
+  const lines = wrap(m.details, 32, W - 2 * P - 80, 14);
+  let extra = '', dh = 0;
+  if (lines.length) {
+    const top = 630 + card.h + 30;
+    dh = 40 + 50 + lines.length * 50 + 24;
+    extra = `<rect x="${P}" y="${top}" width="${W - 2 * P}" height="${dh}" rx="30" fill="#fff" filter="url(#sh)"/>
+<rect x="${W - P - 34}" y="${top + 34}" width="6" height="${dh - 68}" rx="3" fill="${C.green}"/>` +
+      rt(W - P - 50, top + 68, 28, 700, C.green, 'تفاصيل المساعدة') +
+      lines.map((l, i) => l ? rt(W - P - 50, top + 68 + 50 * (i + 1), 32, 400, C.ink, l) : '').join('');
+    dh += 30;
+  }
+  const H = 630 + card.h + dh + 40 + 150;
   return frame(H, { subtitle: 'إدارة المخيم · إشعار استلام مساعدة', date: m.issued, pillValue: m.reference ? '#' + m.reference : '', pillLabel: 'رقم المرجع', logo },
-    heroCard(350, 'نوع المساعدة', m.aidType || 'مساعدة', 'تم التسليم', 'إدارة المخيم', C.ok) + card.svg +
+    heroCard(350, 'نوع المساعدة', m.aidType || 'مساعدة', 'تم التسليم', 'إدارة المخيم', C.ok) + card.svg + extra +
     ct(W / 2, H - 130, 24, 400, C.muted, 'نسأل الله أن يكون عوناً لكم · يُرجى الاحتفاظ بهذا الإشعار'));
 }
 
