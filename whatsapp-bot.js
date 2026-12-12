@@ -170,14 +170,15 @@ export async function waDistributions(env, list) {
     const familyName = String(d.familyName || (d.beneficiaryType === 'عائلة' ? d.beneficiaryName : '') || '').trim();
     const person = d.beneficiaryType && d.beneficiaryType !== 'عائلة' && d.beneficiaryName ? String(d.beneficiaryName).trim() : '';
     const qty = d.quantity != null && d.quantity !== '' ? d.quantity + (d.unit ? ' ' + d.unit : '') : '';
-    const date = dayLabel(d.date || delivered), aid = String(d.type || 'مساعدة').trim();
+    const date = dayLabel(d.date || delivered), aid = String(d.type || 'مساعدة').trim(), details = String(d.details || '').trim();
     const text = hello + 'تُفيدكم إدارة مخيم أبو عريبان بأنه قد تم تسليم ' + (person ? (d.beneficiaryType === 'طفل' ? 'الطفل ' : '') + person + ' من أسرة ' + (familyName || 'حضرتكم') : 'أسرتكم الكريمة') +
       ' مساعدة ضمن توزيعات المخيم، وقد قُيد ذلك رسمياً في سجلات الإدارة.\n\n*بيانات التسليم*\n▪️ نوع المساعدة: *' + aid + '*' +
       (qty ? '\n▪️ الكمية: ' + qty : '') + '\n▪️ المستفيد: ' + (person || familyName || '—') + '\n▪️ تاريخ التسليم: ' + date +
       (d.campaign ? '\n▪️ الجهة / الحملة: ' + d.campaign : '') + (d.reference ? '\n▪️ رقم المرجع: ' + d.reference : '') +
+      (details ? '\n\n*تفاصيل المساعدة:*\n' + details : '') +
       '\n\nنسأل الله أن يكون عوناً لكم، ونؤكد حرص الإدارة على إيصال المساعدات لمستحقيها بعدالة وشفافية.' + sign();
     await enqueue(env, { kind: 'dist', key: 'dist:' + recordId, familyId, familyName, text,
-      media: { type: 'dist_notice', aidType: aid, quantity: qty, date, campaign: String(d.campaign || ''), reference: String(d.reference || ''),
+      media: { type: 'dist_notice', aidType: aid, details, quantity: qty, date, campaign: String(d.campaign || ''), reference: String(d.reference || ''),
         familyName, beneficiary: person ? (d.beneficiaryType === 'طفل' ? 'الطفل ' : '') + person : familyName, issued: issued() } });
   }
 }
@@ -264,8 +265,8 @@ async function report(request, env) {
     } catch (e) { console.log('wa learn failed', String(e?.message || e)); }
   }
   if (b.ok) {
-    await env.DB.prepare(`UPDATE wa_outbox SET status='sent',sent_to=?,sent_at=?,wa_message_id=?,error='',locked_until=0,updated_at=? WHERE id=?`)
-      .bind(String(b.sentTo || '').replace(/\D/g, ''), t, String(b.messageId || '').slice(0, 120), t, id).run();
+    await env.DB.prepare(`UPDATE wa_outbox SET status='sent',sent_to=?,sent_at=?,wa_message_id=?,error=?,locked_until=0,updated_at=? WHERE id=?`)
+      .bind(String(b.sentTo || '').replace(/\D/g, ''), t, String(b.messageId || '').slice(0, 120), b.imgError ? 'أُرسلت دون صورة: ' + String(b.imgError).slice(0, 400) : '', t, id).run();
   } else if (b.noWhatsapp) {
     await env.DB.prepare(`UPDATE wa_outbox SET status='no_whatsapp',error=?,locked_until=0,updated_at=? WHERE id=?`).bind('لا يوجد حساب واتساب على أرقام الأسرة', t, id).run();
   } else {
