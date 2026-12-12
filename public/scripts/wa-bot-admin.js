@@ -21,7 +21,7 @@ export async function render(root,api){
  async function load(silent){
   try{S.d=await api('/wa/admin/status?status='+(S.filter==='all'?'':S.filter),{method:'GET'});draw()}
   catch(e){if(!silent){const d=$('div',undefined,'fx-empty err');d.append(ic('alert',28),$('p',e.code==='READ_ONLY'?'واتساب الآلي متاح من الحساب الرئيسي فقط.':(e.message||'تعذر التحميل')),btn('إعادة المحاولة','primary sm',()=>load(),'refresh'));root.replaceChildren(d)}}
-  clearTimeout(S.timer);if(alive())S.timer=setTimeout(()=>load(true),S.d?.bot?.state==='qr'?4000:15000);
+  clearTimeout(S.timer);if(alive())S.timer=setTimeout(()=>load(true),['qr','connecting'].includes(S.d?.bot?.state)?4000:15000);
  }
  function draw(){drawHero();drawKpis();drawSetup();drawConf();drawTabs();drawPane()}
 
@@ -30,15 +30,38 @@ export async function render(root,api){
   const tone=online&&st==='open'?'ok':online&&st==='qr'?'warn':'bad';
   hero.className='wa-hero '+tone;
   const left=$('div',undefined,'wa-hero-main');
-  const title=online&&st==='open'?'البوت متصل ويعمل':online&&st==='qr'?'بانتظار ربط حساب واتساب':online?'البوت يعيد الاتصال…':b.at?'البوت غير متصل':'البوت لم يُشغَّل بعد';
-  const sub=online&&st==='open'?`الحساب المربوط: +${b.me}${b.name?' · '+b.name:''} · على جهاز ${b.host||'—'}`:online&&st==='qr'?'امسح الباركود من هاتف الإدارة: واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز':b.at?`آخر اتصال ${ago(b.at)}${b.host?' من جهاز '+b.host:''}. تأكد أن جهاز البوت يعمل ومتصل بالإنترنت؛ الرسائل تنتظر في الصندوق ولا تضيع.`:'اتبع خطوات التشغيل بالأسفل: رمز الربط، ثم تشغيل البوت على جهاز الإدارة، ثم مسح الباركود.';
+  const cloud=S.d.cloud,isCloud=b.mode==='cloud';
+  const title=online&&st==='open'?'واتساب مربوط ويعمل تلقائياً':online&&st==='qr'?'امسح الباركود لربط رقم الواتساب':online&&st==='connecting'?'جارٍ الاتصال بواتساب…':cloud&&(!b.at||isCloud)?'رقم الواتساب غير مربوط':b.at?'البوت غير متصل':'البوت لم يُشغَّل بعد';
+  const sub=online&&st==='open'?`الرقم المربوط: +${b.me}${b.name?' · '+b.name:''}${isCloud?' · يعمل من خادم MOOD دون أي جهاز':' · على جهاز '+(b.host||'—')}`
+   :online&&st==='qr'?'من هاتف رقم المخيم: افتح واتساب ← الإعدادات (أو ⋮) ← الأجهزة المرتبطة ← ربط جهاز، ثم وجّه الكاميرا نحو الباركود.'
+   :online&&st==='connecting'?'لحظات وسيظهر الباركود أو تكتمل عملية الربط.'
+   :cloud&&(!b.at||isCloud)?'اضغط «إظهار باركود الربط» وامسحه من هاتف رقم المخيم. لا يحتاج أي تثبيت أو جهاز إضافي.'
+   :b.at?`آخر اتصال ${ago(b.at)}${b.host?' من جهاز '+b.host:''}. تأكد أن جهاز البوت يعمل ومتصل بالإنترنت؛ الرسائل تنتظر في الصندوق ولا تضيع.`:'اتبع خطوات التشغيل بالأسفل.';
   const dot=$('span',undefined,'wa-dot');
   const h=$('h3');h.append(dot,$('span',title));
   left.append(h,$('p',sub,'fx-muted'));
   if(b.error&&tone!=='ok')left.append($('p',b.error,'wa-err'));
   if(S.d.settings.paused){const p=$('div',undefined,'fx-note warn');p.append(ic('alert'),$('span','الإرسال متوقف مؤقتاً؛ الرسائل الجديدة تنتظر في الصندوق حتى تستأنف.'),btn('استئناف الإرسال','primary sm',()=>saveSettings({paused:false}),'check'));left.append(p)}
   hero.replaceChildren(left);
+  if(cloud){
+   const acts=$('div',undefined,'wa-hero-acts');
+   if(!(online&&['open','qr','connecting'].includes(st))||(!isCloud&&!(online&&st==='open')))acts.append(btn('إظهار باركود الربط','primary',cloudConnect,'link'));
+   if(online&&st==='qr')acts.append(btn('باركود جديد','ghost sm',cloudConnect,'refresh'));
+   if(isCloud&&b.me&&st==='open')acts.append(btn('فصل الرقم','ghost sm danger',cloudLogout,'ban'));
+   if(acts.childNodes.length)left.append(acts);
+  }
   if(online&&st==='qr'&&b.qr){const q=$('div',undefined,'wa-qr');q.append($('img','','',{src:b.qr,alt:'باركود ربط واتساب',width:'260',height:'260'}),$('small','يتجدد تلقائياً — امسحه خلال دقيقة','fx-muted sm'));hero.append(q)}
+ }
+ async function cloudConnect(e){
+  const b=e?.currentTarget;busy(b,true);
+  try{const r=await api('/wa/admin/action',{method:'POST',body:JSON.stringify({action:'cloudConnect'})});if(r.state==='open')toast('الرقم مربوط ويعمل','ok');await load(true)}
+  catch(err){toast(err.message||'تعذر إظهار الباركود','error')}finally{busy(b,false)}
+ }
+ async function cloudLogout(e){
+  if(!(await confirmBox({title:'فصل رقم الواتساب؟',text:'ستتوقف الإشعارات الآلية حتى تربط الرقم من جديد بمسح الباركود. الرسائل الجديدة تنتظر في الصندوق.',yes:'فصل الرقم',danger:true})))return;
+  const b=e?.currentTarget;busy(b,true);
+  try{await api('/wa/admin/action',{method:'POST',body:JSON.stringify({action:'cloudLogout'})});toast('تم فصل الرقم','ok');await load(true)}
+  catch(err){toast(err.message||'تعذر فصل الرقم','error')}finally{busy(b,false)}
  }
  function drawKpis(){
   const c=S.d.counts||{},n=k=>k.reduce((a,x)=>a+(c[x]||0),0);
@@ -48,7 +71,7 @@ export async function render(root,api){
  function drawSetup(){
   const b=S.d.bot||{};
   const done1=S.d.tokenSet,done2=!!b.at,done3=b.state==='open'&&b.online;
-  setup.hidden=done1&&done2&&done3&&!setup.dataset.force;
+  setup.hidden=S.d.cloud?!setup.dataset.force:(done1&&done2&&done3&&!setup.dataset.force);
   const h=$('header');const iw=$('span',undefined,'fx-sec-ic');iw.append(ic('key',16));h.append(iw,$('h4','خطوات التشغيل'));
   if(done3)h.append(btn('إخفاء','link sm',()=>{delete setup.dataset.force;setup.hidden=true}));
   const ol=$('ol',undefined,'wa-steps');
@@ -64,6 +87,7 @@ export async function render(root,api){
   step(done2,'٢. تشغيل البوت على جهاز الإدارة',r);
   step(done3,'٣. مسح الباركود من واتساب الرقم المخصص للمخيم',$('p','يظهر الباركود في أعلى هذه الصفحة وفي نافذة البوت. يُنصح برقم مخصص للإشعارات وليس رقماً شخصياً.','fx-muted sm'));
   setup.replaceChildren(h,ol);
+  if(S.d.cloud){const n=$('p','طريقة بديلة اختيارية: تشغيل البوت على جهاز خاص بدلاً من خادم MOOD. لا حاجة لها عادةً.','fx-muted sm');setup.insertBefore(n,ol)}
  }
  async function newToken(e){
   const b=e?.currentTarget;
@@ -92,6 +116,7 @@ export async function render(root,api){
   const pause=btn(s.paused?'استئناف الإرسال':'إيقاف الإرسال مؤقتاً',s.paused?'primary sm':'danger-soft sm',()=>saveSettings({paused:!s.paused}),s.paused?'check':'ban');
   extra.append(ar,cap,url,pause);
   conf.replaceChildren(h,grid,extra);
+  if(S.d.cloud&&setup.hidden){const adv=btn('متقدم: تشغيل البوت على جهاز خاص','link sm',()=>{setup.dataset.force='1';drawSetup();setup.scrollIntoView({behavior:'smooth'})},'key');adv.classList.add('wa-adv');conf.append(adv)}
  }
  async function saveSettings(patch){
   try{const r=await api('/wa/admin/action',{method:'POST',body:JSON.stringify({action:'settings',...patch})});S.d.settings=r.settings;draw();toast('تم حفظ الإعدادات','ok')}

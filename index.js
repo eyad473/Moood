@@ -1,4 +1,5 @@
 export { FundLive } from "./fund-live.js";
+import { WaLiveBase } from "./wa-live.js";
 import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
@@ -2081,6 +2082,7 @@ async function fundSave(request,env) {
   return fundRecordPayment(env,{familyId,familyName,month,payment,note,required,expected,actor:auth.session.username||'admin'});
 }
 
+export class WaLive extends WaLiveBase { prepare(){ waReady(); } }
 function waReady(){waInit({json,getMeta,setMeta,ensureSchema,requirePrimaryDevice,candidates:kashfWhatsappCandidates,kashfSchema:kashfWhatsappSchema,localMobile:kashfLocalMobile})}
 async function waFundReceipt(env,paymentId,actor){
   try{

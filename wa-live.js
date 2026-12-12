@@ -1,0 +1,295 @@
+// بوت واتساب السحابي: يعمل داخل خادم MOOD نفسه (Cloudflare Durable Object)،
+// فلا يحتاج أي جهاز أو تثبيت. الإدارة تمسح الباركود من صفحة «واتساب الآلي» فقط.
+// جلسة الربط محفوظة في تخزين الكائن، ويعيد الاتصال تلقائياً عبر منبّه كل 30 ثانية.
+import { DurableObject } from 'cloudflare:workers';
+import { waBotCall } from './whatsapp-bot.js';
+
+const TICK_MS = 30e3;
+const QR_WINDOW_MS = 4 * 60e3; // مدة عرض الباركود بعد الضغط على «ربط»
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rand = (a, b) => a + Math.floor(Math.random() * (b - a));
+const logger = { level: 'warn', child() { return logger; }, trace() {}, debug() {}, info() {},
+  warn() {}, error(...a) { try { console.log('wa-live', JSON.stringify(a).slice(0, 400)); } catch {} }, fatal(...a) { logger.error(...a); } };
+
+let B = null;
+const baileys = async () => (B ||= await import('baileys'));
+
+let resvgReady = null;
+export async function renderReceipt(env, media) {
+  const [{ initWasm, Resvg }, { fundReceiptSvg }] = await Promise.all([import('@resvg/resvg-wasm'), import('./wa-receipt.js')]);
+  if (!resvgReady) resvgReady = (async () => {
+    const wasm = (await import('@resvg/resvg-wasm/index_bg.wasm')).default;
+    await initWasm(wasm);
+  })().catch(e => { resvgReady = null; throw e; });
+  await resvgReady;
+  const asset = async p => new Uint8Array(await (await env.ASSETS.fetch('https://assets.local' + p)).arrayBuffer());
+  const [f4, f7, logo] = await Promise.all([asset('/assets/wa/plex-400.ttf'), asset('/assets/wa/plex-700.ttf'), asset('/assets/wa/receipt-logo.png')]);
+  const logoUrl = logo.length > 100 ? 'data:image/png;base64,' + Buffer.from(logo).toString('base64') : '';
+  const r = new Resvg(fundReceiptSvg(media, logoUrl), { font: { fontBuffers: [f4, f7], loadSystemFonts: false, defaultFontFamily: 'IBM Plex Sans Arabic' }, fitTo: { mode: 'width', value: 1080 } });
+  const png = r.render().asPng();
+  r.free?.();
+  return png;
+}
+
+async function qrDataUrl(text) {
+  const QR = (await import('qrcode')).default;
+  const svg = await QR.toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#0b2a4a', light: '#ffffff' } });
+  return 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
+}
+
+export class WaLiveBase extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.S = { state: 'off', me: '', name: '', qr: '', error: '' };
+    this.sock = null; this.connecting = false; this.sending = false;
+    this.lastBeat = 0; this.lastSend = 0; this.repliedTo = new Map();
+  }
+  prepare() {}
+
+  /* ---------- الحالة المعروضة في MOOD ---------- */
+  async beat(force) {
+    if (!force && Date.now() - this.lastBeat < 55e3) return;
+    this.lastBeat = Date.now();
+    this.prepare();
+    try {
+      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, version: 'cloud-1', host: 'خادم MOOD السحابي', mode: 'cloud' });
+      this.paused = !!r.paused;
+    } catch (e) { console.log('wa-live beat', String(e?.message || e)); }
+  }
+  set(patch, force = true) { Object.assign(this.S, patch); return this.beat(force); }
+
+  /* ---------- تخزين جلسة الربط ---------- */
+  async authState() {
+    const { initAuthCreds, BufferJSON, proto } = await baileys();
+    const st = this.ctx.storage;
+    const enc = v => JSON.stringify(v, BufferJSON.replacer), dec = s => (s == null ? null : JSON.parse(s, BufferJSON.reviver));
+    const creds = dec(await st.get('creds')) || initAuthCreds();
+    const keys = {
+      get: async (type, ids) => {
+        const out = {};
+        for (let i = 0; i < ids.length; i += 128) {
+          const chunk = ids.slice(i, i + 128);
+          const m = await st.get(chunk.map(id => `k:${type}:${id}`));
+          for (const id of chunk) {
+            let v = dec(m.get(`k:${type}:${id}`));
+            if (v && type === 'app-state-sync-key') v = proto.Message.AppStateSyncKeyData.fromObject(v);
+            if (v) out[id] = v;
+          }
+        }
+        return out;
+      },
+      set: async data => {
+        const put = {}, del = [];
+        for (const t in data) for (const id in data[t]) { const v = data[t][id]; const k = `k:${t}:${id}`; if (v) put[k] = enc(v); else del.push(k); }
+        const entries = Object.entries(put);
+        for (let i = 0; i < entries.length; i += 128) await st.put(Object.fromEntries(entries.slice(i, i + 128)));
+        for (let i = 0; i < del.length; i += 128) await st.delete(del.slice(i, i + 128));
+      }
+    };
+    return { state: { creds, keys }, saveCreds: () => st.put('creds', enc(creds)), linked: !!creds.me };
+  }
+  async wipeAuth() {
+    const st = this.ctx.storage;
+    const all = await st.list({ prefix: 'k:' });
+    const ks = [...all.keys()];
+    for (let i = 0; i < ks.length; i += 128) await st.delete(ks.slice(i, i + 128));
+    await st.delete('creds');
+  }
+
+  /* ---------- الاتصال ---------- */
+  async connect() {
+    if (this.connecting || this.sock) return;
+    this.connecting = true;
+    try {
+      const W = await baileys();
+      const { state, saveCreds, linked } = await this.authState();
+      const qrUntil = Number(await this.ctx.storage.get('qrUntil') || 0);
+      if (!linked && Date.now() > qrUntil) { await this.set({ state: 'off', qr: '', error: '' }); return; }
+      const sock = W.default({
+        auth: state, logger, browser: W.Browsers.windows('Chrome'), printQRInTerminal: false,
+        markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
+        generateHighQualityLinkPreview: false, getMessage: async () => undefined
+      });
+      this.sock = sock;
+      sock.ev.on('creds.update', () => { saveCreds().catch(() => {}); });
+      sock.ev.on('connection.update', u => { this.onUpdate(sock, u).catch(e => console.log('wa-live update', String(e?.message || e))); });
+      sock.ev.on('messages.upsert', ({ messages, type }) => {
+        if (type === 'notify') for (const m of messages) this.onIncoming(m).catch(e => console.log('wa-live in', String(e?.message || e)));
+      });
+      await this.set({ state: 'connecting', error: '' });
+    } catch (e) {
+      this.sock = null;
+      await this.set({ state: 'error', error: 'تعذر بدء الاتصال: ' + String(e?.message || e).slice(0, 200) });
+    } finally { this.connecting = false; }
+  }
+  async onUpdate(sock, u) {
+    if (sock !== this.sock) return;
+    const W = await baileys();
+    if (u.qr) {
+      const until = Number(await this.ctx.storage.get('qrUntil') || 0);
+      if (Date.now() > until) { this.drop(); await this.set({ state: 'off', qr: '', error: 'انتهت مدة عرض الباركود. اضغط «إظهار الباركود» مرة أخرى.' }); return; }
+      await this.set({ state: 'qr', qr: await qrDataUrl(u.qr), error: '' });
+    }
+    if (u.connection === 'open') {
+      await this.ctx.storage.put('qrUntil', 0);
+      const id = sock.user?.id || '';
+      await this.set({ state: 'open', qr: '', error: '', me: id.split(':')[0].split('@')[0], name: sock.user?.name || sock.user?.verifiedName || '' });
+      this.ctx.waitUntil(this.cycle());
+    }
+    if (u.connection === 'close') {
+      const code = u.lastDisconnect?.error?.output?.statusCode;
+      this.drop();
+      if (code === W.DisconnectReason.loggedOut) {
+        await this.wipeAuth();
+        await this.ctx.storage.put('enabled', false);
+        await this.set({ state: 'off', me: '', name: '', qr: '', error: 'تم فصل الرقم من الهاتف. اضغط «إظهار الباركود» لربطه من جديد.' });
+        return;
+      }
+      // 515 بعد مسح الباركود مباشرة: يجب إعادة الاتصال فوراً لإكمال الربط
+      await this.set({ state: this.S.state === 'qr' && code !== W.DisconnectReason.restartRequired ? 'qr' : 'connecting' }, false);
+      if (await this.ctx.storage.get('enabled')) { await sleep(code === W.DisconnectReason.restartRequired ? 1000 : 3000); await this.connect(); }
+    }
+  }
+  drop() { const s = this.sock; this.sock = null; try { s?.ev?.removeAllListeners?.(); s?.end?.(undefined); } catch {} }
+
+  /* ---------- الرسائل الواردة ---------- */
+  async onIncoming(m) {
+    const sock = this.sock;
+    if (!sock || !m.message || m.key.fromMe) return;
+    const W = await baileys();
+    let jid = m.key.remoteJid || '';
+    if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) return;
+    const alt = m.key.remoteJidAlt || '';
+    if (W.isLidUser(jid)) jid = alt.endsWith('@s.whatsapp.net') ? alt : (await sock.signalRepository?.lidMapping?.getPNForLID?.(jid).catch(() => null)) || jid;
+    const number = jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0].split(':')[0] : '';
+    const text = m.message.conversation || m.message.extendedTextMessage?.text || m.message.imageMessage?.caption || '';
+    if (!number || !text.trim()) return;
+    if (Date.now() - (this.repliedTo.get(number) || 0) < 4000) return;
+    this.prepare();
+    const r = await waBotCall(this.env, '/wa-bot/inbound', { from: number, text, name: m.pushName || '' });
+    if (r.reply && this.sock) {
+      this.repliedTo.set(number, Date.now());
+      await sleep(rand(1500, 3500));
+      await sock.sendPresenceUpdate('composing', m.key.remoteJid).catch(() => {});
+      await sleep(rand(1200, 2500));
+      await sock.sendMessage(m.key.remoteJid, { text: r.reply }, { quoted: m });
+    }
+  }
+
+  /* ---------- الإرسال ---------- */
+  async upload(filePath, { mediaType, fileEncSha256B64, timeoutMs }) {
+    const W = await baileys();
+    const fs = await import('node:fs/promises');
+    const body = await fs.readFile(filePath);
+    let info = await this.sock.refreshMediaConn(false);
+    const token = W.encodeBase64EncodedStringForUpload ? W.encodeBase64EncodedStringForUpload(fileEncSha256B64)
+      : encodeURIComponent(fileEncSha256B64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+    const path = (W.MEDIA_PATH_MAP || {})[mediaType] || '/mms/' + mediaType;
+    for (const { hostname } of info.hosts) {
+      try {
+        const res = await fetch(`https://${hostname}${path}/${token}?auth=${encodeURIComponent(info.auth)}&token=${token}`, {
+          method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream', Origin: 'https://web.whatsapp.com' },
+          signal: AbortSignal.timeout(timeoutMs || 60e3)
+        });
+        const j = await res.json().catch(() => null);
+        if (j?.url || j?.direct_path) return { mediaUrl: j.url, directPath: j.direct_path, meta_hmac: j.meta_hmac, fbid: j.fbid, ts: j.ts };
+        info = await this.sock.refreshMediaConn(true);
+      } catch (e) { console.log('wa-live upload', hostname, String(e?.message || e)); }
+    }
+    throw new Error('تعذر رفع صورة الوصل إلى واتساب');
+  }
+  // رسم الوصل في نسخة منفصلة: لو تجاوز الرسم حدود المعالجة لا ينقطع اتصال واتساب، ويُرسل الوصل نصاً
+  async receipt(media) {
+    const stub = this.env.WA_LIVE.get(this.env.WA_LIVE.idFromName('receipt-renderer'));
+    const r = await stub.fetch('https://wa-live/render', { method: 'POST', body: JSON.stringify(media) });
+    if (!r.ok) throw new Error('render ' + r.status);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async sendOne(item) {
+    const sock = this.sock;
+    const notOnWhatsapp = [];
+    let target = null;
+    for (const n of item.candidates) {
+      const res = await sock.onWhatsApp(n).catch(() => null);
+      if (res === null) throw new Error('تعذر التحقق من الرقم الآن');
+      const hit = res?.find(x => x.exists);
+      if (hit) { target = { number: n, jid: hit.jid }; break; }
+      notOnWhatsapp.push(n);
+      await sleep(rand(700, 1500));
+    }
+    if (!target) return { id: item.id, ok: false, noWhatsapp: true, notOnWhatsapp };
+    await sock.sendPresenceUpdate('composing', target.jid).catch(() => {});
+    await sleep(rand(1800, 4000));
+    let img = null;
+    if (item.media?.type === 'fund_receipt') img = await this.receipt(item.media).catch(e => { console.log('wa-live receipt', String(e?.message || e)); return null; });
+    const sent = img
+      ? await sock.sendMessage(target.jid, { image: Buffer.from(img), caption: item.text, mimetype: 'image/png' }, { upload: (p, o) => this.upload(p, o) })
+      : await sock.sendMessage(target.jid, { text: item.text });
+    await sock.sendPresenceUpdate('paused', target.jid).catch(() => {});
+    return { id: item.id, ok: true, sentTo: target.number, messageId: sent?.key?.id || '', notOnWhatsapp };
+  }
+  async cycle() {
+    if (this.sending || this.S.state !== 'open' || !this.sock) return;
+    this.sending = true;
+    try {
+      this.prepare();
+      const r = await waBotCall(this.env, '/wa-bot/claim', {});
+      for (const item of r.items || []) {
+        let result;
+        if (this.S.state !== 'open' || !this.sock) result = { id: item.id, ok: false, error: 'انقطع اتصال واتساب' };
+        else {
+          // تباعد بين الرسائل يشبه الاستخدام الطبيعي ويقلل خطر الحظر
+          const need = rand(9000, 20000), gap = Date.now() - this.lastSend;
+          if (gap < need) await sleep(need - gap);
+          try { result = await this.sendOne(item); } catch (e) { result = { id: item.id, ok: false, error: String(e?.message || e).slice(0, 250) }; }
+          this.lastSend = Date.now();
+        }
+        await waBotCall(this.env, '/wa-bot/report', result).catch(e => console.log('wa-live report', String(e?.message || e)));
+      }
+    } catch (e) { console.log('wa-live cycle', String(e?.message || e)); }
+    finally { this.sending = false; }
+  }
+
+  /* ---------- نقاط الدخول ---------- */
+  async tick() {
+    if (!(await this.ctx.storage.get('enabled'))) return false;
+    if (!this.sock) await this.connect();
+    await this.beat(false);
+    await this.cycle();
+    return true;
+  }
+  async alarm() {
+    let keep = true;
+    try { keep = await this.tick(); }
+    finally { if (keep) await this.ctx.storage.setAlarm(Date.now() + TICK_MS); }
+  }
+  async fetch(request) {
+    const p = new URL(request.url).pathname;
+    const st = this.ctx.storage;
+    if (p === '/connect') {
+      await st.put('enabled', true);
+      const { linked } = await this.authState();
+      if (!linked) await st.put('qrUntil', Date.now() + QR_WINDOW_MS);
+      if (this.sock && this.S.state !== 'open' && !linked) this.drop();
+      await this.connect();
+      await st.setAlarm(Date.now() + TICK_MS);
+      for (let i = 0; i < 24 && !['qr', 'open', 'error'].includes(this.S.state); i++) await sleep(500);
+      return Response.json({ ok: true, state: this.S.state, error: this.S.error });
+    }
+    if (p === '/render' && request.method === 'POST') {
+      const png = await renderReceipt(this.env, await request.json());
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    }
+    if (p === '/logout') {
+      await st.put('enabled', false);
+      await st.deleteAlarm();
+      const s = this.sock;
+      if (s && this.S.state === 'open') await s.logout().catch(() => {});
+      this.drop();
+      await this.wipeAuth();
+      await this.set({ state: 'off', me: '', name: '', qr: '', error: '' });
+      return Response.json({ ok: true, state: 'off' });
+    }
+    return Response.json({ ok: true, ...this.S, qr: undefined });
+  }
+}
