@@ -1,6 +1,7 @@
 name = "moood"
 main = "index.js"
 compatibility_date = "2026-09-20"
+compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
@@ -29,3 +30,16 @@ class_name = "FundLive"
 [[migrations]]
 tag = "fund-live-v1"
 new_sqlite_classes = ["FundLive"]
+
+# بوت واتساب السحابي (يربط رقم المخيم بالباركود من صفحة «واتساب الآلي»)
+[[durable_objects.bindings]]
+name = "WA_LIVE"
+class_name = "WaLive"
+
+[[migrations]]
+tag = "wa-live-v1"
+new_sqlite_classes = ["WaLive"]
+
+[alias]
+"ws" = "./vendor/ws-shim.js"
+"baileys-core" = "./vendor/baileys-core/index.js"

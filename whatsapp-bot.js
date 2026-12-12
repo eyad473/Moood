@@ -175,8 +175,8 @@ async function botState(env) { try { const r = await env.DB.prepare(`SELECT valu
 async function heartbeat(request, env) {
   let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
   const state = { state: String(b.state || '').slice(0, 30), me: String(b.me || '').replace(/\D/g, '').slice(0, 20), name: String(b.name || '').slice(0, 80),
-    qr: typeof b.qr === 'string' && b.qr.length < 60000 && b.qr.startsWith('data:image/png;base64,') ? b.qr : '', version: String(b.version || '').slice(0, 20),
-    host: String(b.host || '').slice(0, 60), at: t0(), error: String(b.error || '').slice(0, 300) };
+    qr: typeof b.qr === 'string' && b.qr.length < 60000 && /^data:image\/(png|svg\+xml);base64,/.test(b.qr) ? b.qr : '', version: String(b.version || '').slice(0, 20),
+    host: String(b.host || '').slice(0, 60), mode: b.mode === 'cloud' ? 'cloud' : 'device', at: t0(), error: String(b.error || '').slice(0, 300) };
   await D.setMeta(env, 'wa_bot_state', JSON.stringify(state));
   const s = await settings(env);
   return j({ ok: true, paused: s.paused, pollMs: 15000 });
@@ -253,6 +253,15 @@ async function report(request, env) {
   return j({ ok: true });
 }
 
+// يستدعيها البوت السحابي (Durable Object) مباشرة داخل الخادم بلا رمز ربط
+export async function waBotCall(env, path, body) {
+  const h = { '/wa-bot/heartbeat': heartbeat, '/wa-bot/claim': claim, '/wa-bot/report': report, '/wa-bot/inbound': inbound }[path];
+  if (!h) throw new Error('unknown bot call ' + path);
+  await D.ensureSchema(env); await waSchema(env);
+  const res = await h(new Request('https://internal' + path, { method: 'POST', body: JSON.stringify(body || {}) }), env);
+  return res.json();
+}
+
 /* الرسائل الواردة: رد آلي بسيط وآمن */
 const norm = s => String(s || '').normalize('NFKC').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim().toLowerCase();
 async function inbound(request, env) {
@@ -303,7 +312,7 @@ async function adminStatus(request, env) {
   const inboundRows = (await env.DB.prepare(`SELECT number,name,text,reply,created_at FROM wa_inbound ORDER BY created_at DESC LIMIT 100`).all()).results || [];
   const optouts = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_optout`).first();
   const online = st.at && t - Number(st.at) < 90000;
-  return j({ ok: true, kinds: KINDS, settings: s, tokenSet: !!(await D.getMeta(env, 'wa_token_hash')) || !!env.WA_BOT_TOKEN,
+  return j({ ok: true, kinds: KINDS, settings: s, cloud: !!env.WA_LIVE, tokenSet: !!(await D.getMeta(env, 'wa_token_hash')) || !!env.WA_BOT_TOKEN,
     bot: { ...st, online, qr: online && st.state === 'qr' ? st.qr : '' }, counts, sentToday: Number(today?.n || 0), optouts: Number(optouts?.n || 0),
     items: rows.map(r => ({ id: r.id, kind: r.kind, familyId: r.family_id, familyName: r.family_name, status: r.status, attempts: Number(r.attempts), sentTo: r.sent_to, sentAt: r.sent_at ? Number(r.sent_at) : null, error: r.error, text: r.text, hasMedia: !!r.has_media, nextAt: Number(r.next_at), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
     inbound: inboundRows.map(r => ({ number: r.number, name: r.name, text: r.text, reply: r.reply, createdAt: Number(r.created_at) })) });
@@ -320,6 +329,13 @@ async function adminAction(request, env, auth) {
     if (b.portalUrl != null) { const u = String(b.portalUrl).trim(); if (!/^https:\/\/[^\s]{4,200}$/.test(u)) return j({ ok: false, error: 'رابط البوابة يجب أن يبدأ بـ https://' }, 400); await D.setMeta(env, 'wa_portal_url', u); }
     settingsCache = null;
     return j({ ok: true, settings: await settings(env, true) });
+  }
+  if (act === 'cloudConnect' || act === 'cloudLogout') {
+    if (!env.WA_LIVE) return j({ ok: false, error: 'البوت السحابي غير مفعّل على هذا الخادم' }, 501);
+    const stub = env.WA_LIVE.get(env.WA_LIVE.idFromName('main'));
+    const r = await stub.fetch('https://wa-live/' + (act === 'cloudConnect' ? 'connect' : 'logout'), { method: 'POST' });
+    const out = await r.json().catch(() => ({}));
+    return j({ ok: r.ok, ...out }, r.ok ? 200 : 500);
   }
   if (act === 'token') {
     const bytes = crypto.getRandomValues(new Uint8Array(24));
