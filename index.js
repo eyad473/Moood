@@ -1307,8 +1307,47 @@ async function ensureSupportSchemaRun(env) {
       event TEXT NOT NULL, device TEXT, country TEXT, created_at INTEGER NOT NULL
     )`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_support_login_created ON support_login_log(created_at DESC)`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_support_login_family ON support_login_log(family_id,created_at DESC)`)
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_support_login_family ON support_login_log(family_id,created_at DESC)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_events (
+      id TEXT PRIMARY KEY, ticket_no TEXT NOT NULL, action TEXT NOT NULL,
+      from_status TEXT NOT NULL DEFAULT '', to_status TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+    )`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_support_events_ticket ON support_events(ticket_no,created_at DESC)`)
   ]);
+  // أعمدة المعالجة الإدارية: الحل المتخذ، ملاحظة داخلية، الأولوية، ومن عالج الطلب ومتى.
+  for(const col of ["resolution TEXT NOT NULL DEFAULT ''","internal_note TEXT NOT NULL DEFAULT ''","priority TEXT NOT NULL DEFAULT 'عادي'","handled_by TEXT NOT NULL DEFAULT ''","replied_at INTEGER","resolved_at INTEGER"]){
+    try { await env.DB.prepare(`ALTER TABLE support_requests ADD COLUMN ${col}`).run(); }
+    catch(e) { if(!/duplicate column/i.test(String(e?.message||e))) throw e; }
+  }
+  await supportBackfillLegacy(env);
+}
+// One-time upgrade of requests created before the new inbox: valid statuses, reply/resolution
+// dates and a starting entry in the action log. Guarded by a sync_meta flag; safe to re-run.
+const SUPPORT_LEGACY_STATUS={'قيد المتابعة':'قيد المراجعة','قيد المعالجة':'قيد المراجعة','قيد التنفيذ':'قيد المراجعة','مفتوح':'قيد المراجعة','تمت المراجعة':'قيد المراجعة','تم الاستلام':'قيد المراجعة','مستلم':'قيد المراجعة','تم الرد عليه':'تم الرد','مغلق':'تم الحل','منجز':'تم الحل','مكتمل':'تم الحل','تم':'تم الحل','تمت المعالجة':'تم الحل','محلول':'تم الحل','ملغي':'مرفوض','ملغى':'مرفوض','مرفوضة':'مرفوض'};
+async function supportBackfillLegacy(env){
+  if(await getMeta(env,'support_backfill_v1')==='done') return;
+  const known=["جديد","قيد المراجعة","تم الرد","تم الحل","مرفوض"];
+  const odd=await env.DB.prepare(`SELECT ticket_no,status,staff_reply FROM support_requests WHERE status NOT IN (${known.map(()=>'?').join(',')})`).bind(...known).all();
+  const st=[];
+  for(const r of (odd.results||[])){
+    const raw=String(r.status||'').trim();
+    const to=SUPPORT_LEGACY_STATUS[raw]||(String(r.staff_reply||'').trim()?'تم الرد':raw?'قيد المراجعة':'جديد');
+    st.push(env.DB.prepare(`UPDATE support_requests SET status=? WHERE ticket_no=?`).bind(to,r.ticket_no));
+    st.push(env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),r.ticket_no,'legacy',raw,to,`توحيد الحالة السابقة «${raw||'فارغة'}» إلى «${to}»`,'ترقية الصندوق',now()));
+  }
+  st.push(env.DB.prepare(`UPDATE support_requests SET replied_at=updated_at WHERE replied_at IS NULL AND TRIM(staff_reply)<>''`));
+  st.push(env.DB.prepare(`UPDATE support_requests SET resolved_at=updated_at WHERE resolved_at IS NULL AND status='تم الحل'`));
+  st.push(env.DB.prepare(`UPDATE support_requests SET priority='عادي' WHERE priority IS NULL OR priority NOT IN ('عادي','مهم','عاجل')`));
+  // Requests already handled before the log existed get one entry showing their state at that time.
+  st.push(env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at)
+    SELECT lower(hex(randomblob(16))),r.ticket_no,'legacy','جديد',r.status,
+      CASE WHEN TRIM(r.staff_reply)<>'' THEN 'آخر حالة ورد مسجّلان قبل تحديث الصندوق' ELSE 'آخر حالة مسجّلة قبل تحديث الصندوق' END,
+      'سجل سابق',r.updated_at
+    FROM support_requests r WHERE (r.status<>'جديد' OR TRIM(r.staff_reply)<>'')
+      AND NOT EXISTS (SELECT 1 FROM support_events e WHERE e.ticket_no=r.ticket_no)`));
+  for(let i=0;i<st.length;i+=50) await env.DB.batch(st.slice(i,i+50));
+  await setMeta(env,'support_backfill_v1','done');
 }
 function supportNorm(v) {
   return String(v ?? '').normalize('NFKC')
@@ -1819,22 +1858,46 @@ async function supportStatus(request, env) {
   if(!row) return json({ok:false,error:"لم يتم العثور على الطلب بهذه البيانات"},404);
   return json({ok:true,request:{ticketNo:row.ticket_no,requestType:row.request_type,subject:row.subject,status:row.status,staffReply:row.staff_reply,createdAt:Number(row.created_at),updatedAt:Number(row.updated_at)}});
 }
+const SUPPORT_STATUSES=["جديد","قيد المراجعة","تم الرد","تم الحل","مرفوض"];
+const SUPPORT_PRIORITIES=["عادي","مهم","عاجل"];
+function supportAdminDto(r,attachments){return {id:r.id,ticketNo:r.ticket_no,requestType:r.request_type,familyName:r.family_name,familyId:r.family_id,phone:r.phone,subject:r.subject,message:r.message,requestedChanges:r.requested_changes,status:r.status,staffReply:r.staff_reply,resolution:r.resolution||'',internalNote:r.internal_note||'',priority:r.priority||'عادي',handledBy:r.handled_by||'',repliedAt:r.replied_at==null?null:Number(r.replied_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at),attachments:attachments||[],createdAt:Number(r.created_at),updatedAt:Number(r.updated_at)}}
+const SUPPORT_ADMIN_COLS=`id,ticket_no,request_type,family_name,family_id,phone,subject,message,requested_changes,status,staff_reply,resolution,internal_note,priority,handled_by,replied_at,resolved_at,created_at,updated_at`;
 async function supportList(request, env) {
   const auth=await requirePrimaryDevice(request,env);
   if(!auth.ok) return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);
   await ensureSupportSchema(env);
   const url=new URL(request.url), status=cleanString(url.searchParams.get("status"),40), q=cleanString(url.searchParams.get("q"),120);
-  let sql=`SELECT id,ticket_no,request_type,family_name,family_id,phone,subject,message,requested_changes,status,staff_reply,created_at,updated_at FROM support_requests`;
+  const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit"))||500));
+  let sql=`SELECT ${SUPPORT_ADMIN_COLS} FROM support_requests`;
   const where=[], vals=[];
   if(status){where.push("status=?");vals.push(status)}
   if(q){where.push("(family_name LIKE ? OR ticket_no LIKE ? OR family_id LIKE ? OR subject LIKE ?)");vals.push("%"+q+"%","%"+q+"%","%"+q+"%","%"+q+"%")}
   if(where.length)sql+=" WHERE "+where.join(" AND ");
-  sql+=" ORDER BY created_at DESC LIMIT 300";
+  sql+=` ORDER BY created_at DESC LIMIT ${limit}`;
   const stmt=env.DB.prepare(sql);
   const res=await (vals.length?stmt.bind(...vals):stmt).all();
-  const rows=res.results||[], tickets=rows.map(r=>r.ticket_no);let attachmentMap={};
-  if(tickets.length){const marks=tickets.map(()=>'?').join(',');const ar=await env.DB.prepare(`SELECT id,ticket_no,file_name,content_type,file_size FROM support_attachments WHERE ticket_no IN (${marks}) ORDER BY created_at ASC`).bind(...tickets).all();for(const f of (ar.results||[])){(attachmentMap[f.ticket_no] ||= []).push({id:f.id,name:f.file_name,type:f.content_type,size:Number(f.file_size)})}}
-  return json({ok:true,items:rows.map(r=>({id:r.id,ticketNo:r.ticket_no,requestType:r.request_type,familyName:r.family_name,familyId:r.family_id,phone:r.phone,subject:r.subject,message:r.message,requestedChanges:r.requested_changes,status:r.status,staffReply:r.staff_reply,attachments:attachmentMap[r.ticket_no]||[],createdAt:Number(r.created_at),updatedAt:Number(r.updated_at)}))});
+  const rows=res.results||[];const attachmentMap={};
+  // D1 limits bound parameters per statement, so attachment lookups go in chunks.
+  for(let i=0;i<rows.length;i+=90){
+    const tickets=rows.slice(i,i+90).map(r=>r.ticket_no);
+    const ar=await env.DB.prepare(`SELECT id,ticket_no,file_name,content_type,file_size FROM support_attachments WHERE ticket_no IN (${tickets.map(()=>'?').join(',')}) ORDER BY created_at ASC`).bind(...tickets).all();
+    for(const f of (ar.results||[]))(attachmentMap[f.ticket_no] ||= []).push({id:f.id,name:f.file_name,type:f.content_type,size:Number(f.file_size)});
+  }
+  const waMap={};
+  try{
+    const ids=[...new Set(rows.map(r=>String(r.family_id)))];
+    for(let i=0;i<ids.length;i+=90){const part=ids.slice(i,i+90);const wr=await env.DB.prepare(`SELECT family_id,whatsapp_number FROM family_whatsapp WHERE family_id IN (${part.map(()=>'?').join(',')})`).bind(...part).all();for(const w of (wr.results||[]))waMap[String(w.family_id)]=w.whatsapp_number}
+  }catch(e){/* family_whatsapp may not exist yet */}
+  return json({ok:true,serverTime:now(),items:rows.map(r=>({...supportAdminDto(r,attachmentMap[r.ticket_no]),whatsapp:waMap[String(r.family_id)]||''}))});
+}
+async function supportEvents(request, env) {
+  const auth=await requirePrimaryDevice(request,env);
+  if(!auth.ok) return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);
+  await ensureSupportSchema(env);
+  const ticket=cleanString(new URL(request.url).searchParams.get("ticket"),80);
+  if(!ticket) return json({ok:false,error:"رقم الطلب مطلوب"},400);
+  const r=await env.DB.prepare(`SELECT id,action,from_status,to_status,summary,actor,created_at FROM support_events WHERE ticket_no=? ORDER BY created_at DESC LIMIT 100`).bind(ticket).all();
+  return json({ok:true,items:(r.results||[]).map(e=>({id:e.id,action:e.action,fromStatus:e.from_status,toStatus:e.to_status,summary:e.summary,actor:e.actor,createdAt:Number(e.created_at)}))});
 }
 async function supportAttachment(request,env){
  const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||'AUTH'},auth.code==='READ_ONLY'?403:401);
@@ -1849,11 +1912,41 @@ async function supportUpdate(request, env) {
   if(!auth.ok) return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);
   await ensureSupportSchema(env);
   let b; try { b=await request.json(); } catch { return json({ok:false,error:"البيانات المرسلة غير صالحة"},400); }
-  const ticket=cleanString(b.ticketNo,80), status=cleanString(b.status,40), reply=cleanString(b.staffReply,2000);
-  if(!ticket || !["جديد","قيد المراجعة","تم الرد","تم الحل","مرفوض"].includes(status)) return json({ok:false,error:"حالة الطلب غير صحيحة"},400);
-  const r=await env.DB.prepare(`UPDATE support_requests SET status=?,staff_reply=?,updated_at=? WHERE ticket_no=?`).bind(status,reply,now(),ticket).run();
-  if(!r.meta?.changes) return json({ok:false,error:"الطلب غير موجود"},404);
-  return json({ok:true});
+  const ticket=cleanString(b.ticketNo,80);
+  if(!ticket) return json({ok:false,error:"رقم الطلب مطلوب"},400);
+  const cur=await env.DB.prepare(`SELECT ${SUPPORT_ADMIN_COLS} FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first();
+  if(!cur) return json({ok:false,error:"الطلب غير موجود"},404);
+  // Fields not sent keep their stored value, so older clients cannot wipe the new columns.
+  const pick=(key,col,max)=>Object.prototype.hasOwnProperty.call(b,key)?cleanString(b[key],max):String(cur[col]??'');
+  const status=Object.prototype.hasOwnProperty.call(b,'status')?cleanString(b.status,40):cur.status;
+  const reply=pick('staffReply','staff_reply',3000), resolution=pick('resolution','resolution',3000), note=pick('internalNote','internal_note',3000);
+  const priority=Object.prototype.hasOwnProperty.call(b,'priority')?cleanString(b.priority,20):(cur.priority||'عادي');
+  if(!SUPPORT_STATUSES.includes(status)) return json({ok:false,error:"حالة الطلب غير صحيحة"},400);
+  if(!SUPPORT_PRIORITIES.includes(priority)) return json({ok:false,error:"أولوية الطلب غير صحيحة"},400);
+  if(status==="تم الرد"&&reply.trim().length<2) return json({ok:false,error:"اكتب الرد الذي سيظهر للأسرة قبل اختيار «تم الرد».",code:"REPLY_REQUIRED"},400);
+  if(status==="مرفوض"&&reply.trim().length<2) return json({ok:false,error:"اكتب سبب الرفض للأسرة في خانة الرد قبل رفض الطلب.",code:"REPLY_REQUIRED"},400);
+  if(status==="تم الحل"&&resolution.trim().length<2&&reply.trim().length<2) return json({ok:false,error:"وثّق الحل المتخذ أو اكتب رداً للأسرة قبل إغلاق الطلب كمحلول.",code:"RESOLUTION_REQUIRED"},400);
+  // Optimistic concurrency: refuse to overwrite a change saved from another device meanwhile.
+  const expected=Number(b.expectedUpdatedAt);
+  if(Number.isFinite(expected)&&expected>0&&expected!==Number(cur.updated_at))
+    return json({ok:false,error:"تم تعديل هذا الطلب من جهاز آخر بعد فتحه. حدّث الطلب لمراجعة آخر نسخة ثم احفظ مجدداً.",code:"CONFLICT",item:supportAdminDto(cur)},409);
+  const changed=[];
+  if(status!==cur.status)changed.push("الحالة");
+  if(reply!==String(cur.staff_reply||''))changed.push("الرد");
+  if(resolution!==String(cur.resolution||''))changed.push("الحل");
+  if(note!==String(cur.internal_note||''))changed.push("الملاحظة الداخلية");
+  if(priority!==(cur.priority||'عادي'))changed.push("الأولوية");
+  if(!changed.length) return json({ok:true,unchanged:true,item:supportAdminDto(cur)});
+  const t=Math.max(now(),Number(cur.updated_at)+1), actor=cleanString(auth.username||(auth.admin?'المدير':'الجهاز الرئيسي'),120);
+  const repliedAt=reply.trim()&&reply!==String(cur.staff_reply||'')?t:(cur.replied_at==null?null:Number(cur.replied_at));
+  const resolvedAt=status==="تم الحل"?(cur.status==="تم الحل"&&cur.resolved_at?Number(cur.resolved_at):t):null;
+  const r=await env.DB.prepare(`UPDATE support_requests SET status=?,staff_reply=?,resolution=?,internal_note=?,priority=?,handled_by=?,replied_at=?,resolved_at=?,updated_at=? WHERE ticket_no=? AND updated_at=?`)
+    .bind(status,reply,resolution,note,priority,actor,repliedAt,resolvedAt,t,ticket,Number(cur.updated_at)).run();
+  if(!r.meta?.changes) return json({ok:false,error:"تم تعديل هذا الطلب من جهاز آخر في اللحظة نفسها. حدّث الطلب ثم احفظ مجدداً.",code:"CONFLICT"},409);
+  const action=status!==cur.status?"status":changed.includes("الرد")?"reply":"edit";
+  try{await env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),ticket,action,cur.status,status,"تحديث: "+changed.join("، "),actor,t).run()}catch(e){}
+  const fresh=await env.DB.prepare(`SELECT ${SUPPORT_ADMIN_COLS} FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first();
+  return json({ok:true,item:supportAdminDto(fresh||cur)});
 }
 
 
@@ -3265,6 +3358,7 @@ export default {
       if (url.pathname === "/support/list" && request.method === "GET") return await supportList(request, env);
       if (url.pathname === "/support/update" && request.method === "POST") return await supportUpdate(request, env);
       if (url.pathname === "/support/attachment" && request.method === "GET") return await supportAttachment(request, env);
+      if (url.pathname === "/support/events" && request.method === "GET") return await supportEvents(request, env);
       if (url.pathname === "/support/logins" && request.method === "GET") return await supportLogins(request, env);
       if (url.pathname === "/health") return await health(env);
       if (url.pathname === "/auth/display-login" && request.method === "POST") return await displayLogin(request, env);
