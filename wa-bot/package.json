@@ -1,0 +1,18 @@
+{
+  "name": "abu-oreiban-whatsapp-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "بوت واتساب الآلي لإدارة مخيم أبو عريبان — يرسل إشعارات MOOD عبر حساب واتساب مربوط بالباركود",
+  "type": "module",
+  "main": "bot.mjs",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node bot.mjs", "reset": "node bot.mjs --logout" },
+  "dependencies": {
+    "baileys": "^7.2.1",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "^0.1.100"
+  }
+}

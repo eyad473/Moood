@@ -1,0 +1,373 @@
+/* ===== واتساب الآلي لمخيم أبو عريبان =====
+   الخادم لا يرسل شيئاً بنفسه: يضع كل رسالة في صندوق صادر (wa_outbox)، وبرنامج البوت الذي يعمل على جهاز
+   الإدارة والمربوط بحساب واتساب عبر الباركود يسحب الرسائل ويرسلها ويبلغ بالنتيجة.
+   - كل رسالة لها مفتاح فريد (dedupe_key) فلا تُرسل مرتين مهما تكرر الحدث.
+   - أي خطأ هنا لا يوقف العملية الأصلية (حفظ طلب، دفعة، توزيع).
+   - كل الأنواع معطلة افتراضياً حتى يفعّلها المدير من MOOD. */
+
+let D = null; // dependencies injected from index.js
+export function waInit(deps) { D = deps; }
+
+const KINDS = {
+  support_created: 'استلام طلب دعم فني',
+  support_reply: 'رد على طلب دعم فني',
+  fund: 'وصل المساهمة الشهرية',
+  dist: 'إشعار استفادة من توزيع'
+};
+const DEFAULT_PORTAL = 'https://aboreiban.pages.dev';
+const MAX_ATTEMPTS = 6;
+const EXPIRE_MS = 3 * 86400000;
+const BACKOFF = [60e3, 5 * 60e3, 15 * 60e3, 60 * 60e3, 3 * 3600e3];
+
+const j = (...a) => D.json(...a);
+const t0 = () => Date.now();
+const ymdFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza', year: 'numeric', month: '2-digit', day: '2-digit' });
+const arDate = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Asia/Gaza', day: 'numeric', month: 'long', year: 'numeric' });
+const arDateTime = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Asia/Gaza', dateStyle: 'medium', timeStyle: 'short' });
+const arMonth = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+function monthLabel(m) { const [y, mo] = String(m || '').split('-').map(Number); return y && mo ? arMonth.format(new Date(Date.UTC(y, mo - 1, 15))) : String(m || ''); }
+function dayLabel(v) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(v || ''))) { const [y, m, d] = v.split('-').map(Number); return arDate.format(new Date(Date.UTC(y, m - 1, d, 12))); }
+  const n = Number(v); return Number.isFinite(n) && n > 0 ? arDate.format(new Date(n)) : String(v || '');
+}
+function gazaDayStart(ts = t0()) {
+  const P = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Gaza', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)).map(x => [x.type, x.value]));
+  const offset = Date.UTC(+P.year, P.month - 1, +P.day, +P.hour, +P.minute, +P.second) - Math.floor(ts / 1000) * 1000;
+  return Date.UTC(+P.year, P.month - 1, +P.day) - offset;
+}
+const shekel = agorot => { const n = Number(agorot || 0) / 100; return (Number.isInteger(n) ? String(n) : n.toFixed(2)) + ' ₪'; };
+
+/* ---------- المخطط ---------- */
+let schemaP = null;
+export function waSchema(env) {
+  if (!schemaP) schemaP = (async () => {
+    await env.DB.batch([
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_outbox (
+        id TEXT PRIMARY KEY, dedupe_key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
+        family_id TEXT NOT NULL DEFAULT '', family_name TEXT NOT NULL DEFAULT '',
+        candidates_json TEXT NOT NULL DEFAULT '[]', text TEXT NOT NULL, media_json TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+        next_at INTEGER NOT NULL, locked_until INTEGER NOT NULL DEFAULT 0,
+        sent_to TEXT NOT NULL DEFAULT '', sent_at INTEGER, wa_message_id TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_outbox_due ON wa_outbox(status,next_at)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_outbox_created ON wa_outbox(created_at DESC)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_outbox_sent ON wa_outbox(sent_at) WHERE status='sent'`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_optout (number TEXT PRIMARY KEY, created_at INTEGER NOT NULL)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_inbound (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL, reply TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_number ON wa_inbound(number,created_at DESC)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_created ON wa_inbound(created_at DESC)`)
+    ]);
+  })().catch(e => { schemaP = null; throw e; });
+  return schemaP;
+}
+
+/* ---------- الإعدادات ---------- */
+let settingsCache = null;
+async function settings(env, fresh) {
+  if (!fresh && settingsCache && t0() - settingsCache.at < 20000) return settingsCache.v;
+  let kinds = {};
+  try { kinds = JSON.parse(await D.getMeta(env, 'wa_kinds') || '{}'); } catch {}
+  const v = {
+    kinds: Object.fromEntries(Object.keys(KINDS).map(k => [k, kinds[k] === true])),
+    paused: (await D.getMeta(env, 'wa_paused')) === '1',
+    dailyCap: Math.min(2000, Math.max(10, Number(await D.getMeta(env, 'wa_daily_cap')) || 250)),
+    autoReply: (await D.getMeta(env, 'wa_auto_reply')) !== '0',
+    portalUrl: (await D.getMeta(env, 'wa_portal_url')) || DEFAULT_PORTAL
+  };
+  settingsCache = { at: t0(), v };
+  return v;
+}
+
+/* ---------- الإدراج في الصندوق الصادر ---------- */
+async function enqueue(env, { kind, key, familyId, familyName, text, media, actor }) {
+  try {
+    const s = await settings(env);
+    if (!s.kinds[kind]) return { skipped: 'disabled' };
+    await waSchema(env);
+    familyId = String(familyId || '').trim();
+    // أرقام الأسرة تُحسب عند الإرسال (وليس هنا) حتى لا يثقل التسجيل الجماعي على قاعدة البيانات.
+    const candidates = [];
+    const t = t0();
+    const r = await env.DB.prepare(`INSERT OR IGNORE INTO wa_outbox(id,dedupe_key,kind,family_id,family_name,candidates_json,text,media_json,status,next_at,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), key, kind, familyId, String(familyName || '').slice(0, 200),
+      JSON.stringify(candidates), text, media ? JSON.stringify(media) : '', familyId ? 'pending' : 'no_number', t, String(actor || '').slice(0, 120), t, t).run();
+    return { queued: !!r.meta?.changes };
+  } catch (e) { console.log('wa enqueue failed', kind, String(e?.message || e)); return { error: true }; }
+}
+async function cancelByKey(env, key, why) {
+  try { await waSchema(env); await env.DB.prepare(`UPDATE wa_outbox SET status='cancelled',error=?,updated_at=? WHERE dedupe_key=? AND status IN ('pending','retry','no_number')`).bind(why, t0(), key).run(); } catch {}
+}
+
+const sign = portal => `\n\nإدارة مخيم أبو عريبان\nبوابة الأهالي: ${portal}`;
+
+export async function waSupportCreated(env, r) {
+  const s = await settings(env);
+  return enqueue(env, {
+    kind: 'support_created', key: 'support_created:' + r.ticketNo, familyId: r.familyId, familyName: r.familyName,
+    text: `السلام عليكم ورحمة الله وبركاته،\nتم استلام طلبكم لدى إدارة مخيم أبو عريبان.\n\nرقم الطلب: *${r.ticketNo}*\nنوع الطلب: ${r.requestType}\nالموضوع: ${r.subject}\n\nسنوافيكم بالرد على هذا الرقم فور مراجعة الطلب. احتفظوا برقم الطلب للمتابعة، ويمكنكم إرساله هنا في أي وقت لمعرفة حالته.` + sign(s.portalUrl)
+  });
+}
+export async function waSupportReply(env, r, actor) {
+  const s = await settings(env);
+  const head = r.status === 'تم الحل' ? 'تمت معالجة طلبكم' : r.status === 'مرفوض' ? 'نعتذر عن قبول طلبكم' : 'ورد رد من الإدارة على طلبكم';
+  return enqueue(env, {
+    kind: 'support_reply', key: `support_reply:${r.ticketNo}:${r.updatedAt}`, familyId: r.familyId, familyName: r.familyName, actor,
+    text: `السلام عليكم ورحمة الله،\n${head} رقم *${r.ticketNo}*${r.subject ? ` («${r.subject}»)` : ''}.\n\n${r.staffReply ? '*رد الإدارة:*\n' + r.staffReply : ''}${r.status === 'تم الحل' && r.resolution ? `\n\n*الإجراء المتخذ:*\n${r.resolution}` : ''}\n\nحالة الطلب: *${r.status}*` + sign(s.portalUrl)
+  });
+}
+export async function waFundPayment(env, p) {
+  // p: {id, familyId, familyName, month, amountAgorot, paidAgorot, requiredAgorot, createdAt, actor}
+  const s = await settings(env);
+  const remaining = Math.max(0, (p.requiredAgorot || 0) - (p.paidAgorot || 0));
+  const statusLabel = remaining === 0 ? 'مسددة بالكامل' : 'مسددة جزئياً';
+  const text = `السلام عليكم ورحمة الله،\nتم استلام مساهمتكم الشهرية لصندوق مخيم أبو عريبان، شكراً لكم.\n\nالأسرة: ${p.familyName}\nعن شهر: ${monthLabel(p.month)}\nالمبلغ المستلم: *${shekel(p.amountAgorot)}*\nالمدفوع لهذا الشهر: ${shekel(p.paidAgorot)} من ${shekel(p.requiredAgorot)}${remaining ? `\nالمتبقي: ${shekel(remaining)}` : ''}\nحالة الشهر: ${statusLabel}\nرقم الوصل: *${p.id}*\nالتاريخ: ${arDateTime.format(new Date(p.createdAt || t0()))}\n\nمرفق صورة الوصل للاحتفاظ بها.` + sign(s.portalUrl);
+  return enqueue(env, {
+    kind: 'fund', key: 'fund:' + p.id, familyId: p.familyId, familyName: p.familyName, actor: p.actor, text,
+    media: { type: 'fund_receipt', receiptNo: String(p.id), familyName: p.familyName, month: p.month, monthLabel: monthLabel(p.month),
+      amount: shekel(p.amountAgorot), paid: shekel(p.paidAgorot), required: shekel(p.requiredAgorot), remaining: remaining ? shekel(remaining) : '', statusLabel,
+      date: arDateTime.format(new Date(p.createdAt || t0())), collector: String(p.actor || '').startsWith('kashf:') ? 'كاشف التوزيعات' : String(p.actor || '') === 'palpay_auto' ? 'تحويل PalPay' : 'إدارة الصندوق' }
+  });
+}
+export async function waFundVoided(env, paymentId) { await cancelByKey(env, 'fund:' + paymentId, 'أُلغيت الدفعة قبل إرسال الوصل'); }
+
+/* التوزيع: فقط سجل جديد تم تسليمه حديثاً، حتى لا يرسل الاستيراد أو إعادة المزامنة رسائل قديمة */
+export async function waDistributions(env, list) {
+  if (!list.length) return;
+  const s = await settings(env);
+  if (!s.kinds.dist) return;
+  const t = t0();
+  for (const { recordId, data: d } of list) {
+    const status = String(d?.workflowStatus || '').trim();
+    if (status && !/تم التسليم|تم الاستلام|مستلم|delivered|received/i.test(status)) continue;
+    const delivered = Number(d.deliveredAt || d.registeredAt || d.updatedAt || 0);
+    if (!(delivered > t - 48 * 3600e3)) continue;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(d.date || '')) && Date.parse(d.date + 'T12:00:00Z') < t - 4 * 86400000) continue;
+    const familyId = String(d.familyId || '').trim();
+    if (!/^\d{9}$/.test(familyId)) continue;
+    const familyName = String(d.familyName || (d.beneficiaryType === 'عائلة' ? d.beneficiaryName : '') || '').trim();
+    const who = d.beneficiaryType && d.beneficiaryType !== 'عائلة' && d.beneficiaryName
+      ? `استفاد ${d.beneficiaryType === 'طفل' ? 'الطفل' : ''} ${d.beneficiaryName} من أسرة ${familyName || 'حضرتكم'}`.replace(/\s+/g, ' ')
+      : `استفادت أسرة ${familyName || d.beneficiaryName || 'حضرتكم'}`;
+    const qty = d.quantity != null && d.quantity !== '' ? `${d.quantity}${d.unit ? ' ' + d.unit : ''}` : '';
+    const text = `السلام عليكم ورحمة الله،\nنفيدكم بأنه ${who} من مساعدة:\n\n*${d.type || 'مساعدة'}*${qty ? `\nالكمية: ${qty}` : ''}\nالتاريخ: ${dayLabel(d.date || delivered)}${d.reference ? `\nرقم المرجع: ${d.reference}` : ''}${d.campaign ? `\nالحملة: ${d.campaign}` : ''}\n\nنسأل الله أن يكون عوناً لكم.` + sign(s.portalUrl);
+    await enqueue(env, { kind: 'dist', key: 'dist:' + recordId, familyId, familyName, text });
+  }
+}
+
+/* ---------- واجهة البوت ---------- */
+async function sha(v) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(v))))].map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function botAuth(request, env) {
+  const tok = request.headers.get('X-Bot-Token') || '';
+  if (tok.length < 20) return false;
+  const h = await sha(tok);
+  const stored = await D.getMeta(env, 'wa_token_hash');
+  if (stored && stored === h) return true;
+  if (env.WA_BOT_TOKEN && h === await sha(env.WA_BOT_TOKEN)) return true;
+  return false;
+}
+// getMeta() trims values to 500 characters; the bot state carries the QR image, so read it directly.
+async function botState(env) { try { const r = await env.DB.prepare(`SELECT value FROM sync_meta WHERE key='wa_bot_state'`).first(); return JSON.parse(r?.value || '{}'); } catch { return {}; } }
+
+async function heartbeat(request, env) {
+  let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
+  const state = { state: String(b.state || '').slice(0, 30), me: String(b.me || '').replace(/\D/g, '').slice(0, 20), name: String(b.name || '').slice(0, 80),
+    qr: typeof b.qr === 'string' && b.qr.length < 60000 && b.qr.startsWith('data:image/png;base64,') ? b.qr : '', version: String(b.version || '').slice(0, 20),
+    host: String(b.host || '').slice(0, 60), at: t0(), error: String(b.error || '').slice(0, 300) };
+  await D.setMeta(env, 'wa_bot_state', JSON.stringify(state));
+  const s = await settings(env);
+  return j({ ok: true, paused: s.paused, pollMs: 15000 });
+}
+async function claim(request, env) {
+  await waSchema(env);
+  const s = await settings(env, true);
+  const t = t0();
+  // صيانة: إعادة الرسائل العالقة، وإنهاء القديمة جداً
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE wa_outbox SET status='retry',updated_at=? WHERE status='sending' AND locked_until<?`).bind(t, t),
+    env.DB.prepare(`UPDATE wa_outbox SET status='expired',error='انتهت صلاحية الرسالة قبل إرسالها',updated_at=? WHERE status IN ('pending','retry') AND created_at<?`).bind(t, t - EXPIRE_MS)
+  ]);
+  if (s.paused) return j({ ok: true, items: [], paused: true });
+  const sent = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_outbox WHERE status='sent' AND sent_at>=?`).bind(gazaDayStart(t)).first();
+  const room = s.dailyCap - Number(sent?.n || 0);
+  if (room <= 0) return j({ ok: true, items: [], capReached: true });
+  const enabled = ['test', ...Object.keys(KINDS).filter(k => s.kinds[k])];
+  const limit = Math.min(room, 5);
+  const rows = (await env.DB.prepare(`SELECT id,kind,family_id,family_name,candidates_json,text,media_json,attempts FROM wa_outbox
+    WHERE status IN ('pending','retry') AND next_at<=? AND kind IN (${enabled.map(() => '?').join(',')}) ORDER BY created_at LIMIT ?`).bind(t, ...enabled, limit).all()).results || [];
+  const items = [];
+  const opt = new Set(((await env.DB.prepare(`SELECT number FROM wa_optout`).all()).results || []).map(x => x.number));
+  for (const r of rows) {
+    const lock = await env.DB.prepare(`UPDATE wa_outbox SET status='sending',locked_until=?,attempts=attempts+1,updated_at=? WHERE id=? AND status IN ('pending','retry')`).bind(t + 5 * 60e3, t, r.id).run();
+    if (!lock.meta?.changes) continue;
+    let cands = []; try { cands = JSON.parse(r.candidates_json || '[]'); } catch {}
+    // أعد حساب الأرقام في كل محاولة: قد تكون الأسرة سجّلت رقماً جديداً أو عُرف الرقم الصحيح
+    if (r.family_id) { try { cands = (await D.candidates(env, r.family_id)).map(c => c.number); } catch {} }
+    const had = cands.length;
+    cands = cands.filter(n => !opt.has(n));
+    if (!cands.length) {
+      await env.DB.prepare(`UPDATE wa_outbox SET status=?,error=?,locked_until=0,updated_at=? WHERE id=?`).bind(had ? 'optout' : 'no_number', had ? 'الأسرة أوقفت الإشعارات بإرسال «إيقاف»' : 'لا يوجد رقم جوال صالح للأسرة', t, r.id).run();
+      continue;
+    }
+    let media = null; try { media = r.media_json ? JSON.parse(r.media_json) : null; } catch {}
+    items.push({ id: r.id, kind: r.kind, familyName: r.family_name, candidates: cands, text: r.text, media });
+  }
+  return j({ ok: true, items });
+}
+async function report(request, env) {
+  await waSchema(env);
+  let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
+  const id = String(b.id || '').slice(0, 80);
+  const row = await env.DB.prepare(`SELECT id,family_id,attempts,status FROM wa_outbox WHERE id=?`).bind(id).first();
+  if (!row) return j({ ok: false, error: 'not found' }, 404);
+  const t = t0();
+  const missing = (Array.isArray(b.notOnWhatsapp) ? b.notOnWhatsapp : []).map(n => String(n).replace(/\D/g, '')).filter(Boolean);
+  // تعلّم الأرقام: نفس جدول كاشف التوزيعات، فيستفيد الطرفان
+  if (row.family_id && (b.ok || missing.length)) {
+    try {
+      await D.kashfSchema(env);
+      const k = await env.DB.prepare('SELECT confirmed,failed FROM kashf_whatsapp WHERE family_id=?').bind(row.family_id).first();
+      let failed = []; try { failed = JSON.parse(k?.failed || '[]'); } catch {}
+      let confirmed = k?.confirmed || '';
+      for (const n of missing) { if (!failed.includes(n)) failed.push(n); if (confirmed === n) confirmed = ''; }
+      if (b.ok && b.sentTo) { confirmed = String(b.sentTo).replace(/\D/g, ''); failed = failed.filter(n => n !== confirmed); }
+      await env.DB.prepare(`INSERT INTO kashf_whatsapp(family_id,confirmed,failed,updated_by,updated_at) VALUES(?,?,?,?,?)
+        ON CONFLICT(family_id) DO UPDATE SET confirmed=excluded.confirmed,failed=excluded.failed,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+        .bind(row.family_id, confirmed, JSON.stringify(failed), 'wa-bot', t).run();
+    } catch (e) { console.log('wa learn failed', String(e?.message || e)); }
+  }
+  if (b.ok) {
+    await env.DB.prepare(`UPDATE wa_outbox SET status='sent',sent_to=?,sent_at=?,wa_message_id=?,error='',locked_until=0,updated_at=? WHERE id=?`)
+      .bind(String(b.sentTo || '').replace(/\D/g, ''), t, String(b.messageId || '').slice(0, 120), t, id).run();
+  } else if (b.noWhatsapp) {
+    await env.DB.prepare(`UPDATE wa_outbox SET status='no_whatsapp',error=?,locked_until=0,updated_at=? WHERE id=?`).bind('لا يوجد حساب واتساب على أرقام الأسرة', t, id).run();
+  } else {
+    const n = Number(row.attempts || 1);
+    const final = n >= MAX_ATTEMPTS;
+    await env.DB.prepare(`UPDATE wa_outbox SET status=?,next_at=?,error=?,locked_until=0,updated_at=? WHERE id=?`)
+      .bind(final ? 'failed' : 'retry', t + BACKOFF[Math.min(n - 1, BACKOFF.length - 1)], String(b.error || 'تعذر الإرسال').slice(0, 300), t, id).run();
+  }
+  return j({ ok: true });
+}
+
+/* الرسائل الواردة: رد آلي بسيط وآمن */
+const norm = s => String(s || '').normalize('NFKC').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim().toLowerCase();
+async function inbound(request, env) {
+  await waSchema(env);
+  let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
+  const number = String(b.from || '').replace(/\D/g, '').slice(0, 20), text = String(b.text || '').slice(0, 2000), name = String(b.name || '').slice(0, 80);
+  if (!number || !text.trim()) return j({ ok: true, reply: '' });
+  const s = await settings(env), t = t0(), n = norm(text);
+  let reply = '';
+  if (/^(ايقاف|إيقاف|توقف|stop|الغاء الاشتراك)$/.test(n)) {
+    await env.DB.prepare(`INSERT OR IGNORE INTO wa_optout(number,created_at) VALUES(?,?)`).bind(number, t).run();
+    reply = 'تم إيقاف رسائل الإشعارات الآلية لهذا الرقم. لإعادة تفعيلها أرسلوا كلمة «تفعيل».';
+  } else if (/^(تفعيل|start)$/.test(n)) {
+    await env.DB.prepare(`DELETE FROM wa_optout WHERE number=?`).bind(number).run();
+    reply = 'تم تفعيل رسائل الإشعارات من إدارة مخيم أبو عريبان لهذا الرقم.';
+  } else if (s.autoReply) {
+    const ticket = (n.match(/(?:^|\D)(\d{6})(?:\D|$)/) || [])[1];
+    if (ticket) {
+      const row = await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,family_id,updated_at FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first().catch(() => null);
+      const local = D.localMobile(number);
+      let owner = row && local && D.localMobile(row.phone) === local;
+      if (row && !owner && local) { try { owner = (await D.candidates(env, row.family_id)).some(c => D.localMobile(c.number) === local); } catch {} }
+      reply = owner
+        ? `طلبكم رقم *${row.ticket_no}*${row.subject ? ` («${row.subject}»)` : ''}\nالحالة: *${row.status}*\nآخر تحديث: ${arDateTime.format(new Date(Number(row.updated_at)))}${row.staff_reply ? `\n\n*رد الإدارة:*\n${row.staff_reply}` : '\n\nلم يصدر رد بعد، وسنبلغكم هنا فور الرد.'}`
+        : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة الأهالي:\n' + s.portalUrl;
+    } else {
+      const last = await env.DB.prepare(`SELECT created_at FROM wa_inbound WHERE number=? AND reply<>'' ORDER BY created_at DESC LIMIT 1`).bind(number).first();
+      if (!last || t - Number(last.created_at) > 12 * 3600e3) {
+        reply = `أهلاً بكم في خدمة الإشعارات الآلية لإدارة مخيم أبو عريبان 🌿\n\nهذا الرقم مخصص للإشعارات، ولا تتم متابعة المحادثات منه بشكل مباشر.\n\n• لمعرفة حالة طلب: أرسلوا رقم الطلب المكوّن من 6 أرقام.\n• لتقديم طلب أو شكوى: ${s.portalUrl}\n• لإيقاف الإشعارات: أرسلوا كلمة «إيقاف».`;
+      }
+    }
+  }
+  await env.DB.prepare(`INSERT INTO wa_inbound(number,name,text,reply,created_at) VALUES(?,?,?,?,?)`).bind(number, name, text, reply, t).run();
+  return j({ ok: true, reply });
+}
+
+/* ---------- واجهة الإدارة ---------- */
+async function admin(request, env) { const a = await D.requirePrimaryDevice(request, env); return a.ok ? a : null; }
+async function adminStatus(request, env) {
+  await waSchema(env);
+  const url = new URL(request.url), filter = String(url.searchParams.get('status') || '').slice(0, 20);
+  const s = await settings(env, true), st = await botState(env), t = t0();
+  const counts = Object.fromEntries(((await env.DB.prepare(`SELECT status,COUNT(*) AS n FROM wa_outbox GROUP BY status`).all()).results || []).map(r => [r.status, Number(r.n)]));
+  const today = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_outbox WHERE status='sent' AND sent_at>=?`).bind(gazaDayStart(t)).first();
+  const where = filter === 'open' ? `WHERE status IN ('pending','retry','sending')` : filter === 'problem' ? `WHERE status IN ('failed','no_number','no_whatsapp','expired','optout')` : filter ? `WHERE status=?` : '';
+  const stmt = env.DB.prepare(`SELECT id,kind,family_id,family_name,status,attempts,sent_to,sent_at,error,text,media_json<>'' AS has_media,next_at,created_at,updated_at FROM wa_outbox ${where} ORDER BY created_at DESC LIMIT 200`);
+  const rows = (await (where.includes('?') ? stmt.bind(filter) : stmt).all()).results || [];
+  const inboundRows = (await env.DB.prepare(`SELECT number,name,text,reply,created_at FROM wa_inbound ORDER BY created_at DESC LIMIT 100`).all()).results || [];
+  const optouts = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_optout`).first();
+  const online = st.at && t - Number(st.at) < 90000;
+  return j({ ok: true, kinds: KINDS, settings: s, tokenSet: !!(await D.getMeta(env, 'wa_token_hash')) || !!env.WA_BOT_TOKEN,
+    bot: { ...st, online, qr: online && st.state === 'qr' ? st.qr : '' }, counts, sentToday: Number(today?.n || 0), optouts: Number(optouts?.n || 0),
+    items: rows.map(r => ({ id: r.id, kind: r.kind, familyId: r.family_id, familyName: r.family_name, status: r.status, attempts: Number(r.attempts), sentTo: r.sent_to, sentAt: r.sent_at ? Number(r.sent_at) : null, error: r.error, text: r.text, hasMedia: !!r.has_media, nextAt: Number(r.next_at), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
+    inbound: inboundRows.map(r => ({ number: r.number, name: r.name, text: r.text, reply: r.reply, createdAt: Number(r.created_at) })) });
+}
+async function adminAction(request, env, auth) {
+  await waSchema(env);
+  let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'البيانات غير صالحة' }, 400); }
+  const t = t0(), act = String(b.action || '');
+  if (act === 'settings') {
+    if (b.kinds && typeof b.kinds === 'object') await D.setMeta(env, 'wa_kinds', JSON.stringify(Object.fromEntries(Object.keys(KINDS).map(k => [k, b.kinds[k] === true]))));
+    if (typeof b.paused === 'boolean') await D.setMeta(env, 'wa_paused', b.paused ? '1' : '0');
+    if (typeof b.autoReply === 'boolean') await D.setMeta(env, 'wa_auto_reply', b.autoReply ? '1' : '0');
+    if (b.dailyCap != null) { const c = Number(b.dailyCap); if (!Number.isInteger(c) || c < 10 || c > 2000) return j({ ok: false, error: 'الحد اليومي بين 10 و2000 رسالة' }, 400); await D.setMeta(env, 'wa_daily_cap', String(c)); }
+    if (b.portalUrl != null) { const u = String(b.portalUrl).trim(); if (!/^https:\/\/[^\s]{4,200}$/.test(u)) return j({ ok: false, error: 'رابط البوابة يجب أن يبدأ بـ https://' }, 400); await D.setMeta(env, 'wa_portal_url', u); }
+    settingsCache = null;
+    return j({ ok: true, settings: await settings(env, true) });
+  }
+  if (act === 'token') {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const token = 'moodwa_' + [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
+    await D.setMeta(env, 'wa_token_hash', await sha(token));
+    return j({ ok: true, token });
+  }
+  if (act === 'retry' || act === 'cancel') {
+    const id = String(b.id || '').slice(0, 80);
+    const r = act === 'retry'
+      ? await env.DB.prepare(`UPDATE wa_outbox SET status='pending',attempts=0,next_at=?,error='',created_at=CASE WHEN created_at<? THEN ? ELSE created_at END,updated_at=? WHERE id=? AND status IN ('failed','no_number','no_whatsapp','expired','retry','cancelled','optout')`).bind(t, t - EXPIRE_MS + 3600e3, t, t, id).run()
+      : await env.DB.prepare(`UPDATE wa_outbox SET status='cancelled',error='أُلغيت من الإدارة',updated_at=? WHERE id=? AND status IN ('pending','retry','no_number')`).bind(t, id).run();
+    if (!r.meta?.changes) return j({ ok: false, error: 'لا يمكن تنفيذ الإجراء على هذه الرسالة في حالتها الحالية' }, 409);
+    return j({ ok: true });
+  }
+  if (act === 'retryAll') {
+    const r = await env.DB.prepare(`UPDATE wa_outbox SET status='pending',attempts=0,next_at=?,error='',updated_at=? WHERE status IN ('failed','expired') AND created_at>?`).bind(t, t, t - 7 * 86400000).run();
+    return j({ ok: true, count: r.meta?.changes || 0 });
+  }
+  if (act === 'test') {
+    const local = D.localMobile(b.number);
+    if (!local) return j({ ok: false, error: 'أدخل رقم جوال صحيحاً مثل 0599123456' }, 400);
+    const text = String(b.text || '').trim() || 'رسالة تجريبية من نظام الإشعارات الآلي لإدارة مخيم أبو عريبان ✅';
+    const cands = /^5[69]/.test(local) ? ['970' + local, '972' + local] : ['972' + local];
+    await env.DB.prepare(`INSERT INTO wa_outbox(id,dedupe_key,kind,candidates_json,text,status,next_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`)
+      .bind(crypto.randomUUID(), 'test:' + crypto.randomUUID(), 'test', JSON.stringify(cands), text.slice(0, 2000), 'pending', t, String(auth.username || 'admin'), t, t).run();
+    return j({ ok: true });
+  }
+  return j({ ok: false, error: 'إجراء غير معروف' }, 400);
+}
+
+/* ---------- الموجّه ---------- */
+export async function waRoute(request, env, url) {
+  const p = url.pathname;
+  if (!p.startsWith('/wa-bot/') && !p.startsWith('/wa/admin')) return null;
+  if (p.startsWith('/wa-bot/')) {
+    if (request.method !== 'POST') return j({ ok: false, error: 'method' }, 405);
+    await D.ensureSchema(env); await waSchema(env);
+    if (!(await botAuth(request, env))) return j({ ok: false, error: 'رمز ربط البوت غير صحيح. أنشئ رمزاً جديداً من صفحة واتساب الآلي في MOOD.', code: 'BOT_AUTH' }, 401);
+    if (p === '/wa-bot/heartbeat') return heartbeat(request, env);
+    if (p === '/wa-bot/claim') return claim(request, env);
+    if (p === '/wa-bot/report') return report(request, env);
+    if (p === '/wa-bot/inbound') return inbound(request, env);
+    return j({ ok: false, error: 'not found' }, 404);
+  }
+  const auth = await D.requirePrimaryDevice(request, env);
+  if (!auth.ok) return j({ ok: false, error: auth.error, code: auth.code || 'AUTH' }, auth.code === 'READ_ONLY' ? 403 : 401);
+  if (p === '/wa/admin/status' && request.method === 'GET') return adminStatus(request, env);
+  if (p === '/wa/admin/action' && request.method === 'POST') return adminAction(request, env, auth);
+  return j({ ok: false, error: 'not found' }, 404);
+}
