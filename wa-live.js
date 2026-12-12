@@ -48,7 +48,7 @@ const baileys = async () => {
 
 let resvgReady = null, assetCache = null;
 export async function renderReceipt(env, media) {
-  const [{ initWasm, Resvg }, { fundReceiptSvg }] = await Promise.all([import('@resvg/resvg-wasm'), import('./wa-receipt.js')]);
+  const [{ initWasm, Resvg }, { mediaSvg }] = await Promise.all([import('@resvg/resvg-wasm'), import('./wa-receipt.js')]);
   if (!resvgReady) resvgReady = (async () => {
     const wasm = (await import('@resvg/resvg-wasm/index_bg.wasm')).default;
     await initWasm(wasm);
@@ -58,7 +58,7 @@ export async function renderReceipt(env, media) {
   assetCache ||= await Promise.all([asset('/assets/wa/plex-400.ttf'), asset('/assets/wa/plex-700.ttf'), asset('/assets/wa/receipt-logo.png')]).catch(e => { assetCache = null; throw e; });
   const [f4, f7, logo] = assetCache;
   const logoUrl = logo.length > 100 ? 'data:image/png;base64,' + Buffer.from(logo).toString('base64') : '';
-  const r = new Resvg(fundReceiptSvg(media, logoUrl), { font: { fontBuffers: [f4, f7], loadSystemFonts: false, defaultFontFamily: 'IBM Plex Sans Arabic' }, fitTo: { mode: 'width', value: 1080 } });
+  const r = new Resvg(mediaSvg(media, logoUrl), { font: { fontBuffers: [f4, f7], loadSystemFonts: false, defaultFontFamily: 'IBM Plex Sans Arabic' }, fitTo: { mode: 'width', value: 1080 } });
   const png = r.render().asPng();
   r.free?.();
   return png;
@@ -285,7 +285,7 @@ export class WaLiveBase extends DurableObject {
     }
     if (!target) return { id: item.id, ok: false, noWhatsapp: true, notOnWhatsapp };
     // الصورة تُجهَّز بالتوازي مع مؤشر «يكتب…» بدل انتظار متتابع
-    const imgP = item.media?.type === 'fund_receipt' ? this.receipt(item.media).catch(e => { console.log('wa-live receipt', String(e?.message || e)); return null; }) : Promise.resolve(null);
+    const imgP = item.media?.type ? this.receipt(item.media).catch(e => { console.log('wa-live receipt', String(e?.message || e)); return null; }) : Promise.resolve(null);
     await sock.sendPresenceUpdate('composing', target.jid).catch(() => {});
     const [img] = await Promise.all([imgP, sleep(rand(700, 1300))]);
     let sent;

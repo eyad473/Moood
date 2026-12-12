@@ -112,41 +112,48 @@ async function cancelByKey(env, key, why) {
   try { await waSchema(env); await env.DB.prepare(`UPDATE wa_outbox SET status='cancelled',error=?,updated_at=? WHERE dedupe_key=? AND status IN ('pending','retry','no_number')`).bind(why, t0(), key).run(); } catch {}
 }
 
-const sign = () => `\n\nإدارة مخيم أبو عريبان`;
+const sign = () => '\n\nمع خالص التحية والتقدير،\n*إدارة مخيم أبو عريبان*';
+const hello = 'السلام عليكم ورحمة الله وبركاته،\n\n';
 // لا روابط في رسائل واتساب: تُزال أيضاً من الرسائل القديمة المنتظرة في الصندوق
 const noLinks = t => String(t || '').replace(/\n*[^\n]*:\s*https?:\/\/\S+/g, '').replace(/https?:\/\/\S+/g, '').replace(/\n{3,}/g, '\n\n').trim();
+const issued = () => arDateTime.format(new Date(t0()));
 
 export async function waSupportCreated(env, r) {
-  const s = await settings(env);
   return enqueue(env, {
     kind: 'support_created', key: 'support_created:' + r.ticketNo, familyId: r.familyId, familyName: r.familyName,
-    text: `السلام عليكم ورحمة الله وبركاته،\nتم استلام طلبكم لدى إدارة مخيم أبو عريبان.\n\nرقم الطلب: *${r.ticketNo}*\nنوع الطلب: ${r.requestType}\nالموضوع: ${r.subject}\n\nسنوافيكم بالرد على هذا الرقم فور مراجعة الطلب. احتفظوا برقم الطلب للمتابعة، ويمكنكم إرساله هنا في أي وقت لمعرفة حالته.` + sign()
+    text: hello + 'تُفيدكم إدارة مخيم أبو عريبان بأنه قد تم استلام طلبكم وتسجيله رسمياً لدى الإدارة، وسيُحال إلى المختصين للمراجعة والمعالجة حسب الأصول.\n\n' +
+      '*بيانات الطلب*\n' + '▪️ رقم المتابعة: *' + r.ticketNo + '*\n▪️ نوع الطلب: ' + r.requestType + '\n▪️ الموضوع: ' + r.subject + '\n\n' +
+      'ستصلكم إفادة الإدارة على هذا الرقم فور البت في الطلب. يُرجى الاحتفاظ برقم المتابعة، ويمكنكم إرساله هنا في أي وقت للاستعلام عن حالة الطلب.' + sign()
   });
 }
 export async function waSupportReply(env, r, actor) {
-  const s = await settings(env);
-  const head = r.status === 'تم الحل' ? 'تمت معالجة طلبكم' : r.status === 'مرفوض' ? 'نعتذر عن قبول طلبكم' : 'ورد رد من الإدارة على طلبكم';
+  const head = r.status === 'تم الحل' ? 'تُفيدكم إدارة مخيم أبو عريبان بأنه قد تمت دراسة طلبكم ومعالجته، وفيما يلي إفادة الإدارة:'
+    : r.status === 'مرفوض' ? 'تُفيدكم إدارة مخيم أبو عريبان بأنه قد تمت دراسة طلبكم، ونعتذر عن عدم إمكانية قبوله للأسباب الموضحة أدناه:'
+    : 'تُفيدكم إدارة مخيم أبو عريبان بورود رد رسمي على طلبكم، وفيما يلي نصه:';
+  const text = hello + head + '\n\n' + '▪️ رقم المتابعة: *' + r.ticketNo + '*' + (r.subject ? '\n▪️ الموضوع: ' + r.subject : '') + '\n▪️ حالة الطلب: *' + r.status + '*' +
+    (r.staffReply ? '\n\n*رد الإدارة:*\n' + r.staffReply : '') + (r.resolution ? '\n\n*الإجراء المتخذ:*\n' + r.resolution : '') +
+    '\n\nمرفق صورة رسمية من الطلب والرد للاحتفاظ بها والرجوع إليها عند الحاجة.' + sign();
   return enqueue(env, {
-    kind: 'support_reply', key: `support_reply:${r.ticketNo}:${r.updatedAt}`, familyId: r.familyId, familyName: r.familyName, actor,
-    text: `السلام عليكم ورحمة الله،\n${head} رقم *${r.ticketNo}*${r.subject ? ` («${r.subject}»)` : ''}.\n\n${r.staffReply ? '*رد الإدارة:*\n' + r.staffReply : ''}${r.status === 'تم الحل' && r.resolution ? `\n\n*الإجراء المتخذ:*\n${r.resolution}` : ''}\n\nحالة الطلب: *${r.status}*` + sign()
+    kind: 'support_reply', key: 'support_reply:' + r.ticketNo + ':' + r.updatedAt, familyId: r.familyId, familyName: r.familyName, actor, text,
+    media: { type: 'support_ticket', ticketNo: String(r.ticketNo || ''), status: r.status || '', requestType: r.requestType || '', familyName: r.familyName || '',
+      subject: r.subject || '', message: r.message || '', requestedChanges: r.requestedChanges || '', staffReply: r.staffReply || '', resolution: r.resolution || '',
+      createdLabel: r.createdAt ? dayLabel(r.createdAt) : '', issued: issued() }
   });
 }
 export async function waFundPayment(env, p) {
   // p: {id, familyId, familyName, month, amountAgorot, paidAgorot, requiredAgorot, createdAt, actor}
-  const s = await settings(env);
-  const remaining = Math.max(0, (p.requiredAgorot || 0) - (p.paidAgorot || 0));
-  const statusLabel = remaining === 0 ? 'مسددة بالكامل' : 'مسددة جزئياً';
-  const text = `السلام عليكم ورحمة الله،\nتم استلام مساهمتكم الشهرية لصندوق مخيم أبو عريبان، شكراً لكم.\n\nالأسرة: ${p.familyName}\nعن شهر: ${monthLabel(p.month)}\nالمبلغ المستلم: *${shekel(p.amountAgorot)}*\nالمدفوع لهذا الشهر: ${shekel(p.paidAgorot)} من ${shekel(p.requiredAgorot)}${remaining ? `\nالمتبقي: ${shekel(remaining)}` : ''}\nحالة الشهر: ${statusLabel}\nرقم الوصل: *${p.id}*\nالتاريخ: ${arDateTime.format(new Date(p.createdAt || t0()))}\n\nمرفق صورة الوصل للاحتفاظ بها.` + sign();
+  const date = arDateTime.format(new Date(p.createdAt || t0()));
+  const text = hello + 'تُفيدكم إدارة مخيم أبو عريبان بأنه قد تم استلام مساهمتكم في صندوق المخيم وقيدها رسمياً، شاكرين لكم حرصكم والتزامكم ودعمكم لخدمات المخيم.\n\n' +
+    '*بيانات الوصل*\n▪️ الأسرة: ' + p.familyName + '\n▪️ عن شهر: ' + monthLabel(p.month) + '\n▪️ المبلغ المستلم: *' + shekel(p.amountAgorot) + '*\n▪️ رقم الوصل: *' + p.id + '*\n▪️ تاريخ الاستلام: ' + date +
+    '\n\nمرفق الوصل الرسمي، يُرجى الاحتفاظ به.' + sign();
   return enqueue(env, {
     kind: 'fund', key: 'fund:' + p.id, familyId: p.familyId, familyName: p.familyName, actor: p.actor, text,
-    media: { type: 'fund_receipt', receiptNo: String(p.id), familyName: p.familyName, month: p.month, monthLabel: monthLabel(p.month),
-      amount: shekel(p.amountAgorot), paid: shekel(p.paidAgorot), required: shekel(p.requiredAgorot), remaining: remaining ? shekel(remaining) : '', statusLabel,
-      date: arDateTime.format(new Date(p.createdAt || t0())), collector: String(p.actor || '').startsWith('kashf:') ? 'كاشف التوزيعات' : String(p.actor || '') === 'palpay_auto' ? 'تحويل PalPay' : 'إدارة الصندوق' }
+    media: { type: 'fund_receipt', receiptNo: String(p.id), familyName: p.familyName, month: p.month, monthLabel: monthLabel(p.month), amount: shekel(p.amountAgorot), date }
   });
 }
 export async function waFundVoided(env, paymentId) { await cancelByKey(env, 'fund:' + paymentId, 'أُلغيت الدفعة قبل إرسال الوصل'); }
 
-/* التوزيع: فقط سجل جديد تم تسليمه حديثاً، حتى لا يرسل الاستيراد أو إعادة المزامنة رسائل قديمة */
+/* التوزيع (فردي أو جماعي): فقط سجل جديد تم تسليمه حديثاً، حتى لا يرسل الاستيراد أو إعادة المزامنة رسائل قديمة */
 export async function waDistributions(env, list) {
   if (!list.length) return;
   const s = await settings(env);
@@ -161,12 +168,17 @@ export async function waDistributions(env, list) {
     const familyId = String(d.familyId || '').trim();
     if (!/^\d{9}$/.test(familyId)) continue;
     const familyName = String(d.familyName || (d.beneficiaryType === 'عائلة' ? d.beneficiaryName : '') || '').trim();
-    const who = d.beneficiaryType && d.beneficiaryType !== 'عائلة' && d.beneficiaryName
-      ? `استفاد ${d.beneficiaryType === 'طفل' ? 'الطفل' : ''} ${d.beneficiaryName} من أسرة ${familyName || 'حضرتكم'}`.replace(/\s+/g, ' ')
-      : `استفادت أسرة ${familyName || d.beneficiaryName || 'حضرتكم'}`;
-    const qty = d.quantity != null && d.quantity !== '' ? `${d.quantity}${d.unit ? ' ' + d.unit : ''}` : '';
-    const text = `السلام عليكم ورحمة الله،\nنفيدكم بأنه ${who} من مساعدة:\n\n*${d.type || 'مساعدة'}*${qty ? `\nالكمية: ${qty}` : ''}\nالتاريخ: ${dayLabel(d.date || delivered)}${d.reference ? `\nرقم المرجع: ${d.reference}` : ''}${d.campaign ? `\nالحملة: ${d.campaign}` : ''}\n\nنسأل الله أن يكون عوناً لكم.` + sign();
-    await enqueue(env, { kind: 'dist', key: 'dist:' + recordId, familyId, familyName, text });
+    const person = d.beneficiaryType && d.beneficiaryType !== 'عائلة' && d.beneficiaryName ? String(d.beneficiaryName).trim() : '';
+    const qty = d.quantity != null && d.quantity !== '' ? d.quantity + (d.unit ? ' ' + d.unit : '') : '';
+    const date = dayLabel(d.date || delivered), aid = String(d.type || 'مساعدة').trim();
+    const text = hello + 'تُفيدكم إدارة مخيم أبو عريبان بأنه قد تم تسليم ' + (person ? (d.beneficiaryType === 'طفل' ? 'الطفل ' : '') + person + ' من أسرة ' + (familyName || 'حضرتكم') : 'أسرتكم الكريمة') +
+      ' مساعدة ضمن توزيعات المخيم، وقد قُيد ذلك رسمياً في سجلات الإدارة.\n\n*بيانات التسليم*\n▪️ نوع المساعدة: *' + aid + '*' +
+      (qty ? '\n▪️ الكمية: ' + qty : '') + '\n▪️ المستفيد: ' + (person || familyName || '—') + '\n▪️ تاريخ التسليم: ' + date +
+      (d.campaign ? '\n▪️ الجهة / الحملة: ' + d.campaign : '') + (d.reference ? '\n▪️ رقم المرجع: ' + d.reference : '') +
+      '\n\nنسأل الله أن يكون عوناً لكم، ونؤكد حرص الإدارة على إيصال المساعدات لمستحقيها بعدالة وشفافية.' + sign();
+    await enqueue(env, { kind: 'dist', key: 'dist:' + recordId, familyId, familyName, text,
+      media: { type: 'dist_notice', aidType: aid, quantity: qty, date, campaign: String(d.campaign || ''), reference: String(d.reference || ''),
+        familyName, beneficiary: person ? (d.beneficiaryType === 'طفل' ? 'الطفل ' : '') + person : familyName, issued: issued() } });
   }
 }
 
