@@ -1320,6 +1320,34 @@ async function ensureSupportSchemaRun(env) {
     try { await env.DB.prepare(`ALTER TABLE support_requests ADD COLUMN ${col}`).run(); }
     catch(e) { if(!/duplicate column/i.test(String(e?.message||e))) throw e; }
   }
+  await supportBackfillLegacy(env);
+}
+// One-time upgrade of requests created before the new inbox: valid statuses, reply/resolution
+// dates and a starting entry in the action log. Guarded by a sync_meta flag; safe to re-run.
+const SUPPORT_LEGACY_STATUS={'قيد المتابعة':'قيد المراجعة','قيد المعالجة':'قيد المراجعة','قيد التنفيذ':'قيد المراجعة','مفتوح':'قيد المراجعة','تمت المراجعة':'قيد المراجعة','تم الاستلام':'قيد المراجعة','مستلم':'قيد المراجعة','تم الرد عليه':'تم الرد','مغلق':'تم الحل','منجز':'تم الحل','مكتمل':'تم الحل','تم':'تم الحل','تمت المعالجة':'تم الحل','محلول':'تم الحل','ملغي':'مرفوض','ملغى':'مرفوض','مرفوضة':'مرفوض'};
+async function supportBackfillLegacy(env){
+  if(await getMeta(env,'support_backfill_v1')==='done') return;
+  const known=["جديد","قيد المراجعة","تم الرد","تم الحل","مرفوض"];
+  const odd=await env.DB.prepare(`SELECT ticket_no,status,staff_reply FROM support_requests WHERE status NOT IN (${known.map(()=>'?').join(',')})`).bind(...known).all();
+  const st=[];
+  for(const r of (odd.results||[])){
+    const raw=String(r.status||'').trim();
+    const to=SUPPORT_LEGACY_STATUS[raw]||(String(r.staff_reply||'').trim()?'تم الرد':raw?'قيد المراجعة':'جديد');
+    st.push(env.DB.prepare(`UPDATE support_requests SET status=? WHERE ticket_no=?`).bind(to,r.ticket_no));
+    st.push(env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),r.ticket_no,'legacy',raw,to,`توحيد الحالة السابقة «${raw||'فارغة'}» إلى «${to}»`,'ترقية الصندوق',now()));
+  }
+  st.push(env.DB.prepare(`UPDATE support_requests SET replied_at=updated_at WHERE replied_at IS NULL AND TRIM(staff_reply)<>''`));
+  st.push(env.DB.prepare(`UPDATE support_requests SET resolved_at=updated_at WHERE resolved_at IS NULL AND status='تم الحل'`));
+  st.push(env.DB.prepare(`UPDATE support_requests SET priority='عادي' WHERE priority IS NULL OR priority NOT IN ('عادي','مهم','عاجل')`));
+  // Requests already handled before the log existed get one entry showing their state at that time.
+  st.push(env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at)
+    SELECT lower(hex(randomblob(16))),r.ticket_no,'legacy','جديد',r.status,
+      CASE WHEN TRIM(r.staff_reply)<>'' THEN 'آخر حالة ورد مسجّلان قبل تحديث الصندوق' ELSE 'آخر حالة مسجّلة قبل تحديث الصندوق' END,
+      'سجل سابق',r.updated_at
+    FROM support_requests r WHERE (r.status<>'جديد' OR TRIM(r.staff_reply)<>'')
+      AND NOT EXISTS (SELECT 1 FROM support_events e WHERE e.ticket_no=r.ticket_no)`));
+  for(let i=0;i<st.length;i+=50) await env.DB.batch(st.slice(i,i+50));
+  await setMeta(env,'support_backfill_v1','done');
 }
 function supportNorm(v) {
   return String(v ?? '').normalize('NFKC')

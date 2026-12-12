@@ -210,7 +210,7 @@ export async function render(root,api){
    S.items=r.items;S.loadedAt=Date.now();
    const nNew=S.items.filter(x=>x.status==='جديد').length;
    if(silent&&!manual&&S.lastNew!=null&&nNew>S.lastNew)toast(plural(nNew-S.lastNew,'وصل طلب دعم جديد','وصل طلبان جديدان','طلبات جديدة','طلباً جديداً'),'ok');
-   S.lastNew=nNew;drawKpis();drawList();
+   S.lastNew=nNew;syncTypes();drawKpis();drawList();
    try{window.__abuSupportSeen?.(S.items.filter(x=>x.status==='جديد').map(x=>String(x.ticketNo)))}catch{}
    if(S.openTicket){const now=S.items.find(x=>x.ticketNo===S.openTicket);if(!now)closeDrawer(true);else if(now.updatedAt!==before&&!dirty())drawAll();else drawHead(now)}
   }catch(e){
@@ -219,6 +219,11 @@ export async function render(root,api){
   }
  }
 
+ function syncTypes(){
+  const all=[...new Set([...TYPES,...S.items.map(x=>x.requestType).filter(Boolean)])];
+  if(all.length===typeSel.options.length-1)return;
+  const v=typeSel.value;typeSel.replaceChildren(...[['','كل الأنواع'],...all.map(t=>[t,t])].map(([val,l])=>{const o=$('option',l);o.value=val;return o}));typeSel.value=v;
+ }
  function drawKpis(){
   const c=s=>S.items.filter(x=>x.status===s).length;
   const items=[['جديد','new','طلبات جديدة','inbox'],['قيد المراجعة','reviewing','قيد المراجعة','eye'],['تم الرد','replied','تم الرد','send'],['تم الحل','approved','تم الحل','check'],['مرفوض','rejected','مرفوضة','ban']];
@@ -512,8 +517,9 @@ export async function render(root,api){
    items.forEach(ev=>{
     const li=$('li');const dot=$('i');dot.style.background=S_COLOR[ev.toStatus]||'#94a3b8';
     const t=$('div',undefined,'fx-grow');
-    const title=ev.action==='created'?ev.summary:ev.fromStatus!==ev.toStatus?`تغيير الحالة: ${ev.fromStatus} ← ${ev.toStatus}`:ev.summary;
-    t.append($('b',title),$('small',[ev.action!=='created'&&ev.fromStatus!==ev.toStatus?ev.summary:'',ev.actor,dt(ev.createdAt)].filter(Boolean).join(' · ')));
+    const plain=ev.action==='created'||ev.action==='legacy'||ev.fromStatus===ev.toStatus;
+    const title=plain?ev.summary:`تغيير الحالة: ${ev.fromStatus} ← ${ev.toStatus}`;
+    t.append($('b',title),$('small',[!plain?ev.summary:ev.action==='legacy'?'الحالة: '+ev.toStatus:'',ev.actor,dt(ev.createdAt)].filter(Boolean).join(' · ')));
     li.append(dot,t);ol.append(li);
    });
    box.replaceChildren(ol);
