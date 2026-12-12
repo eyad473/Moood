@@ -14,7 +14,7 @@ const logger = { level: 'warn', child() { return logger; }, trace() {}, debug() 
 let B = null;
 const baileys = async () => (B ||= await import('baileys'));
 
-let resvgReady = null;
+let resvgReady = null, assetCache = null;
 export async function renderReceipt(env, media) {
   const [{ initWasm, Resvg }, { fundReceiptSvg }] = await Promise.all([import('@resvg/resvg-wasm'), import('./wa-receipt.js')]);
   if (!resvgReady) resvgReady = (async () => {
@@ -23,7 +23,8 @@ export async function renderReceipt(env, media) {
   })().catch(e => { resvgReady = null; throw e; });
   await resvgReady;
   const asset = async p => new Uint8Array(await (await env.ASSETS.fetch('https://assets.local' + p)).arrayBuffer());
-  const [f4, f7, logo] = await Promise.all([asset('/assets/wa/plex-400.ttf'), asset('/assets/wa/plex-700.ttf'), asset('/assets/wa/receipt-logo.png')]);
+  assetCache ||= await Promise.all([asset('/assets/wa/plex-400.ttf'), asset('/assets/wa/plex-700.ttf'), asset('/assets/wa/receipt-logo.png')]).catch(e => { assetCache = null; throw e; });
+  const [f4, f7, logo] = assetCache;
   const logoUrl = logo.length > 100 ? 'data:image/png;base64,' + Buffer.from(logo).toString('base64') : '';
   const r = new Resvg(fundReceiptSvg(media, logoUrl), { font: { fontBuffers: [f4, f7], loadSystemFonts: false, defaultFontFamily: 'IBM Plex Sans Arabic' }, fitTo: { mode: 'width', value: 1080 } });
   const png = r.render().asPng();
@@ -169,9 +170,9 @@ export class WaLiveBase extends DurableObject {
     const r = await waBotCall(this.env, '/wa-bot/inbound', { from: number, text, name: m.pushName || '' });
     if (r.reply && this.sock) {
       this.repliedTo.set(number, Date.now());
-      await sleep(rand(1500, 3500));
+      await sock.readMessages?.([m.key]).catch(() => {});
       await sock.sendPresenceUpdate('composing', m.key.remoteJid).catch(() => {});
-      await sleep(rand(1200, 2500));
+      await sleep(rand(600, 1200));
       await sock.sendMessage(m.key.remoteJid, { text: r.reply }, { quoted: m });
     }
   }
@@ -205,26 +206,68 @@ export class WaLiveBase extends DurableObject {
     if (!r.ok) throw new Error('render ' + r.status);
     return new Uint8Array(await r.arrayBuffer());
   }
+  // نتيجة التحقق من الرقم تُحفظ مؤقتاً فلا يتكرر السؤال عنه في كل رسالة
+  async resolve(n) {
+    this.waCache ||= new Map();
+    const c = this.waCache.get(n);
+    if (c && Date.now() - c.at < 6 * 3600e3) return c.jid;
+    const res = await this.sock.onWhatsApp(n).catch(() => null);
+    if (res === null) throw new Error('تعذر التحقق من الرقم الآن');
+    const jid = res?.find(x => x.exists)?.jid || '';
+    this.waCache.set(n, { jid, at: Date.now() });
+    return jid;
+  }
+  // حذف جلسات التشفير المحفوظة لرقم معيّن (رقم الهاتف وما يقابله من معرّف LID) لتُبنى من جديد
+  async resetSessions(jids) {
+    const users = new Set();
+    for (const j of jids) {
+      const u = String(j || '').split('@')[0].split(':')[0];
+      if (u) users.add(u);
+      try {
+        if (String(j).endsWith('@s.whatsapp.net')) { const lid = await this.sock?.signalRepository?.lidMapping?.getLIDForPN?.(j); if (lid) users.add(String(lid).split('@')[0].split(':')[0]); }
+      } catch {}
+    }
+    let n = 0;
+    for (const u of users) {
+      const found = await this.ctx.storage.list({ prefix: `k:session:${u}` });
+      const ks = [...found.keys()].filter(k => { const rest = k.slice(`k:session:${u}`.length); return rest === '' || /^[._:]/.test(rest); });
+      for (let i = 0; i < ks.length; i += 128) await this.ctx.storage.delete(ks.slice(i, i + 128));
+      n += ks.length;
+    }
+    return n;
+  }
+  async deliver(jid, item, img) {
+    const sock = this.sock;
+    return img
+      ? sock.sendMessage(jid, { image: Buffer.from(img), caption: item.text, mimetype: 'image/png' }, { upload: (p, o) => this.upload(p, o) })
+      : sock.sendMessage(jid, { text: item.text });
+  }
   async sendOne(item) {
     const sock = this.sock;
     const notOnWhatsapp = [];
     let target = null;
     for (const n of item.candidates) {
-      const res = await sock.onWhatsApp(n).catch(() => null);
-      if (res === null) throw new Error('تعذر التحقق من الرقم الآن');
-      const hit = res?.find(x => x.exists);
-      if (hit) { target = { number: n, jid: hit.jid }; break; }
+      const jid = await this.resolve(n);
+      if (jid) { target = { number: n, jid }; break; }
       notOnWhatsapp.push(n);
-      await sleep(rand(700, 1500));
     }
     if (!target) return { id: item.id, ok: false, noWhatsapp: true, notOnWhatsapp };
+    // الصورة تُجهَّز بالتوازي مع مؤشر «يكتب…» بدل انتظار متتابع
+    const imgP = item.media?.type === 'fund_receipt' ? this.receipt(item.media).catch(e => { console.log('wa-live receipt', String(e?.message || e)); return null; }) : Promise.resolve(null);
     await sock.sendPresenceUpdate('composing', target.jid).catch(() => {});
-    await sleep(rand(1800, 4000));
-    let img = null;
-    if (item.media?.type === 'fund_receipt') img = await this.receipt(item.media).catch(e => { console.log('wa-live receipt', String(e?.message || e)); return null; });
-    const sent = img
-      ? await sock.sendMessage(target.jid, { image: Buffer.from(img), caption: item.text, mimetype: 'image/png' }, { upload: (p, o) => this.upload(p, o) })
-      : await sock.sendMessage(target.jid, { text: item.text });
+    const [img] = await Promise.all([imgP, sleep(rand(700, 1300))]);
+    let sent;
+    try { sent = await this.deliver(target.jid, item, img); }
+    catch (e) {
+      const failed = e?.data?.failed || [];
+      if (!/encrypt/i.test(String(e?.message)) ) throw e;
+      // فشل التشفير غالباً سببه جلسة قديمة أو ناقصة مع أجهزة المستلم: نحذفها ونعيد المحاولة فوراً
+      const cause = e?.data?.firstCause || '';
+      console.log('wa-live encrypt failed', target.jid, cause, JSON.stringify(failed).slice(0, 500));
+      await this.resetSessions([target.jid, ...failed.map(f => f.jid)]);
+      try { sent = await this.deliver(target.jid, item, img); }
+      catch (e2) { throw new Error(`تعذر تشفير الرسالة للمستلم${cause ? ' (' + String(cause).slice(0, 160) + ')' : ''}`); }
+    }
     await sock.sendPresenceUpdate('paused', target.jid).catch(() => {});
     return { id: item.id, ok: true, sentTo: target.number, messageId: sent?.key?.id || '', notOnWhatsapp };
   }
@@ -233,18 +276,23 @@ export class WaLiveBase extends DurableObject {
     this.sending = true;
     try {
       this.prepare();
-      const r = await waBotCall(this.env, '/wa-bot/claim', {});
-      for (const item of r.items || []) {
-        let result;
-        if (this.S.state !== 'open' || !this.sock) result = { id: item.id, ok: false, error: 'انقطع اتصال واتساب' };
-        else {
-          // تباعد بين الرسائل يشبه الاستخدام الطبيعي ويقلل خطر الحظر
-          const need = rand(9000, 20000), gap = Date.now() - this.lastSend;
-          if (gap < need) await sleep(need - gap);
-          try { result = await this.sendOne(item); } catch (e) { result = { id: item.id, ok: false, error: String(e?.message || e).slice(0, 250) }; }
-          this.lastSend = Date.now();
+      // يكمل حتى يفرغ الصندوق، ثم ينتظر إيقاظاً جديداً أو الدورة التالية
+      for (let round = 0; round < 40; round++) {
+        const r = await waBotCall(this.env, '/wa-bot/claim', {});
+        const items = r.items || [];
+        if (!items.length) break;
+        for (const item of items) {
+          let result;
+          if (this.S.state !== 'open' || !this.sock) result = { id: item.id, ok: false, error: 'انقطع اتصال واتساب' };
+          else {
+            // تباعد قصير بين الرسائل المتتالية فقط (الرسالة الأولى تُرسل فوراً)
+            const gap = Date.now() - this.lastSend, need = rand(2500, 5000);
+            if (gap < need) await sleep(need - gap);
+            try { result = await this.sendOne(item); } catch (e) { result = { id: item.id, ok: false, error: String(e?.message || e).slice(0, 280) }; }
+            this.lastSend = Date.now();
+          }
+          await waBotCall(this.env, '/wa-bot/report', result).catch(e => console.log('wa-live report', String(e?.message || e)));
         }
-        await waBotCall(this.env, '/wa-bot/report', result).catch(e => console.log('wa-live report', String(e?.message || e)));
       }
     } catch (e) { console.log('wa-live cycle', String(e?.message || e)); }
     finally { this.sending = false; }
@@ -275,6 +323,10 @@ export class WaLiveBase extends DurableObject {
       await st.setAlarm(Date.now() + TICK_MS);
       for (let i = 0; i < 24 && !['qr', 'open', 'error'].includes(this.S.state); i++) await sleep(500);
       return Response.json({ ok: true, state: this.S.state, error: this.S.error });
+    }
+    if (p === '/kick') {
+      this.ctx.waitUntil(this.tick().catch(e => console.log('wa-live kick', String(e?.message || e))));
+      return Response.json({ ok: true });
     }
     if (p === '/render' && request.method === 'POST') {
       const png = await renderReceipt(this.env, await request.json());

@@ -112,9 +112,8 @@ export async function render(root,api){
   const extra=$('div',undefined,'wa-extra');
   const ar=$('label',undefined,'wa-toggle sm');const arc=$('input','','',{type:'checkbox',role:'switch'});arc.checked=s.autoReply;arc.onchange=()=>saveSettings({autoReply:arc.checked});const art=$('span');art.append($('b','الرد الآلي على الرسائل الواردة'),$('small','حالة الطلب عند إرسال رقمه، وتعريف بالخدمة مرة كل 12 ساعة'));ar.append(arc,art);
   const cap=$('label',undefined,'wa-field');cap.append($('span','الحد اليومي للرسائل'));const capI=$('input','','fx-input',{type:'number',min:'10',max:'2000',value:String(s.dailyCap)});capI.onchange=()=>saveSettings({dailyCap:Number(capI.value)});cap.append(capI);
-  const url=$('label',undefined,'wa-field wide');url.append($('span','رابط بوابة الأهالي في الرسائل'));const urlI=$('input','','fx-input',{type:'url',value:s.portalUrl,dir:'ltr'});urlI.onchange=()=>saveSettings({portalUrl:urlI.value});url.append(urlI);
   const pause=btn(s.paused?'استئناف الإرسال':'إيقاف الإرسال مؤقتاً',s.paused?'primary sm':'danger-soft sm',()=>saveSettings({paused:!s.paused}),s.paused?'check':'ban');
-  extra.append(ar,cap,url,pause);
+  extra.append(ar,cap,pause);
   conf.replaceChildren(h,grid,extra);
   if(S.d.cloud&&setup.hidden){const adv=btn('متقدم: تشغيل البوت على جهاز خاص','link sm',()=>{setup.dataset.force='1';drawSetup();setup.scrollIntoView({behavior:'smooth'})},'key');adv.classList.add('wa-adv');conf.append(adv)}
  }
