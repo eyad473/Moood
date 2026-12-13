@@ -85,7 +85,7 @@ export class WaLiveBase extends DurableObject {
     this.lastBeat = Date.now();
     this.prepare();
     try {
-      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-5' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud', restriction: await this.restriction() });
+      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-6' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud', restriction: await this.restriction() });
       this.paused = !!r.paused;
     } catch (e) { console.log('wa-live beat', String(e?.message || e)); }
   }
@@ -279,7 +279,7 @@ export class WaLiveBase extends DurableObject {
   async resolve(n) {
     this.waCache ||= new Map();
     const c = this.waCache.get(n);
-    if (c && Date.now() - c.at < 6 * 3600e3) return c.jid;
+    if (c && Date.now() - c.at < 24 * 3600e3) return c.jid;
     const res = await this.sock.onWhatsApp(n).catch(() => null);
     if (res === null) throw new Error('تعذر التحقق من الرقم الآن');
     const jid = res?.find(x => x.exists)?.jid || '';
@@ -325,7 +325,9 @@ export class WaLiveBase extends DurableObject {
     let imgError = '';
     const imgP = item.media?.type ? this.receipt(item.media).catch(e => { imgError = String(e?.message || e).slice(0, 400); console.log('wa-live receipt', imgError); return null; }) : Promise.resolve(null);
     await sock.sendPresenceUpdate('composing', target.jid).catch(() => {});
-    const [img] = await Promise.all([imgP, sleep(rand(700, 1300))]);
+    // مدة «يكتب…» تتناسب مع طول الرسالة مثل الإنسان (مع سقف حتى لا يبطؤ الإرسال)
+    const typing = rand(1200, 2200) + Math.min(String(item.text || '').length * rand(8, 14), 4000) + (item.newChat ? rand(800, 2000) : 0);
+    const [img] = await Promise.all([imgP, sleep(typing)]);
     let sent;
     try { sent = await this.deliver(target.jid, item, img); }
     catch (e) {
@@ -356,8 +358,14 @@ export class WaLiveBase extends DurableObject {
           if (this.S.state !== 'open' || !this.sock) result = { id: item.id, ok: false, error: 'انقطع اتصال واتساب' };
           else {
             // تباعد قصير بين الرسائل المتتالية فقط (الرسالة الأولى تُرسل فوراً)
-            const gap = Date.now() - this.lastSend, need = rand(2500, 5000);
-            if (gap < need) await sleep(need - gap);
+            // تباعد بشري متغير، واستراحة أطول بعد كل دفعة من الرسائل
+            this.burst = (this.burst || 0) + 1;
+            if (!this.burstMax) this.burstMax = rand(6, 10);
+            let need = rand(3500, 8000);
+            if (this.burst > this.burstMax) { need = rand(20e3, 45e3); this.burst = 1; this.burstMax = rand(6, 10); }
+            const gap = Date.now() - this.lastSend;
+            if (gap > 120e3) this.burst = 1;
+            else if (gap < need) await sleep(need - gap);
             try { result = await this.sendOne(item); } catch (e) { result = { id: item.id, ok: false, error: String(e?.message || e).slice(0, 280) }; }
             this.lastSend = Date.now();
           }

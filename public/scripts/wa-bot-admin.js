@@ -120,8 +120,11 @@ export async function render(root,api){
   const ar=$('label',undefined,'wa-toggle sm');const arc=$('input','','',{type:'checkbox',role:'switch'});arc.checked=s.autoReply;arc.onchange=()=>saveSettings({autoReply:arc.checked});const art=$('span');art.append($('b','الرد الآلي على الرسائل الواردة'),$('small','حالة الطلب عند إرسال رقمه، وتعريف بالخدمة مرة كل 12 ساعة'));ar.append(arc,art);
   const cap=$('label',undefined,'wa-field');cap.append($('span','الحد اليومي للرسائل'));const capI=$('input','','fx-input',{type:'number',min:'10',max:'2000',value:String(s.dailyCap)});capI.onchange=()=>saveSettings({dailyCap:Number(capI.value)});cap.append(capI);
   const pause=btn(s.paused?'استئناف الإرسال':'إيقاف الإرسال مؤقتاً',s.paused?'primary sm':'danger-soft sm',()=>saveSettings({paused:!s.paused}),s.paused?'check':'ban');
-  extra.append(ar,cap,pause);
-  conf.replaceChildren(h,grid,extra);
+  const nc=$('label',undefined,'wa-field');nc.append($('span','حد المحادثات الجديدة يومياً'));const ncI=$('input','','fx-input',{type:'number',min:'1',max:'200',value:String(s.newChatCap||15)});ncI.onchange=()=>saveSettings({newChatCap:Number(ncI.value)});nc.append(ncI);
+  extra.append(ar,cap,nc,pause);
+  const n=S.d.newChats||{};
+  const note=$('p',`إرسال بأسلوب بشري: الأسر التي سبق أن تواصلت مع رقم المخيم تصلها الرسائل فوراً. أما المحادثات الجديدة فتُرسل واحدة كل دقيقة إلى دقيقتين ونصف، بحد ${s.newChatCap||15} يومياً، ولا تُبدأ بين 10 مساءً و8 صباحاً. اليوم: ${n.count||0} محادثة جديدة.`,'fx-muted sm');
+  conf.replaceChildren(h,grid,extra,note);
   if(S.d.cloud&&setup.hidden){const adv=btn('متقدم: تشغيل البوت على جهاز خاص','link sm',()=>{setup.dataset.force='1';drawSetup();setup.scrollIntoView({behavior:'smooth'})},'key');adv.classList.add('wa-adv');conf.append(adv)}
  }
  async function saveSettings(patch){
