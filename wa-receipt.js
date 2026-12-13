@@ -111,7 +111,7 @@ export function distNoticeSvg(m, logo) {
     dh += 30;
   }
   const H = 630 + card.h + dh + 40 + 150;
-  return frame(H, { subtitle: 'إدارة المخيم · إشعار استلام مساعدة', date: m.issued, pillValue: m.reference ? '#' + m.reference : '', pillLabel: 'رقم المرجع', logo },
+  return frame(H, { subtitle: 'إدارة المخيم · إشعار استلام مساعدة', date: m.issued ? 'صدر في ' + m.issued : '', pillValue: m.reference ? '#' + m.reference : '', pillLabel: 'رقم المرجع', logo },
     heroCard(350, 'نوع المساعدة', m.aidType || 'مساعدة', 'تم التسليم', 'إدارة المخيم', C.ok) + card.svg + extra +
     ct(W / 2, H - 130, 24, 400, C.muted, 'نسأل الله أن يكون عوناً لكم · يُرجى الاحتفاظ بهذا الإشعار'));
 }
@@ -163,7 +163,7 @@ ${rt(x + cw - 30, y + 50, 22, 500, C.muted, k)}${rt(x + cw - 30, y + 98, fitSize
     for (const l of b.lines) { if (l) body += rt(ix, ly, 30, 400, C.ink, l); ly += LH; }
     yy += bh;
   }
-  return frame(H, { subtitle: 'إدارة المخيم · طلب دعم فني', date: m.issued, pillValue: '#' + (m.ticketNo || ''), pillLabel: 'رقم المتابعة', logo }, body);
+  return frame(H, { subtitle: 'إدارة المخيم · طلب دعم فني', date: m.issued ? 'صدر في ' + m.issued : '', pillValue: '#' + (m.ticketNo || ''), pillLabel: 'رقم المتابعة', logo }, body);
 }
 
 export function mediaSvg(m, logo) {
