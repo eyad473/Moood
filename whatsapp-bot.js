@@ -61,6 +61,10 @@ export function waSchema(env) {
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_number ON wa_inbound(number,created_at DESC)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_created ON wa_inbound(created_at DESC)`)
     ]);
+    // ردّ واتساب بعد الإرسال: 2 وصلت للخادم، 3 وصلت لجهاز المستلم، 4 قُرئت، -1 رفضها واتساب
+    for (const col of ['ack INTEGER NOT NULL DEFAULT 0', 'ack_at INTEGER', "ack_error TEXT NOT NULL DEFAULT ''"])
+      await env.DB.prepare('ALTER TABLE wa_outbox ADD COLUMN ' + col).run().catch(() => {});
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_wa_outbox_msgid ON wa_outbox(wa_message_id)').run();
   })().catch(e => { schemaP = null; throw e; });
   return schemaP;
 }
@@ -202,6 +206,11 @@ async function heartbeat(request, env) {
   const state = { state: String(b.state || '').slice(0, 30), me: String(b.me || '').replace(/\D/g, '').slice(0, 20), name: String(b.name || '').slice(0, 80),
     qr: typeof b.qr === 'string' && b.qr.length < 60000 && /^data:image\/(png|svg\+xml);base64,/.test(b.qr) ? b.qr : '', version: String(b.version || '').slice(0, 20),
     host: String(b.host || '').slice(0, 60), mode: b.mode === 'cloud' ? 'cloud' : 'device', at: t0(), error: String(b.error || '').slice(0, 300) };
+  if (b.restriction && typeof b.restriction === 'object') {
+    const r = b.restriction, until = Number(r.until) || 0;
+    state.restriction = { active: !!r.active, until, checkedAt: t0(), cap: String(r.cap || '').slice(0, 300) };
+    await D.setMeta(env, 'wa_restricted_until', String(r.active ? Math.max(until, t0() + 3600e3) : 0));
+  } else { try { const prev = await botState(env); if (prev.restriction) state.restriction = prev.restriction; } catch {} }
   await D.setMeta(env, 'wa_bot_state', JSON.stringify(state));
   const s = await settings(env);
   return j({ ok: true, paused: s.paused, pollMs: 15000 });
@@ -225,6 +234,14 @@ async function claim(request, env) {
     WHERE status IN ('pending','retry') AND next_at<=? AND kind IN (${enabled.map(() => '?').join(',')}) ORDER BY created_at LIMIT ?`).bind(t, ...enabled, limit).all()).results || [];
   const items = [];
   const opt = new Set(((await env.DB.prepare(`SELECT number FROM wa_optout`).all()).results || []).map(x => x.number));
+  // أثناء تقييد واتساب للرقم: لا نبدأ محادثات جديدة (كل محاولة تزيد التقييد)، ونراسل فقط من سبق أن تواصل معنا
+  const restrictedUntil = Number(await D.getMeta(env, 'wa_restricted_until')) || 0;
+  let known = null;
+  if (restrictedUntil > t) {
+    known = new Set();
+    for (const x of ((await env.DB.prepare(`SELECT DISTINCT number FROM wa_inbound`).all()).results || [])) known.add(String(x.number));
+    for (const x of ((await env.DB.prepare(`SELECT DISTINCT sent_to FROM wa_outbox WHERE ack>=3 AND sent_to<>''`).all()).results || [])) known.add(String(x.sent_to));
+  }
   for (const r of rows) {
     const lock = await env.DB.prepare(`UPDATE wa_outbox SET status='sending',locked_until=?,attempts=attempts+1,updated_at=? WHERE id=? AND status IN ('pending','retry')`).bind(t + 5 * 60e3, t, r.id).run();
     if (!lock.meta?.changes) continue;
@@ -236,6 +253,15 @@ async function claim(request, env) {
     if (!cands.length) {
       await env.DB.prepare(`UPDATE wa_outbox SET status=?,error=?,locked_until=0,updated_at=? WHERE id=?`).bind(had ? 'optout' : 'no_number', had ? 'الأسرة أوقفت الإشعارات بإرسال «إيقاف»' : 'لا يوجد رقم جوال صالح للأسرة', t, r.id).run();
       continue;
+    }
+    if (known) {
+      const ok = cands.filter(n => known.has(n));
+      if (!ok.length) {
+        await env.DB.prepare(`UPDATE wa_outbox SET status='retry',attempts=MAX(0,attempts-1),next_at=?,locked_until=0,error=?,updated_at=? WHERE id=?`)
+          .bind(restrictedUntil, 'مؤجلة: واتساب يقيّد رقم المخيم مؤقتاً من بدء محادثات جديدة، وتُرسل تلقائياً بعد رفع التقييد', t, r.id).run();
+        continue;
+      }
+      cands = ok;
     }
     let media = null; try { media = r.media_json ? JSON.parse(r.media_json) : null; } catch {}
     items.push({ id: r.id, kind: r.kind, familyName: r.family_name, candidates: cands, text: noLinks(r.text), media });
@@ -265,7 +291,7 @@ async function report(request, env) {
     } catch (e) { console.log('wa learn failed', String(e?.message || e)); }
   }
   if (b.ok) {
-    await env.DB.prepare(`UPDATE wa_outbox SET status='sent',sent_to=?,sent_at=?,wa_message_id=?,error=?,locked_until=0,updated_at=? WHERE id=?`)
+    await env.DB.prepare(`UPDATE wa_outbox SET status='sent',ack=0,ack_error='',sent_to=?,sent_at=?,wa_message_id=?,error=?,locked_until=0,updated_at=? WHERE id=?`)
       .bind(String(b.sentTo || '').replace(/\D/g, ''), t, String(b.messageId || '').slice(0, 120), b.imgError ? 'أُرسلت دون صورة: ' + String(b.imgError).slice(0, 400) : '', t, id).run();
   } else if (b.noWhatsapp) {
     await env.DB.prepare(`UPDATE wa_outbox SET status='no_whatsapp',error=?,locked_until=0,updated_at=? WHERE id=?`).bind('لا يوجد حساب واتساب على أرقام الأسرة', t, id).run();
@@ -278,9 +304,34 @@ async function report(request, env) {
   return j({ ok: true });
 }
 
+const ACK_ERRORS = {
+  '463': 'رفض واتساب الرسالة: رقم المخيم مقيّد مؤقتاً من بدء محادثات جديدة مع من لم يراسله من قبل (حماية واتساب من الرسائل الجماعية)',
+  '479': 'رفض خادم واتساب الرسالة (479): غالباً جلسة قديمة مع أجهزة المستلم'
+};
+async function ack(request, env) {
+  await waSchema(env);
+  let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
+  const t = t0(), list = (Array.isArray(b.acks) ? b.acks : []).slice(0, 200), st = [];
+  let restricted = false;
+  for (const a of list) {
+    const id = String(a.id || '').slice(0, 120), status = Number(a.status), code = String(a.error || '').slice(0, 40);
+    if (!id || !Number.isFinite(status)) continue;
+    if (status === 0) {
+      if (code === '463') restricted = true;
+      const msg = ACK_ERRORS[code] || ('رفض واتساب الرسالة' + (code ? ' (رمز ' + code + ')' : ''));
+      st.push(env.DB.prepare(`UPDATE wa_outbox SET status='failed',ack=-1,ack_at=?,ack_error=?,error=?,updated_at=? WHERE wa_message_id=?`).bind(t, code, msg, t, id));
+    } else if (status >= 2) {
+      st.push(env.DB.prepare(`UPDATE wa_outbox SET ack=?,ack_at=? WHERE wa_message_id=? AND ack>=0 AND ack<?`).bind(Math.min(status, 4), t, id, Math.min(status, 4)));
+    }
+  }
+  for (let i = 0; i < st.length; i += 50) await env.DB.batch(st.slice(i, i + 50));
+  if (restricted && !(Number(await D.getMeta(env, 'wa_restricted_until')) > t)) await D.setMeta(env, 'wa_restricted_until', String(t + 24 * 3600e3));
+  return j({ ok: true, restricted });
+}
+
 // يستدعيها البوت السحابي (Durable Object) مباشرة داخل الخادم بلا رمز ربط
 export async function waBotCall(env, path, body) {
-  const h = { '/wa-bot/heartbeat': heartbeat, '/wa-bot/claim': claim, '/wa-bot/report': report, '/wa-bot/inbound': inbound }[path];
+  const h = { '/wa-bot/heartbeat': heartbeat, '/wa-bot/claim': claim, '/wa-bot/report': report, '/wa-bot/inbound': inbound, '/wa-bot/ack': ack }[path];
   if (!h) throw new Error('unknown bot call ' + path);
   await D.ensureSchema(env); await waSchema(env);
   const res = await h(new Request('https://internal' + path, { method: 'POST', body: JSON.stringify(body || {}) }), env);
@@ -332,14 +383,14 @@ async function adminStatus(request, env) {
   const counts = Object.fromEntries(((await env.DB.prepare(`SELECT status,COUNT(*) AS n FROM wa_outbox GROUP BY status`).all()).results || []).map(r => [r.status, Number(r.n)]));
   const today = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_outbox WHERE status='sent' AND sent_at>=?`).bind(gazaDayStart(t)).first();
   const where = filter === 'open' ? `WHERE status IN ('pending','retry','sending')` : filter === 'problem' ? `WHERE status IN ('failed','no_number','no_whatsapp','expired','optout')` : filter ? `WHERE status=?` : '';
-  const stmt = env.DB.prepare(`SELECT id,kind,family_id,family_name,status,attempts,sent_to,sent_at,error,text,media_json<>'' AS has_media,next_at,created_at,updated_at FROM wa_outbox ${where} ORDER BY created_at DESC LIMIT 200`);
+  const stmt = env.DB.prepare(`SELECT id,kind,family_id,family_name,status,attempts,sent_to,sent_at,error,text,media_json<>'' AS has_media,next_at,created_at,updated_at,ack FROM wa_outbox ${where} ORDER BY created_at DESC LIMIT 200`);
   const rows = (await (where.includes('?') ? stmt.bind(filter) : stmt).all()).results || [];
   const inboundRows = (await env.DB.prepare(`SELECT number,name,text,reply,created_at FROM wa_inbound ORDER BY created_at DESC LIMIT 100`).all()).results || [];
   const optouts = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_optout`).first();
   const online = st.at && t - Number(st.at) < 90000;
   return j({ ok: true, kinds: KINDS, settings: s, cloud: !!env.WA_LIVE, tokenSet: !!(await D.getMeta(env, 'wa_token_hash')) || !!env.WA_BOT_TOKEN,
     bot: { ...st, online, qr: online && st.state === 'qr' ? st.qr : '' }, counts, sentToday: Number(today?.n || 0), optouts: Number(optouts?.n || 0),
-    items: rows.map(r => ({ id: r.id, kind: r.kind, familyId: r.family_id, familyName: r.family_name, status: r.status, attempts: Number(r.attempts), sentTo: r.sent_to, sentAt: r.sent_at ? Number(r.sent_at) : null, error: r.error, text: r.text, hasMedia: !!r.has_media, nextAt: Number(r.next_at), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
+    items: rows.map(r => ({ id: r.id, kind: r.kind, familyId: r.family_id, familyName: r.family_name, status: r.status, attempts: Number(r.attempts), sentTo: r.sent_to, sentAt: r.sent_at ? Number(r.sent_at) : null, error: r.error, text: r.text, hasMedia: !!r.has_media, ack: Number(r.ack || 0), nextAt: Number(r.next_at), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
     inbound: inboundRows.map(r => ({ number: r.number, name: r.name, text: r.text, reply: r.reply, createdAt: Number(r.created_at) })) });
 }
 async function adminAction(request, env, auth) {
@@ -407,6 +458,7 @@ export async function waRoute(request, env, url) {
     if (p === '/wa-bot/claim') return claim(request, env);
     if (p === '/wa-bot/report') return report(request, env);
     if (p === '/wa-bot/inbound') return inbound(request, env);
+    if (p === '/wa-bot/ack') return ack(request, env);
     return j({ ok: false, error: 'not found' }, 404);
   }
   const auth = await D.requirePrimaryDevice(request, env);

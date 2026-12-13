@@ -144,7 +144,8 @@ export async function render(root,api){
    const main=$('div',undefined,'fx-grow');
    const t=$('div',undefined,'wa-msg-t');t.append($('b',x.familyName||KIND_LABEL[x.kind]||x.kind),$('span',sl,'wa-badge t-'+tone));
    const meta=$('div',undefined,'fx-req-meta');meta.append($('span',KIND_LABEL[x.kind]||x.kind));if(x.hasMedia)meta.append($('span','مع صورة الوصل'));
-   meta.append($('span',x.status==='sent'?`إلى +${x.sentTo} · ${ago(x.sentAt)}`:ago(x.createdAt)));if(x.attempts>1)meta.append($('span',`محاولات: ${x.attempts}`));
+   meta.append($('span',x.status==='sent'?`إلى +${x.sentTo} · ${ago(x.sentAt)}`:ago(x.createdAt)));
+   if(x.status==='sent')meta.append($('span',{4:'✓✓ قُرئت',3:'✓✓ وصلت لجهاز الأسرة',2:'✓ استلمها خادم واتساب'}[x.ack]||'بانتظار تأكيد واتساب','wa-ack a'+(x.ack||0)));if(x.attempts>1)meta.append($('span',`محاولات: ${x.attempts}`));
    main.append(t,meta);if(x.error&&x.status!=='sent')main.append($('p',x.error,'wa-err'));
    const det=$('details',undefined,'wa-det');det.append($('summary','نص الرسالة'),$('pre',x.text,'wa-pre'));main.append(det);
    const acts=$('div',undefined,'wa-acts');
