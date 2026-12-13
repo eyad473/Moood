@@ -79,6 +79,7 @@ async function settings(env, fresh) {
     kinds: Object.fromEntries(Object.keys(KINDS).map(k => [k, kinds[k] === true])),
     paused: (await D.getMeta(env, 'wa_paused')) === '1',
     dailyCap: Math.min(2000, Math.max(10, Number(await D.getMeta(env, 'wa_daily_cap')) || 250)),
+    newChatCap: Math.min(200, Math.max(1, Number(await D.getMeta(env, 'wa_newchat_cap')) || 15)),
     autoReply: (await D.getMeta(env, 'wa_auto_reply')) !== '0',
     portalUrl: (await D.getMeta(env, 'wa_portal_url')) || DEFAULT_PORTAL
   };
@@ -215,6 +216,29 @@ async function heartbeat(request, env) {
   const s = await settings(env);
   return j({ ok: true, paused: s.paused, pollMs: 15000 });
 }
+/* السلوك البشري في الإرسال:
+   - الأسر التي لها محادثة سابقة مع رقم المخيم (راسلتنا أو وصلتها رسالة) تُرسل بسرعة.
+   - المحادثات الجديدة (أشخاص لم يتواصلوا مع الرقم) هي ما يراقبه واتساب: واحدة كل 1–2.5 دقيقة
+     بتوقيت عشوائي، بحد يومي، ولا تُبدأ ليلاً ولا أثناء تقييد واتساب للرقم. */
+const TRACK_START = Date.UTC(2026, 11, 13, 5, 0); // قبل تتبع ردود واتساب: الرسائل المرسلة تُعد محادثات قائمة
+const NEW_GAP = [60e3, 150e3];
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a));
+function gazaHour(ts) { return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Gaza', hour: '2-digit', hourCycle: 'h23' }).format(new Date(ts))); }
+async function knownNumbers(env) {
+  const known = new Set();
+  for (const x of ((await env.DB.prepare(`SELECT DISTINCT number FROM wa_inbound`).all()).results || [])) known.add(String(x.number));
+  for (const x of ((await env.DB.prepare(`SELECT DISTINCT sent_to FROM wa_outbox WHERE sent_to<>'' AND (ack>=3 OR (status='sent' AND ack=0 AND sent_at<?))`).bind(TRACK_START).all()).results || [])) known.add(String(x.sent_to));
+  return known;
+}
+async function newChatState(env, s, t) {
+  const day = gazaDayStart(t);
+  let st = {}; try { st = JSON.parse(await D.getMeta(env, 'wa_newchat') || '{}'); } catch {}
+  if (st.day !== day) st = { day, count: 0, next: st.next || 0 };
+  const restrictedUntil = Number(await D.getMeta(env, 'wa_restricted_until')) || 0;
+  const h = gazaHour(t), night = h >= 22 || h < 8;
+  const why = restrictedUntil > t ? 'restricted' : night ? 'night' : st.count >= s.newChatCap ? 'cap' : t < (st.next || 0) ? 'gap' : '';
+  return { st, why, restrictedUntil };
+}
 async function claim(request, env) {
   await waSchema(env);
   const s = await settings(env, true);
@@ -230,41 +254,60 @@ async function claim(request, env) {
   if (room <= 0) return j({ ok: true, items: [], capReached: true });
   const enabled = ['test', ...Object.keys(KINDS).filter(k => s.kinds[k])];
   const limit = Math.min(room, 5);
+  // نقرأ أكثر من حاجتنا: رسائل المحادثات الجديدة المؤجلة لا يجب أن تحجب رسائل الأسر المعروفة خلفها
   const rows = (await env.DB.prepare(`SELECT id,kind,family_id,family_name,candidates_json,text,media_json,attempts FROM wa_outbox
-    WHERE status IN ('pending','retry') AND next_at<=? AND kind IN (${enabled.map(() => '?').join(',')}) ORDER BY created_at LIMIT ?`).bind(t, ...enabled, limit).all()).results || [];
+    WHERE status IN ('pending','retry') AND next_at<=? AND kind IN (${enabled.map(() => '?').join(',')}) ORDER BY created_at LIMIT 60`).bind(t, ...enabled).all()).results || [];
+  if (!rows.length) return j({ ok: true, items: [] });
   const items = [];
   const opt = new Set(((await env.DB.prepare(`SELECT number FROM wa_optout`).all()).results || []).map(x => x.number));
-  // أثناء تقييد واتساب للرقم: لا نبدأ محادثات جديدة (كل محاولة تزيد التقييد)، ونراسل فقط من سبق أن تواصل معنا
-  const restrictedUntil = Number(await D.getMeta(env, 'wa_restricted_until')) || 0;
-  let known = null;
-  if (restrictedUntil > t) {
-    known = new Set();
-    for (const x of ((await env.DB.prepare(`SELECT DISTINCT number FROM wa_inbound`).all()).results || [])) known.add(String(x.number));
-    for (const x of ((await env.DB.prepare(`SELECT DISTINCT sent_to FROM wa_outbox WHERE ack>=3 AND sent_to<>''`).all()).results || [])) known.add(String(x.sent_to));
-  }
+  const known = await knownNumbers(env);
+  const nc = await newChatState(env, s, t);
+  let newTaken = false;
   for (const r of rows) {
-    const lock = await env.DB.prepare(`UPDATE wa_outbox SET status='sending',locked_until=?,attempts=attempts+1,updated_at=? WHERE id=? AND status IN ('pending','retry')`).bind(t + 5 * 60e3, t, r.id).run();
-    if (!lock.meta?.changes) continue;
+    if (items.length >= limit) break;
     let cands = []; try { cands = JSON.parse(r.candidates_json || '[]'); } catch {}
-    // أعد حساب الأرقام في كل محاولة: قد تكون الأسرة سجّلت رقماً جديداً أو عُرف الرقم الصحيح
-    if (r.family_id) { try { cands = (await D.candidates(env, r.family_id)).map(c => c.number); } catch {} }
+    // أرقام الأسرة تُحسب مرة وتُحفظ مع الرسالة (البحث في سجلات الأفراد مكلف)، ثم تُحدّث لحظة الإرسال فقط
+    if (r.family_id && !cands.length) {
+      try { cands = (await D.candidates(env, r.family_id)).map(c => c.number); } catch {}
+      if (cands.length) await env.DB.prepare('UPDATE wa_outbox SET candidates_json=? WHERE id=?').bind(JSON.stringify(cands), r.id).run();
+    }
+    let confirmed = '', failed = [];
+    if (r.family_id) { try { const k = await env.DB.prepare('SELECT confirmed,failed FROM kashf_whatsapp WHERE family_id=?').bind(r.family_id).first(); confirmed = String(k?.confirmed || ''); failed = JSON.parse(k?.failed || '[]'); } catch {} }
     const had = cands.length;
     cands = cands.filter(n => !opt.has(n));
     if (!cands.length) {
-      await env.DB.prepare(`UPDATE wa_outbox SET status=?,error=?,locked_until=0,updated_at=? WHERE id=?`).bind(had ? 'optout' : 'no_number', had ? 'الأسرة أوقفت الإشعارات بإرسال «إيقاف»' : 'لا يوجد رقم جوال صالح للأسرة', t, r.id).run();
+      await env.DB.prepare(`UPDATE wa_outbox SET status=?,error=?,locked_until=0,updated_at=? WHERE id=? AND status IN ('pending','retry')`).bind(had ? 'optout' : 'no_number', had ? 'الأسرة أوقفت الإشعارات بإرسال «إيقاف»' : 'لا يوجد رقم جوال صالح للأسرة', t, r.id).run();
       continue;
     }
-    if (known) {
-      const ok = cands.filter(n => known.has(n));
-      if (!ok.length) {
-        await env.DB.prepare(`UPDATE wa_outbox SET status='retry',attempts=MAX(0,attempts-1),next_at=?,locked_until=0,error=?,updated_at=? WHERE id=?`)
-          .bind(restrictedUntil, 'مؤجلة: واتساب يقيّد رقم المخيم مؤقتاً من بدء محادثات جديدة، وتُرسل تلقائياً بعد رفع التقييد', t, r.id).run();
+    // الرقم المؤكد أولاً، والأرقام التي ثبت أنها بلا واتساب آخراً: أقل استعلامات ممكنة لدى واتساب
+    cands.sort((x, y) => (y === confirmed) - (x === confirmed) || failed.includes(x) - failed.includes(y));
+    const knownC = cands.filter(n => known.has(n));
+    const isNew = !knownC.length;
+    if (isNew) {
+      if (nc.why || newTaken) {
+        const note = { restricted: 'بالانتظار: واتساب يقيّد رقم المخيم مؤقتاً من بدء محادثات جديدة، وتُرسل تلقائياً بعد رفع التقييد',
+          night: 'بالانتظار: لا تُبدأ محادثات جديدة ليلاً؛ تُرسل صباحاً', cap: 'بالانتظار: اكتمل حد المحادثات الجديدة لليوم؛ تُرسل غداً',
+          gap: 'بالانتظار: المحادثات الجديدة تُرسل بتباعد طبيعي' }[nc.why || 'gap'];
+        await env.DB.prepare(`UPDATE wa_outbox SET error=? WHERE id=? AND error<>?`).bind(note, r.id, note).run();
         continue;
       }
-      cands = ok;
+    } else cands = knownC;
+    const lock = await env.DB.prepare(`UPDATE wa_outbox SET status='sending',locked_until=?,attempts=attempts+1,error='',updated_at=? WHERE id=? AND status IN ('pending','retry')`).bind(t + 5 * 60e3, t, r.id).run();
+    if (!lock.meta?.changes) continue;
+    // تحديث الأرقام لحظة الإرسال: قد تكون الأسرة سجّلت رقماً جديداً
+    if (r.family_id && Number(r.attempts) > 0) {
+      try {
+        const fresh = (await D.candidates(env, r.family_id)).map(c => c.number).filter(n => !opt.has(n));
+        if (fresh.length) { const f = isNew ? fresh : fresh.filter(n => known.has(n)); if (f.length) cands = f.sort((x, y) => (y === confirmed) - (x === confirmed) || failed.includes(x) - failed.includes(y)); }
+      } catch {}
+    }
+    if (isNew) {
+      newTaken = true;
+      nc.st.count += 1; nc.st.next = t + rnd(...NEW_GAP);
+      await D.setMeta(env, 'wa_newchat', JSON.stringify(nc.st));
     }
     let media = null; try { media = r.media_json ? JSON.parse(r.media_json) : null; } catch {}
-    items.push({ id: r.id, kind: r.kind, familyName: r.family_name, candidates: cands, text: noLinks(r.text), media });
+    items.push({ id: r.id, kind: r.kind, familyName: r.family_name, candidates: cands, text: noLinks(r.text), media, newChat: isNew });
   }
   return j({ ok: true, items });
 }
@@ -388,8 +431,9 @@ async function adminStatus(request, env) {
   const inboundRows = (await env.DB.prepare(`SELECT number,name,text,reply,created_at FROM wa_inbound ORDER BY created_at DESC LIMIT 100`).all()).results || [];
   const optouts = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_optout`).first();
   const online = st.at && t - Number(st.at) < 90000;
+  let newChats = {}; try { newChats = JSON.parse(await D.getMeta(env, 'wa_newchat') || '{}'); if (newChats.day !== gazaDayStart(t)) newChats = { count: 0 }; } catch {}
   return j({ ok: true, kinds: KINDS, settings: s, cloud: !!env.WA_LIVE, tokenSet: !!(await D.getMeta(env, 'wa_token_hash')) || !!env.WA_BOT_TOKEN,
-    bot: { ...st, online, qr: online && st.state === 'qr' ? st.qr : '' }, counts, sentToday: Number(today?.n || 0), optouts: Number(optouts?.n || 0),
+    bot: { ...st, online, qr: online && st.state === 'qr' ? st.qr : '' }, counts, newChats, sentToday: Number(today?.n || 0), optouts: Number(optouts?.n || 0),
     items: rows.map(r => ({ id: r.id, kind: r.kind, familyId: r.family_id, familyName: r.family_name, status: r.status, attempts: Number(r.attempts), sentTo: r.sent_to, sentAt: r.sent_at ? Number(r.sent_at) : null, error: r.error, text: r.text, hasMedia: !!r.has_media, ack: Number(r.ack || 0), nextAt: Number(r.next_at), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
     inbound: inboundRows.map(r => ({ number: r.number, name: r.name, text: r.text, reply: r.reply, createdAt: Number(r.created_at) })) });
 }
@@ -401,6 +445,7 @@ async function adminAction(request, env, auth) {
     if (b.kinds && typeof b.kinds === 'object') await D.setMeta(env, 'wa_kinds', JSON.stringify(Object.fromEntries(Object.keys(KINDS).map(k => [k, b.kinds[k] === true]))));
     if (typeof b.paused === 'boolean') await D.setMeta(env, 'wa_paused', b.paused ? '1' : '0');
     if (typeof b.autoReply === 'boolean') await D.setMeta(env, 'wa_auto_reply', b.autoReply ? '1' : '0');
+    if (b.newChatCap != null) { const c = Number(b.newChatCap); if (!Number.isInteger(c) || c < 1 || c > 200) return j({ ok: false, error: 'حد المحادثات الجديدة بين 1 و200 يومياً' }, 400); await D.setMeta(env, 'wa_newchat_cap', String(c)); }
     if (b.dailyCap != null) { const c = Number(b.dailyCap); if (!Number.isInteger(c) || c < 10 || c > 2000) return j({ ok: false, error: 'الحد اليومي بين 10 و2000 رسالة' }, 400); await D.setMeta(env, 'wa_daily_cap', String(c)); }
     if (b.portalUrl != null) { const u = String(b.portalUrl).trim(); if (!/^https:\/\/[^\s]{4,200}$/.test(u)) return j({ ok: false, error: 'رابط البوابة يجب أن يبدأ بـ https://' }, 400); await D.setMeta(env, 'wa_portal_url', u); }
     settingsCache = null;
