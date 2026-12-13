@@ -85,9 +85,34 @@ export class WaLiveBase extends DurableObject {
     this.lastBeat = Date.now();
     this.prepare();
     try {
-      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-4' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud' });
+      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-5' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud', restriction: await this.restriction() });
       this.paused = !!r.paused;
     } catch (e) { console.log('wa-live beat', String(e?.message || e)); }
+  }
+  // فحص تقييد واتساب للرقم (بدء محادثات جديدة) كل 10 دقائق، أو فوراً بعد رفض 463
+  async restriction(force) {
+    const sock = this.sock;
+    if (!sock || this.S.state !== 'open' || typeof sock.fetchAccountReachoutTimelock !== 'function') return undefined;
+    if (!force && this.lastRestr && Date.now() - this.lastRestr.at < 10 * 60e3) return this.lastRestr.v;
+    try {
+      const r = await sock.fetchAccountReachoutTimelock();
+      let cap = '';
+      try { cap = JSON.stringify(await sock.fetchNewChatMessageCap()).slice(0, 300); } catch {}
+      const v = { active: !!r?.isActive, until: r?.timeEnforcementEnds ? +r.timeEnforcementEnds : 0, cap };
+      this.lastRestr = { at: Date.now(), v };
+      return v;
+    } catch (e) { console.log('wa-live restriction', String(e?.message || e)); return this.lastRestr?.v; }
+  }
+  // ردود واتساب على الرسائل المرسلة (وصلت/قُرئت/رُفضت) تُجمع وتُرسل دفعة واحدة
+  queueAck(a) {
+    (this.acks ||= []).push(a);
+    clearTimeout(this.ackTimer);
+    this.ackTimer = setTimeout(() => {
+      const acks = this.acks.splice(0);
+      this.prepare();
+      waBotCall(this.env, '/wa-bot/ack', { acks }).then(r => { if (r?.restricted) { this.lastRestr = null; this.beat(true); } })
+        .catch(e => console.log('wa-live ack', String(e?.message || e)));
+    }, 1500);
   }
   set(patch, force = true) { Object.assign(this.S, patch); return this.beat(force); }
 
@@ -146,6 +171,10 @@ export class WaLiveBase extends DurableObject {
       this.sock = sock;
       sock.ev.on('creds.update', () => { saveCreds().catch(() => {}); });
       sock.ev.on('connection.update', u => { this.onUpdate(sock, u).catch(e => console.log('wa-live update', String(e?.message || e))); });
+      sock.ev.on('messages.update', ups => {
+        for (const u of ups || []) if (u?.key?.fromMe && u.key.id && u.update?.status != null)
+          this.queueAck({ id: u.key.id, status: Number(u.update.status), error: String(u.update.messageStubParameters?.[0] ?? '') });
+      });
       sock.ev.on('messages.upsert', ({ messages, type }) => {
         if (type === 'notify') for (const m of messages) this.onIncoming(m).catch(e => console.log('wa-live in', String(e?.message || e)));
       });
