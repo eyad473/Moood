@@ -42,6 +42,13 @@ export async function render(root,api){
   left.append(h,$('p',sub,'fx-muted'));
   if(b.error&&tone!=='ok')left.append($('p',b.error,'wa-err'));
   if(S.d.settings.paused){const p=$('div',undefined,'fx-note warn');p.append(ic('alert'),$('span','الإرسال متوقف مؤقتاً؛ الرسائل الجديدة تنتظر في الصندوق حتى تستأنف.'),btn('استئناف الإرسال','primary sm',()=>saveSettings({paused:false}),'check'));left.append(p)}
+  const R=b.restriction;
+  if(R&&R.active&&(!R.until||R.until>Date.now())){
+   const end=R.until?new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Asia/Gaza',weekday:'long',hour:'numeric',minute:'2-digit'}).format(new Date(R.until)):'';
+   const p=$('div',undefined,'fx-note warn');
+   p.append(ic('alert'),$('span',`واتساب يقيّد رقم المخيم مؤقتاً من بدء محادثات جديدة${end?' حتى '+end:''}. تصل الرسائل حالياً فقط للأسر التي سبق أن راسلت رقم المخيم، وباقي الرسائل تنتظر وتُرسل تلقائياً بعد رفع التقييد. لتجنّب التقييد: اطلب من الأسر إرسال أي رسالة لرقم المخيم مرة واحدة.`));
+   left.append(p);
+  }
   hero.replaceChildren(left);
   if(cloud){
    const acts=$('div',undefined,'wa-hero-acts');
