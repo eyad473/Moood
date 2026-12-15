@@ -3,7 +3,7 @@ import {$,ic,btn,busy,empty,norm,initial,when,ago,ageHours,plural,toast,modal,co
 
 const STATUSES=['جديد','قيد المراجعة','تم الرد','تم الحل','مرفوض'];
 const SKEY={'جديد':'new','قيد المراجعة':'reviewing','تم الرد':'replied','تم الحل':'resolved','مرفوض':'rejected'};
-const TYPES=['استفسار','شكوى','طلب تحديث بيانات','طلب مساعدة','طلب آخر'];
+const TYPES=['استفسار','شكوى','اقتراح','طلب تحديث بيانات','طلب مساعدة','طلب آخر'];
 const PRIORITIES=['عادي','مهم','عاجل'];
 const OPEN=s=>s==='جديد'||s==='قيد المراجعة';
 const TEMPLATES=[
@@ -284,6 +284,9 @@ export async function render(root,api){
   const tm=$('span',ago(x.createdAt),pend&&h>72?'fx-late bad':pend&&h>24?'fx-late warn':'');tm.title=dt(x.createdAt);meta.append(tm);
   const tags=$('span',undefined,'fx-req-tags');
   if(x.attachments?.length){const a=$('span',undefined,'fx-tag');a.append(ic('link',12),`${x.attachments.length} مرفق`);tags.append(a)}
+  if(x.confidential)tags.append($('span','سرّي','fx-tag si-p-u',{title:'أرسلته الأسرة بسرية: لا تشارك اسمها خارج الإدارة'}));
+  const fam=(x.messages||[]).filter(m=>m.author==='family');
+  if(fam.length)tags.append($('span',fam.length===1?'ردّ من الأسرة':fam.length+' ردود من الأسرة','fx-tag si-t-ok'));
   if(x.staffReply)tags.append($('span','يوجد رد','fx-tag t-u'));
   if(x.resolution)tags.append($('span','موثّق الحل','fx-tag si-t-ok'));
   if(x.handledBy&&!pend)tags.append($('span','بواسطة '+x.handledBy,'fx-tag'));
@@ -379,6 +382,19 @@ export async function render(root,api){
   const meta=$('div',undefined,'fx-kv');
   [['تاريخ الإرسال',dt(r.createdAt)],['آخر تحديث',dt(r.updatedAt)],['نوع الطلب',r.requestType||'—'],['آخر من عالج',r.handledBy||'—']].forEach(([k,v])=>{const d=$('div');d.append($('small',k),$('b',v));meta.append(d)});
   sReq.append(body,meta);nodes.push(sReq);
+  if(r.confidential){const n=$('div',undefined,'fx-note');n.append(ic('info'),$('span','طلب سرّي: أرسلته الأسرة على أن اسمها يصل لإدارة المخيم فقط. لا تشارك اسم الأسرة أو تفاصيل الطلب مع أي جهة أخرى.'));nodes.push(n)}
+  if(r.messages?.length){
+   const sMsg=section('المحادثة مع الأسرة','inbox','',$('span',String(r.messages.length),'fx-count'));
+   const th=$('div',undefined,'si-thread');
+   r.messages.forEach(m=>{
+    const mine=m.author==='staff';
+    const b=$('div',undefined,'si-msg '+(mine?'si-msg-staff':'si-msg-family'));
+    b.append($('small',(mine?'الإدارة'+(m.actor?' · '+m.actor:''):'الأسرة')+' · '+dt(m.createdAt),'fx-muted sm'),$('p',m.body));
+    if(m.attachments?.length)b.append($('small','مرفقات: '+m.attachments.map(f=>f.name).join('، '),'fx-muted sm'));
+    th.append(b);
+   });
+   sMsg.append(th);nodes.push(sMsg);
+  }
   // الأسرة
   const sFam=section('بيانات صاحب الطلب','user');
   const kv=$('div',undefined,'fx-kv');
@@ -397,7 +413,7 @@ export async function render(root,api){
     const row=$('div',undefined,'si-file');
     const isImg=/^image\//.test(f.type||''),isPdf=/pdf/.test(f.type||'');
     const iw=$('span',isImg?'IMG':isPdf?'PDF':'DOC','si-file-ic');
-    const nm=$('div',undefined,'fx-grow');nm.append($('b',f.name||'مرفق'),$('small',Math.max(1,Math.ceil((Number(f.size)||0)/1024))+' KB','fx-muted sm'));
+    const nm=$('div',undefined,'fx-grow');nm.append($('b',f.name||'مرفق'),$('small',Math.max(1,Math.ceil((Number(f.size)||0)/1024))+' KB'+(f.fromReply?' · من ردّ الأسرة':''),'fx-muted sm'));
     row.append(iw,nm);
     if(isImg||isPdf)row.append(btn('معاينة','ghost sm',e=>attachment(f,'view',e.currentTarget),'eye'));
     row.append(btn('تنزيل','ghost sm',e=>attachment(f,'download',e.currentTarget),'copy'));

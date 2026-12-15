@@ -4,6 +4,7 @@ import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
 import { handleAiChat } from "./ai-assistant.js";
+import { extrasInit, ensureExtras, touchSession, forgetSessionPush, supportDevices, supportRevokeDevices, supportReply, recordStaffReply, threadsFor, pushKey, pushSubscribe, pushUnsubscribe, notifyFamilyOfUpdate, notifyAnnouncement } from "./support-extras.js";
 import { waInit, waRoute, waSupportCreated, waSupportReply, waFundPayment, waFundVoided, waDistributions } from "./whatsapp-bot.js";
 
 const JSON_HEADERS = {
@@ -279,6 +280,7 @@ async function listDisplayActivity(request,env){const auth=await requirePrimaryD
 /* D1 quota: schema setup runs once per worker instance, not before every query. */
 const __schemaOnce=new Map();
 function once(key,fn){let p=__schemaOnce.get(key);if(!p){p=Promise.resolve().then(fn).catch(e=>{__schemaOnce.delete(key);throw e});__schemaOnce.set(key,p)}return p}
+extrasInit({json,cleanString,now,once,ensureSchema:(env)=>ensureSchema(env),ensureSupportSchema:(env)=>ensureSupportSchema(env),supportSession:(env,t)=>supportSession(env,t),supportDevice:(r)=>supportDevice(r)});
 function ensureSchema(env){return once("schema",()=>ensureSchemaRun(env))}
 async function ensureSchemaRun(env) {
   await env.DB.batch([
@@ -1532,6 +1534,7 @@ async function supportVerify(request, env) {
   await env.DB.prepare('DELETE FROM support_challenges WHERE challenge_id=?').bind(challengeId).run();
   let loginName=''; try { const lrows=await supportRowsForFamily(env,row.family_id); const lf=lrows.find(r=>supportNorm(r['صلة القرابة'])===supportNorm('رب الأسرة'))||lrows[0]||{}; loginName=String(lf['اسم رب الأسرة']||''); } catch(e) {}
   await logSupportLogin(env,request,row.family_id,'login',loginName);
+  await touchSession(env,request,token);
   return json({ok:true,sessionToken:token,expiresInSeconds:30*24*60*60,message:'تم التحقق بنجاح.'});
 }
 async function supportSession(env, token, refresh=true) {
@@ -1551,6 +1554,7 @@ async function supportLogout(request, env) {
   const token=cleanString(request.headers.get('X-Support-Session')||'',200);
   if(token) {
     try { const ls=await env.DB.prepare('SELECT family_id FROM support_sessions WHERE token=? LIMIT 1').bind(token).first(); if(ls) await logSupportLogin(env,request,ls.family_id,'logout'); } catch(e) {}
+    await forgetSessionPush(env,token);
     await env.DB.prepare('DELETE FROM support_sessions WHERE token=?').bind(token).run();
   }
   return json({ok:true,message:'تم تسجيل الخروج وإنهاء الجلسة.'});
@@ -1587,21 +1591,36 @@ async function saveAnnouncement(request,env){
  if(title.length<3||body.length<5)return json({ok:false,error:'أدخل عنوان الإعلان ونصاً واضحاً'},400);
  if(!['عادي','مهم','عاجل'].includes(priority)||!['منشور','مسودة','مؤرشف'].includes(status)||!['تعميم','تنويه','خدمات','تعليم','صحة','إغاثة'].includes(category))return json({ok:false,error:'الأولوية أو حالة النشر غير صحيحة'},400);
  const t=now(),pub=Number(b.publishedAt)||t,exp=b.expiresAt?Number(b.expiresAt):null;if(exp!==null&&(!Number.isFinite(exp)||exp<=pub))return json({ok:false,error:'تاريخ انتهاء الإعلان يجب أن يكون بعد تاريخ النشر'},400);
- if(action==='create'){const newId=crypto.randomUUID();await env.DB.prepare(`INSERT INTO camp_announcements(id,title,body,category,priority,status,published_at,expires_at,created_at,updated_at,author_device) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(newId,title,body,category,priority,status,pub,exp,t,t,auth.deviceId||'').run();return json({ok:true,id:newId},201)}
+ if(action==='create'){const newId=crypto.randomUUID();await env.DB.prepare(`INSERT INTO camp_announcements(id,title,body,category,priority,status,published_at,expires_at,created_at,updated_at,author_device) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(newId,title,body,category,priority,status,pub,exp,t,t,auth.deviceId||'').run();if(status==='منشور'&&pub<=t)await notifyAnnouncement(env,{id:newId,title,body,priority});return json({ok:true,id:newId},201)}
  if(!id)return json({ok:false,error:'معرّف الإعلان مطلوب'},400);
- const r=await env.DB.prepare(`UPDATE camp_announcements SET title=?,body=?,category=?,priority=?,status=?,published_at=?,expires_at=?,updated_at=? WHERE id=?`).bind(title,body,category,priority,status,pub,exp,t,id).run();if(!r.meta?.changes)return json({ok:false,error:'الإعلان غير موجود'},404);return json({ok:true,id});
+ const before=await env.DB.prepare(`SELECT status FROM camp_announcements WHERE id=?`).bind(id).first();
+ const r=await env.DB.prepare(`UPDATE camp_announcements SET title=?,body=?,category=?,priority=?,status=?,published_at=?,expires_at=?,updated_at=? WHERE id=?`).bind(title,body,category,priority,status,pub,exp,t,id).run();if(!r.meta?.changes)return json({ok:false,error:'الإعلان غير موجود'},404);
+ if(status==='منشور'&&before?.status!=='منشور'&&pub<=t)await notifyAnnouncement(env,{id,title,body,priority});
+ return json({ok:true,id});
 }
 
 async function supportNotifications(request, env) {
   await ensureSupportSchema(env);
+  await ensureExtras(env);
   const token=cleanString(request.headers.get('X-Support-Session')||'',200);
   const session=await supportSession(env,token);
   if(!session) return json({ok:false,error:'انتهت جلسة الدخول. أعد التحقق من الهوية.'},401);
-  const result=await env.DB.prepare(`SELECT ticket_no,request_type,subject,message,requested_changes,status,staff_reply,created_at,updated_at
+  const result=await env.DB.prepare(`SELECT ticket_no,request_type,subject,message,requested_changes,status,staff_reply,replied_at,resolved_at,confidential,created_at,updated_at
     FROM support_requests WHERE family_id=? ORDER BY created_at DESC LIMIT 100`).bind(session.family_id).all();
-  return json({ok:true,items:(result.results||[]).map(r=>({
+  const rows=result.results||[];
+  const tickets=rows.map(r=>r.ticket_no);
+  const threads=await threadsFor(env,tickets);
+  const files={};
+  for(let i=0;i<tickets.length;i+=90){
+    const part=tickets.slice(i,i+90);
+    const fr=await env.DB.prepare(`SELECT ticket_no,file_name,content_type,file_size FROM support_attachments WHERE ticket_no IN (${part.map(()=>'?').join(',')}) AND message_id='' ORDER BY created_at ASC`).bind(...part).all();
+    for(const f of (fr.results||[]))(files[f.ticket_no]||=[]).push({name:f.file_name,type:f.content_type,size:Number(f.file_size)});
+  }
+  return json({ok:true,items:rows.map(r=>({
     ticketNo:r.ticket_no,requestType:r.request_type,subject:r.subject,message:r.message,
     requestedChanges:r.requested_changes,status:r.status,staffReply:r.staff_reply,
+    repliedAt:r.replied_at==null?null:Number(r.replied_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at),
+    confidential:!!Number(r.confidential||0),attachments:files[r.ticket_no]||[],messages:threads[r.ticket_no]||[],
     createdAt:Number(r.created_at),updatedAt:Number(r.updated_at)
   }))});
 }
@@ -1683,6 +1702,7 @@ async function supportLookup(request, env) {
   const first=rows.find(r=>supportNorm(r['صلة القرابة'])===supportNorm('رب الأسرة'))||rows[0];
   const familyName=String(first['اسم رب الأسرة']||rows[0]['اسم رب الأسرة']||'');
   await logSupportLogin(env,request,session.family_id,'return',familyName);
+  await touchSession(env,request,token);
   const wa=await env.DB.prepare(`SELECT whatsapp_number FROM family_whatsapp WHERE family_id=? LIMIT 1`).bind(String(session.family_id)).first().catch(()=>null);
   return json({ok:true,family:{name:familyName,fields:supportPublicRecord(first),members:rows.map(supportPublicRecord),count:rows.length,whatsappNumber:wa?.whatsapp_number||''}});
 }
@@ -1810,6 +1830,7 @@ async function aiChatWithRoutineIntake(request,env){
 async function supportSubmit(request, env) {
   waReady();
   await ensureSupportSchema(env);
+  await ensureExtras(env);
   let b; try { b=await request.json(); } catch { return json({ok:false,error:'البيانات المرسلة غير صالحة'},400); }
   const token=cleanString(request.headers.get('X-Support-Session')||b.sessionToken||'',200);
   const session=await supportSession(env,token);
@@ -1819,8 +1840,10 @@ async function supportSubmit(request, env) {
   const first=rows.find(r=>supportNorm(r['صلة القرابة'])===supportNorm('رب الأسرة'))||rows[0];
   const type=cleanString(b.requestType,40), familyName=cleanString(first['اسم رب الأسرة']||rows[0]['اسم رب الأسرة']||'',200), familyId=String(session.family_id), phone=supportPhone(first['رقم الجوال']);
   const subject=cleanString(b.subject,160), message=cleanString(b.message,2500), changes=cleanString(b.requestedChanges,2000);
-  if(!['استفسار','شكوى','طلب تحديث بيانات','طلب مساعدة','طلب آخر'].includes(type)) return json({ok:false,error:'نوع الطلب غير صحيح'},400);
+  if(!['استفسار','شكوى','اقتراح','طلب تحديث بيانات','طلب مساعدة','طلب آخر'].includes(type)) return json({ok:false,error:'نوع الطلب غير صحيح'},400);
   if(familyName.length<3 || phone.length<8 || subject.length<3 || message.length<5) return json({ok:false,error:'يرجى استكمال عنوان الطلب وتفاصيله'},400);
+  // Confidential: only for complaints and suggestions; the name stays visible to the administration.
+  const confidential=(b.confidential===true&&['شكوى','اقتراح'].includes(type))?1:0;
   const incoming=Array.isArray(b.attachments)?b.attachments:[];
   if(incoming.length>3) return json({ok:false,error:'الحد الأقصى ثلاثة مرفقات للطلب الواحد'},400);
   const allowedTypes=new Set(['image/jpeg','image/png','image/webp','application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
@@ -1842,8 +1865,8 @@ async function supportSubmit(request, env) {
     const exists=await env.DB.prepare(`SELECT 1 AS found FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticketNo).first();
     if(exists) continue;
     try{
-      const statements=[env.DB.prepare(`INSERT INTO support_requests(id,ticket_no,request_type,family_name,family_id,phone,subject,message,requested_changes,status,staff_reply,created_at,updated_at,device_hint) VALUES(?,?,?,?,?,?,?,?,?,'جديد','',?,?,?)`)
-        .bind(id,ticketNo,type,familyName,familyId,phone,subject,message,changes,t,t,cleanString(request.headers.get('X-Device-Id'),120))];
+      const statements=[env.DB.prepare(`INSERT INTO support_requests(id,ticket_no,request_type,family_name,family_id,phone,subject,message,requested_changes,status,staff_reply,created_at,updated_at,device_hint,confidential) VALUES(?,?,?,?,?,?,?,?,?,'جديد','',?,?,?,?)`)
+        .bind(id,ticketNo,type,familyName,familyId,phone,subject,message,changes,t,t,cleanString(request.headers.get('X-Device-Id'),120),confidential)];
       for(const f of attachments) statements.push(env.DB.prepare(`INSERT INTO support_attachments(id,ticket_no,file_name,content_type,file_size,data_base64,created_at) VALUES(?,?,?,?,?,?,?)`).bind(f.id,ticketNo,f.name,f.mime,f.size,f.data,t));
       await env.DB.batch(statements);saved=true;
     }catch(err){
@@ -1855,7 +1878,7 @@ async function supportSubmit(request, env) {
   }
   if(!saved) return json({ok:false,error:'تعذر إنشاء رقم متابعة الآن. يرجى المحاولة مرة أخرى.'},503);
   await waSupportCreated(env,{ticketNo,requestType:type,subject,familyId,familyName});
-  return json({ok:true,ticketNo,status:'قيد المتابعة',attachmentCount:attachments.length,message:'تم استلام طلبك وحفظه لدى إدارة المخيم. احتفظ برقم المتابعة المكوّن من 6 أرقام.'},201);
+  return json({ok:true,ticketNo,status:'قيد المتابعة',confidential:!!confidential,attachmentCount:attachments.length,message:'تم استلام طلبك وحفظه لدى إدارة المخيم. احتفظ برقم المتابعة المكوّن من 6 أرقام.'},201);
 }
 async function supportStatus(request, env) {
   await ensureSupportSchema(env);
@@ -1868,12 +1891,13 @@ async function supportStatus(request, env) {
 }
 const SUPPORT_STATUSES=["جديد","قيد المراجعة","تم الرد","تم الحل","مرفوض"];
 const SUPPORT_PRIORITIES=["عادي","مهم","عاجل"];
-function supportAdminDto(r,attachments){return {id:r.id,ticketNo:r.ticket_no,requestType:r.request_type,familyName:r.family_name,familyId:r.family_id,phone:r.phone,subject:r.subject,message:r.message,requestedChanges:r.requested_changes,status:r.status,staffReply:r.staff_reply,resolution:r.resolution||'',internalNote:r.internal_note||'',priority:r.priority||'عادي',handledBy:r.handled_by||'',repliedAt:r.replied_at==null?null:Number(r.replied_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at),attachments:attachments||[],createdAt:Number(r.created_at),updatedAt:Number(r.updated_at)}}
-const SUPPORT_ADMIN_COLS=`id,ticket_no,request_type,family_name,family_id,phone,subject,message,requested_changes,status,staff_reply,resolution,internal_note,priority,handled_by,replied_at,resolved_at,created_at,updated_at`;
+function supportAdminDto(r,attachments){return {id:r.id,ticketNo:r.ticket_no,requestType:r.request_type,familyName:r.family_name,familyId:r.family_id,phone:r.phone,subject:r.subject,message:r.message,requestedChanges:r.requested_changes,status:r.status,staffReply:r.staff_reply,resolution:r.resolution||'',internalNote:r.internal_note||'',priority:r.priority||'عادي',handledBy:r.handled_by||'',repliedAt:r.replied_at==null?null:Number(r.replied_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at),confidential:!!Number(r.confidential||0),attachments:attachments||[],createdAt:Number(r.created_at),updatedAt:Number(r.updated_at)}}
+const SUPPORT_ADMIN_COLS=`id,ticket_no,request_type,family_name,family_id,phone,subject,message,requested_changes,status,staff_reply,resolution,internal_note,priority,handled_by,replied_at,resolved_at,confidential,created_at,updated_at`;
 async function supportList(request, env) {
   const auth=await requirePrimaryDevice(request,env);
   if(!auth.ok) return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);
   await ensureSupportSchema(env);
+  await ensureExtras(env);
   const url=new URL(request.url), status=cleanString(url.searchParams.get("status"),40), q=cleanString(url.searchParams.get("q"),120);
   const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit"))||500));
   let sql=`SELECT ${SUPPORT_ADMIN_COLS} FROM support_requests`;
@@ -1888,15 +1912,16 @@ async function supportList(request, env) {
   // D1 limits bound parameters per statement, so attachment lookups go in chunks.
   for(let i=0;i<rows.length;i+=90){
     const tickets=rows.slice(i,i+90).map(r=>r.ticket_no);
-    const ar=await env.DB.prepare(`SELECT id,ticket_no,file_name,content_type,file_size FROM support_attachments WHERE ticket_no IN (${tickets.map(()=>'?').join(',')}) ORDER BY created_at ASC`).bind(...tickets).all();
-    for(const f of (ar.results||[]))(attachmentMap[f.ticket_no] ||= []).push({id:f.id,name:f.file_name,type:f.content_type,size:Number(f.file_size)});
+    const ar=await env.DB.prepare(`SELECT id,ticket_no,file_name,content_type,file_size,message_id FROM support_attachments WHERE ticket_no IN (${tickets.map(()=>'?').join(',')}) ORDER BY created_at ASC`).bind(...tickets).all();
+    for(const f of (ar.results||[]))(attachmentMap[f.ticket_no] ||= []).push({id:f.id,name:f.file_name,type:f.content_type,size:Number(f.file_size),fromReply:!!f.message_id});
   }
   const waMap={};
   try{
     const ids=[...new Set(rows.map(r=>String(r.family_id)))];
     for(let i=0;i<ids.length;i+=90){const part=ids.slice(i,i+90);const wr=await env.DB.prepare(`SELECT family_id,whatsapp_number FROM family_whatsapp WHERE family_id IN (${part.map(()=>'?').join(',')})`).bind(...part).all();for(const w of (wr.results||[]))waMap[String(w.family_id)]=w.whatsapp_number}
   }catch(e){/* family_whatsapp may not exist yet */}
-  return json({ok:true,serverTime:now(),items:rows.map(r=>({...supportAdminDto(r,attachmentMap[r.ticket_no]),whatsapp:waMap[String(r.family_id)]||''}))});
+  const threads=await threadsFor(env,rows.map(r=>r.ticket_no),{forStaff:true});
+  return json({ok:true,serverTime:now(),items:rows.map(r=>({...supportAdminDto(r,attachmentMap[r.ticket_no]),messages:threads[r.ticket_no]||[],whatsapp:waMap[String(r.family_id)]||''}))});
 }
 async function supportEvents(request, env) {
   const auth=await requirePrimaryDevice(request,env);
@@ -1919,6 +1944,7 @@ async function supportUpdate(request, env) {
   const auth=await requirePrimaryDevice(request,env);
   if(!auth.ok) return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);
   await ensureSupportSchema(env);
+  await ensureExtras(env);
   let b; try { b=await request.json(); } catch { return json({ok:false,error:"البيانات المرسلة غير صالحة"},400); }
   const ticket=cleanString(b.ticketNo,80);
   if(!ticket) return json({ok:false,error:"رقم الطلب مطلوب"},400);
@@ -1955,6 +1981,9 @@ async function supportUpdate(request, env) {
   try{await env.DB.prepare(`INSERT INTO support_events(id,ticket_no,action,from_status,to_status,summary,actor,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),ticket,action,cur.status,status,"تحديث: "+changed.join("، "),actor,t).run()}catch(e){}
   const fresh=await env.DB.prepare(`SELECT ${SUPPORT_ADMIN_COLS} FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first();
   const dto=supportAdminDto(fresh||cur);
+  const replied=changed.includes("الرد")&&!!reply.trim();
+  if(replied) await recordStaffReply(env,ticket,reply,actor,t);
+  await notifyFamilyOfUpdate(env,dto,{replied,statusChanged:status!==cur.status});
   // A new reply, or a final decision, is sent to the family by the WhatsApp bot (when enabled).
   if((changed.includes("الرد")&&reply.trim())||(status!==cur.status&&["تم الحل","مرفوض"].includes(status))){waReady();await waSupportReply(env,dto,actor)}
   return json({ok:true,item:dto});
@@ -3382,6 +3411,12 @@ export default {
       if (url.pathname === "/support/submit" && request.method === "POST") return await supportSubmit(request, env);
       if (url.pathname === "/support/notifications" && request.method === "GET") return await supportNotifications(request, env);
       if (url.pathname === "/support/logout" && request.method === "POST") return await supportLogout(request, env);
+      if (url.pathname === "/support/reply" && request.method === "POST") return await supportReply(request, env);
+      if (url.pathname === "/support/devices" && request.method === "GET") return await supportDevices(request, env);
+      if (url.pathname === "/support/devices/revoke" && request.method === "POST") return await supportRevokeDevices(request, env);
+      if (url.pathname === "/support/push/key" && request.method === "GET") return await pushKey(request, env);
+      if (url.pathname === "/support/push/subscribe" && request.method === "POST") return await pushSubscribe(request, env);
+      if (url.pathname === "/support/push/unsubscribe" && request.method === "POST") return await pushUnsubscribe(request, env);
       if (url.pathname === "/support/status" && request.method === "POST") return await supportStatus(request, env);
       if (url.pathname === "/support/list" && request.method === "GET") return await supportList(request, env);
       if (url.pathname === "/support/update" && request.method === "POST") return await supportUpdate(request, env);
