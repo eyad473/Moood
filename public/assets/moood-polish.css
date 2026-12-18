@@ -1,0 +1,53 @@
+/* MOOD — تحسين المرحلة الخامسة: اللمسات النهائية (عرض فقط، لا يمس البيانات) */
+
+/* ============ الوضع الداكن: عناصر كانت تبقى بيضاء ============ */
+html[data-theme="dark"] #families .family-overview-card,
+html[data-theme="dark"] #families .family-action-panel,
+html[data-theme="dark"] #distributions .dist-stat,
+html[data-theme="dark"] #distributions .dist-insight,
+html[data-theme="dark"] #distributions #distCampaignQuickCheck,
+html[data-theme="dark"] #distributions .dist-campaign-result,
+html[data-theme="dark"] #campFund .fund-export-panel,
+html[data-theme="dark"] #campFund #palpayPanel{background:var(--card,#182230)!important;border-color:var(--line,#334154)!important;color:var(--text,#e7edf5)!important}
+html[data-theme="dark"] #distributions .dist-stat b,html[data-theme="dark"] #distributions .dist-stat strong,html[data-theme="dark"] #families .family-overview-card strong{color:var(--text,#e7edf5)!important}
+html[data-theme="dark"] #distributions .dist-stat span,html[data-theme="dark"] #distributions .dist-stat small,html[data-theme="dark"] #families .family-overview-card span{color:var(--muted,#a7b4c5)!important}
+html[data-theme="dark"] #distributions .dist-insight>div{background:color-mix(in srgb,var(--line,#334154) 35%,transparent)!important;border-color:var(--line,#334154)!important}
+html[data-theme="dark"] #campFund input:not([type="checkbox"]):not([type="radio"]),html[data-theme="dark"] #campFund select{background:#0b1525!important;color:#e8eef8!important;border-color:#34465e!important}
+html[data-theme="dark"] #campFund .fund-progress{background:color-mix(in srgb,var(--line,#334154) 60%,transparent)!important}
+html[data-theme="dark"] #campFund th{background:#141e2b!important;color:var(--muted,#a7b4c5)!important;border-color:var(--line,#334154)!important}
+html[data-theme="dark"] .view .notice{background:color-mix(in srgb,var(--primary,#78aefb) 12%,var(--card,#182230))!important;border-color:color-mix(in srgb,var(--primary,#78aefb) 30%,transparent)!important;color:var(--text,#e7edf5)!important}
+html[data-theme="dark"] #recoveryC2Panel,html[data-theme="dark"] #syncCenter .sync-panel{border-color:var(--line,#334154)!important}
+
+/* ============ رأس البطاقات على الجوال: الزر لا ينضغط بجانب نص طويل ============ */
+@media (max-width:700px){
+  .view .card>.cardhead{flex-wrap:wrap;gap:10px}
+  .view .card>.cardhead>div:first-child{flex:1 1 220px;min-width:0}
+  .view .card>.cardhead>.btn{flex:0 0 auto;white-space:nowrap;writing-mode:horizontal-tb}
+}
+
+/* ============ بحث العائلات: زر «مسح» كان يخرج خارج الشاشة على الجوال ============ */
+#familySearch .search-main{min-width:0}
+#familySearch .search-main .search-loading-wrap{flex:1 1 auto;min-width:0}
+#familySearch .search-main input{min-width:0!important;width:100%}
+#familySearch .search-main>.btn{flex:0 0 auto}
+
+/* ============ مركز المزامنة: الأقسام كانت مضغوطة في أعمدة ضيقة ============ */
+#syncCenter .sync-panel{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important}
+#syncCenter .sync-panel>.btn,#syncCenter .sync-panel>button{align-self:flex-start}
+#syncCenter .sync-panel>.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+#syncCenter .sync-panel h3,#syncCenter .sync-panel>div>b,#syncCenter .sync-panel>b{font-size:15px;line-height:1.5}
+#syncCenter .sync-panel p{margin:0;line-height:1.7;max-width:70ch}
+@media (max-width:700px){#syncCenter .sync-panel>.actions .btn{flex:1 1 auto}}
+html[data-theme="dark"] #distributions .dist-coverage-stats>div{background:var(--card,#182230)!important;border-color:var(--line,#334154)!important;color:var(--text,#e7edf5)!important}
+html[data-theme="dark"] #distributions .dist-coverage-stats>div *{color:inherit}
+html[data-theme="dark"] #distributions .dist-coverage-stats>div span,html[data-theme="dark"] #distributions .dist-coverage-stats>div small{color:var(--muted,#a7b4c5)!important}
+html[data-theme="dark"] #campFund h2,html[data-theme="dark"] #campFund h3,html[data-theme="dark"] #campFund label,html[data-theme="dark"] #campFund .fund-export-panel b,html[data-theme="dark"] #campFund .fund-export-panel strong{color:var(--text,#e7edf5)!important}
+html[data-theme="dark"] #campFund .muted,html[data-theme="dark"] #campFund small{color:var(--muted,#a7b4c5)!important}
+/* بطاقات مركز المزامنة الخمس في صف واحد بدل بطاقة يتيمة في سطر ثانٍ */
+@media (min-width:701px){#syncCenter .grid.sync-cards{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}}
+html[data-theme="dark"] #campFund .fund-section-title,html[data-theme="dark"] #campFund .fund-section-title span{color:var(--text,#e7edf5)!important}
+html[data-theme="dark"] #campFund .fund-section-title small{color:var(--muted,#a7b4c5)!important}
+html[data-theme="dark"] #campFund{--fund-ink:var(--text,#e7edf5)}
+/* أيقونات رأس اللوحة: رسوم موحدة بدل رموز نصية */
+.daily-meta-icon .mo-icon,.daily-online-state-icon .mo-icon{width:18px!important;height:18px!important;margin:0!important;vertical-align:middle}
+.daily-online-state-icon{display:inline-grid;place-items:center}

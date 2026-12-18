@@ -6053,7 +6053,7 @@ document.addEventListener("click",e=>{if(e.target.closest('[data-view="offlineCh
 const OFFLINE_RESET2_MARK="aboreiban_pending_reset2_20261210";
 async function offlineDiscardAllTakeCloud(auto=false){
   if(!navigator.onLine){if(!auto)toast("لازم إنترنت لجلب نسخة السحابة");return}
-  if(!auto&&!confirm("سيتم حذف كل التعديلات اللي ما انرفعت على هذا الجهاز، واعتماد نسخة السحابة لكل السجلات. لا يمكن التراجع. متابعة؟"))return;
+  if(!auto&&!confirm("سيتم حذف جميع التعديلات التي لم تُرفع بعد من هذا الجهاز، واعتماد نسخة السحابة لكل السجلات. لا يمكن التراجع عن ذلك. هل تريد المتابعة؟"))return;
   const ownLock=!auto;
   if(ownLock){for(let i=0;syncBusy&&i<120;i++)await new Promise(r=>setTimeout(r,250));if(syncBusy){toast("المزامنة جارية، حاول بعد قليل");return}syncBusy=true}
   const btn=document.getElementById("offlineDiscardAllBtn");if(btn)btn.disabled=true;
