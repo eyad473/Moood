@@ -5782,8 +5782,8 @@ async function renderAreaDelegates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/area-delegates.js?v=5");
-  if(view.classList.contains("active")){await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true,ageOf,askTitle:askOfficialTitle,downloadXLSX,officialPrint,toast:m=>toast(m)})}
+  const {render}=await import("./scripts/area-delegates.js?v=6");
+  if(view.classList.contains("active")){await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true,ageOf,askTitle:askOfficialTitle,downloadXLSX,officialPrint,reportGroups:REPORT_GROUPS,reportColumns:REPORT_COLUMNS,reportValue,familyHeadRecord,familyPeople,toast:m=>toast(m)})}
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة المناديب.";}
 }
 
