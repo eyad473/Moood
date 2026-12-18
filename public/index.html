@@ -83,7 +83,7 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 <meta content="yes" name="apple-mobile-web-app-capable"/>
 <meta content="black-translucent" name="apple-mobile-web-app-status-bar-style"/>
 <meta content="إدارة مخيم أبو عريبان" name="apple-mobile-web-app-title"/>
-<title>إدارة وكشف المخيمات</title>
+<title>مخيم أبو عريبان</title>
 <link rel="preload" href="./assets/fonts/MF_Tahadath_Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./assets/fonts/MF_Tahadath_Bold.woff2" as="font" type="font/woff2" crossorigin>
 <script id="mo-v73-device-motion">(function(){var n=navigator;var low=(typeof n.hardwareConcurrency==='number'&&n.hardwareConcurrency<=4)||(typeof n.deviceMemory==='number'&&n.deviceMemory<=2);if(low)document.documentElement.classList.add('mo-low-motion');document.addEventListener('visibilitychange',function(){document.documentElement.classList.toggle('mo-page-hidden',document.hidden)});})();</script>
@@ -480,7 +480,7 @@ html body #toast,html body #toast.show{pointer-events:none!important}
       </div>
     </div>
     <h1 class="abu-startup-title">مخيم أبو عريبان</h1>
-    <p class="su-sub">منظومة إدارة المخيم</p>
+    <p class="su-sub">صُنع بكل حب <span aria-hidden="true">♥</span></p>
     <div class="su-meter">
       <div class="su-meter-head"><p id="abu-startup-state" role="status" aria-live="polite">جارٍ تحميل الواجهة…</p><b id="su-pct">0%</b></div>
       <div class="abu-startup-progress" id="abu-startup-progress" aria-hidden="true"><span id="su-bar"></span></div>
@@ -1595,39 +1595,57 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <div class="app">
 <header class="top">
 <div class="topin">
-<div class="brand"><div class="logo">م</div><div><h1>إدارة وكشف المخيمات</h1><small>نظام محلي لإدارة العائلات والمستفيدين</small></div></div>
+<div class="brand"><img class="brand-logo" src="./assets/camp-logo.webp" width="44" height="44" alt=""><div class="brand-text"><h1>مخيم أبو عريبان</h1><small class="brand-credit">صُنع بكل حب <span class="brand-heart" aria-hidden="true">♥</span> أبو عمر البيك</small></div></div>
 <div class="actions no-print">
-<button class="btn primary" onclick="openFamilyModal()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg> إضافة عائلة</button>
-<button class="btn" onclick="exportExcel()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-file-spreadsheet"></use></svg> تصدير Excel</button>
-<button class="btn" onclick="backup()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-backup"></use></svg> نسخة احتياطية</button>
-<label class="btn" style="display:inline-flex;align-items:center;gap:6px"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-upload"></use></svg> استعادة <input accept=".json" hidden="" id="restoreInput" onchange="restoreBackup(event)" type="file"/></label>
+<button class="btn primary hdr-add" onclick="openFamilyModal()" aria-label="إضافة عائلة"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg> إضافة عائلة</button>
+<button class="btn hdr-secondary" onclick="exportExcel()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-file-spreadsheet"></use></svg> تصدير Excel</button>
+<button class="btn hdr-secondary" onclick="backup()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-backup"></use></svg> نسخة احتياطية</button>
+<label class="btn hdr-secondary" style="display:inline-flex;align-items:center;gap:6px"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-upload"></use></svg> استعادة <input accept=".json" hidden="" id="restoreInput" onchange="restoreBackup(event)" type="file"/></label>
+<div class="hdr-more-wrap">
+<button class="btn hdr-more" id="hdrMoreBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="hdrMoreMenu"><span class="hdr-more-dots" aria-hidden="true">⋯</span><span class="hdr-more-label">المزيد</span></button>
+<div class="hdr-menu" id="hdrMoreMenu" role="menu" hidden>
+<button type="button" role="menuitem" data-hdr="excel"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-file-spreadsheet"></use></svg> تصدير Excel</button>
+<button type="button" role="menuitem" data-hdr="backup"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-backup"></use></svg> نسخة احتياطية</button>
+<button type="button" role="menuitem" data-hdr="restore"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-upload"></use></svg> استعادة من نسخة</button>
+</div>
+</div>
 </div>
 </div>
 </header>
 <main class="wrap">
-<nav class="tabs no-print">
-<button class="tab active" data-view="dashboard"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-house"></use></svg> لوحة القيادة</button>
-<button class="tab" data-view="familySearch"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-search"></use></svg> بحث العائلات</button>
-<button class="tab" data-view="families"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> إدارة العائلات</button>
-<button class="tab" data-view="familyIntake"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> طلبات تسجيل الأسر<i class="abu-badge abu-badge-tab" data-badge="familyIntake" hidden>0</i></button>
-<button class="tab" data-view="familyUpdates"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-edit"></use></svg> طلبات تحديث بيانات الأسر<i class="abu-badge abu-badge-tab" data-badge="familyUpdates" hidden>0</i></button>
-<button class="tab" data-view="sectors"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-compass"></use></svg> قواطع المخيم</button>
-<button class="tab" data-view="campMap"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map"></use></svg> خريطة المخيم</button>
-<button class="tab" data-view="campFund"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> صندوق المخيم</button>
-<button class="tab" data-view="distributions"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg> إدارة التوزيعات</button>
-<button class="tab" data-view="areaDelegates"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> مناديب المناطق</button>
-<button class="tab" type="button" data-view="supportInbox"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg> طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-tab" data-badge="support" hidden>0</i></button>
-<button class="tabx" type="button" data-menu-action="campAnnouncements"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg> إعلانات المخيم</button>
-<button class="tab" data-view="waBot"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب الآلي</button>
-<button class="tab" data-view="whatsapp"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب العائلات</button>
-<button class="tab" data-view="loginLog"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg> سجل دخول الأهالي</button>
-<button class="tab" data-view="records"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg> السجلات</button>
-<button class="tab" data-view="classified"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg> الكشوفات المصنفة</button>
-<button class="tab" data-view="trash"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg> سلة المهملات</button>
-<button class="tab" data-view="offlineChanges"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg> التعديلات بدون إنترنت<i class="abu-badge abu-badge-tab" data-badge="offlineChanges" hidden>0</i></button>
-<button class="tab" data-view="syncCenter"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg> مركز المزامنة</button>
-<button class="tab" data-view="settings"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg> الحماية والبيانات</button>
-<button class="tabx" type="button" onclick="displayAuthLogout()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg> تسجيل الخروج</button>
+<nav class="tabs no-print" aria-label="أقسام التطبيق">
+ <div class="nav-group" data-nav-group="home"><div class="nav-group-title">الرئيسية</div>
+ <button class="tab active" data-view="dashboard"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-house"></use></svg> لوحة القيادة</button>
+ <button class="tab" data-view="familySearch"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-search"></use></svg> بحث العائلات</button>
+ </div>
+ <div class="nav-group" data-nav-group="families"><div class="nav-group-title">العائلات والسجلات</div>
+ <button class="tab" data-view="families"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> إدارة العائلات</button>
+ <button class="tab" data-view="familyIntake"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> طلبات تسجيل الأسر<i class="abu-badge abu-badge-tab" data-badge="familyIntake" hidden>0</i></button>
+ <button class="tab" data-view="familyUpdates"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-edit"></use></svg> طلبات تحديث بيانات الأسر<i class="abu-badge abu-badge-tab" data-badge="familyUpdates" hidden>0</i></button>
+ <button class="tab" data-view="records"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg> السجلات</button>
+ <button class="tab" data-view="sectors"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-compass"></use></svg> قواطع المخيم</button>
+ <button class="tab" data-view="campMap"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map"></use></svg> خريطة المخيم</button>
+ </div>
+ <div class="nav-group" data-nav-group="dist"><div class="nav-group-title">التوزيعات والكشوفات</div>
+ <button class="tab" data-view="distributions"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg> إدارة التوزيعات</button>
+ <button class="tab" data-view="areaDelegates"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> مناديب المناطق</button>
+ <button class="tab" data-view="classified"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg> الكشوفات المصنفة</button>
+ <button class="tab" data-view="campFund"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> صندوق المخيم</button>
+ </div>
+ <div class="nav-group" data-nav-group="comm"><div class="nav-group-title">التواصل والدعم</div>
+ <button class="tab" type="button" data-view="supportInbox"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg> طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-tab" data-badge="support" hidden>0</i></button>
+ <button class="tabx" type="button" data-menu-action="campAnnouncements"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg> إعلانات المخيم</button>
+ <button class="tab" data-view="waBot"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب الآلي</button>
+ <button class="tab" data-view="whatsapp"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب العائلات</button>
+ </div>
+ <div class="nav-group" data-nav-group="admin"><div class="nav-group-title">الإدارة والحماية</div>
+ <button class="tab" data-view="loginLog"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg> سجل دخول الأهالي</button>
+ <button class="tab" data-view="trash"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg> سلة المهملات</button>
+ <button class="tab" data-view="offlineChanges"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg> التعديلات بدون إنترنت<i class="abu-badge abu-badge-tab" data-badge="offlineChanges" hidden>0</i></button>
+ <button class="tab" data-view="syncCenter"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg> مركز المزامنة</button>
+ <button class="tab" data-view="settings"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg> الحماية والبيانات</button>
+ <button class="tabx" type="button" onclick="displayAuthLogout()"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg> تسجيل الخروج</button>
+ </div>
 </nav>
 <section class="view" id="whatsapp">
  <div class="section-head">
@@ -1770,7 +1788,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <div class="field"><label>حجم الصفحة</label><select id="pageSize" onchange="renderTable()"><option>25</option><option>50</option><option>100</option></select></div>
 </div>
 <div class="notice no-print" style="margin:10px 0">يمكنك تعديل أي فرد أو حذف الفرد. حذف العائلة من تبويب «إدارة العائلات» يحذف جميع أفرادها دفعة واحدة.</div>
-<div class="printhead"><h1>كشف إدارة وكشف المخيمات</h1><p id="printMeta"></p></div>
+<div class="printhead"><h1>كشف مخيم أبو عريبان</h1><p id="printMeta"></p></div>
 <div class="tablewrap"><table class="table"><thead><tr>
 <th>#</th><th>اسم المستفيد</th><th>رقم الهوية</th><th>رقم الجوال</th><th>صلة القرابة</th><th>الجنس</th><th>العمر</th><th>داخل/خارج</th><th>الصحة</th><th class="no-print">إجراءات</th>
 </tr></thead><tbody id="tbody"></tbody></table></div>
@@ -2420,30 +2438,40 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 </nav>
 <div class="drawer-backdrop no-print" id="mobileDrawerBackdrop" aria-hidden="true">
  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="القائمة الجانبية">
-  <div class="drawer-head"><b>قائمة التطبيق</b><button class="drawer-close" id="mobileDrawerClose" type="button" aria-label="إغلاق القائمة"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg></button></div>
+  <div class="drawer-head"><b>مخيم أبو عريبان</b><button class="drawer-close" id="mobileDrawerClose" type="button" aria-label="إغلاق القائمة"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-plus"></use></svg></button></div>
   <div class="drawer-items">
+   <div class="drawer-group" data-nav-group="home"><div class="drawer-group-title">الرئيسية</div>
    <button data-drawer-view="dashboard"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-house"></use></svg></span>الرئيسية</button>
    <button data-drawer-view="familySearch"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-search"></use></svg></span>البحث</button>
+   </div>
+   <div class="drawer-group" data-nav-group="families"><div class="drawer-group-title">العائلات والسجلات</div>
    <button data-drawer-view="families"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg></span>العائلات</button>
    <button type="button" data-drawer-view="familyIntake"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg></span>طلبات تسجيل الأسر<i class="abu-badge abu-badge-inline" data-badge="familyIntake" hidden>0</i></button>
    <button type="button" data-drawer-view="familyUpdates"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-edit"></use></svg></span>طلبات تحديث بيانات الأسر<i class="abu-badge abu-badge-inline" data-badge="familyUpdates" hidden>0</i></button>
+   <button data-drawer-view="records"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg></span>السجلات</button>
    <button data-drawer-view="sectors"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map-pin"></use></svg></span>القواطع</button>
    <button data-drawer-view="campMap"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map"></use></svg></span>خريطة المخيم</button>
-   <button data-drawer-view="records"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-database"></use></svg></span>السجلات</button>
-   <button data-drawer-view="classified"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg></span>الكشوفات</button>
-   <button type="button" data-drawer-view="campFund" aria-label="فتح تبويب صندوق المخيم"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg></span>صندوق المخيم</button>
+   </div>
+   <div class="drawer-group" data-nav-group="dist"><div class="drawer-group-title">التوزيعات والكشوفات</div>
    <button data-drawer-view="distributions"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg></span>التوزيعات</button>
    <button type="button" data-drawer-view="areaDelegates"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg></span>مناديب المناطق</button>
+   <button data-drawer-view="classified"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg></span>الكشوفات</button>
+   <button type="button" data-drawer-view="campFund" aria-label="فتح تبويب صندوق المخيم"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg></span>صندوق المخيم</button>
+   </div>
+   <div class="drawer-group" data-nav-group="comm"><div class="drawer-group-title">التواصل والدعم</div>
    <button type="button" data-drawer-view="supportInbox"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg></span>طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-inline" data-badge="support" hidden>0</i></button>
-   <button type="button" data-drawer-view="waBot"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب الآلي</button>
    <button type="button" data-menu-action="campAnnouncements"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg></span>إعلانات المخيم</button>
+   <button type="button" data-drawer-view="waBot"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب الآلي</button>
    <button data-drawer-view="whatsapp"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب العائلات</button>
+   </div>
+   <div class="drawer-group" data-nav-group="admin"><div class="drawer-group-title">الإدارة والحماية</div>
    <button data-drawer-view="loginLog"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-lock"></use></svg></span>سجل دخول الأهالي</button>
    <button type="button" data-drawer-view="trash"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-trash"></use></svg></span>سلة المهملات</button>
    <button type="button" data-drawer-view="offlineChanges"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-refresh"></use></svg></span>التعديلات بدون إنترنت<i class="abu-badge abu-badge-inline" data-badge="offlineChanges" hidden>0</i></button>
    <button data-drawer-view="syncCenter"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-cloud"></use></svg></span>السحابة</button>
    <button data-drawer-view="settings"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-settings"></use></svg></span>الإعدادات</button>
    <button type="button" onclick="displayAuthLogout()"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-logout"></use></svg></span>تسجيل الخروج</button>
+   </div>
   </div>
   <div class="drawer-copyright" aria-label="حقوق الملكية">
    <div class="drawer-copyright-year">© 2026</div>
@@ -2469,7 +2497,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=140"></script>
+<script src="./app.js?v=141"></script>
 <script src="./scripts/smart-match.js?v=3"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
@@ -2564,6 +2592,8 @@ html.mo-low-motion .housing-chart-fill::after,html.mo-low-motion .health-fill::a
 @media print{.view.active,#dashboard.view.active .stat,#dashboard.view.active .chart-card,.modal.show .modalbox{animation:none!important;transform:none!important}}
 </style>
 <script defer src="./scripts/10-moood-v80-motion.js?v=84"></script>
+<link rel="stylesheet" href="./assets/moood-shell.css?v=1">
+<script src="./scripts/shell.js?v=1"></script>
 </body>
 </html>
 <style>.original-governorate-card .housing-chart-item{cursor:pointer}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-track{box-shadow:0 0 0 3px rgba(59,130,246,.18),0 4px 14px rgba(37,99,235,.13);transform:translateY(-1px)}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-fill{filter:brightness(1.16)}</style>

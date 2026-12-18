@@ -1,0 +1,110 @@
+/* =====================================================================
+   MOOOD — المرحلة 1: هيكل التطبيق والتنقل (الرأس + القائمة الجانبية + الانتقالات)
+   طبقة عرض فقط: لا تغيّر أي بيانات أو مفاتيح تخزين أو منطق مزامنة.
+   ===================================================================== */
+:root{--sh-head:64px;--sh-side:252px;--sh-ease:cubic-bezier(.2,.8,.2,1)}
+
+/* ---------- الرأس ---------- */
+header.top{position:sticky!important;top:0!important;z-index:40!important;background:color-mix(in srgb,var(--card,#fff) 88%,transparent)!important;-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line,#e5e7eb)!important;box-shadow:0 1px 0 rgba(15,23,42,.02),0 6px 24px rgba(15,23,42,.04)!important}
+header.top .topin{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:nowrap!important;gap:14px!important;min-height:var(--sh-head);padding-top:8px!important;padding-bottom:8px!important}
+header.top .brand{display:flex!important;align-items:center!important;gap:11px!important;min-width:0!important;flex:0 1 auto}
+header.top .brand-logo{width:44px;height:44px;border-radius:13px;object-fit:cover;flex-shrink:0;background:#0f2a2a;box-shadow:0 4px 14px rgba(15,23,42,.14),inset 0 0 0 1px rgba(255,255,255,.18)}
+header.top .brand-text{display:grid;min-width:0;gap:1px}
+header.top .brand h1{margin:0!important;font-size:19px!important;line-height:1.25!important;font-weight:800!important;letter-spacing:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text,#172033)}
+header.top .brand-credit{display:block;font-size:11.5px!important;line-height:1.4;color:var(--muted,#64748b)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top .brand-heart{color:#e11d48;display:inline-block;animation:shHeart 2.6s ease-in-out infinite;transform-origin:center}
+@keyframes shHeart{0%,70%,100%{transform:scale(1)}78%{transform:scale(1.22)}86%{transform:scale(.96)}}
+header.top .actions{display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:8px!important;margin:0!important;flex:0 0 auto}
+header.top .actions .hdr-secondary{display:none!important}
+header.top .actions .btn{min-height:40px;border-radius:12px!important;white-space:nowrap}
+header.top .v59-header-tools{flex-wrap:nowrap!important}
+
+/* زر «المزيد» وقائمته */
+.hdr-more-wrap{position:relative}
+.hdr-more{display:inline-flex!important;align-items:center;gap:6px}
+.hdr-more-dots{font-size:20px;line-height:1;font-weight:900;letter-spacing:1px;transform:translateY(-2px)}
+.hdr-menu{position:absolute;top:calc(100% + 8px);inset-inline-end:0;z-index:60;min-width:220px;padding:6px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);box-shadow:0 18px 48px rgba(15,23,42,.18);display:grid;gap:2px;transform-origin:top left;animation:shPop .16s var(--sh-ease)}
+.hdr-menu[hidden]{display:none}
+.hdr-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:var(--text,#172033);font:inherit;font-size:13.5px;font-weight:600;text-align:start;cursor:pointer}
+.hdr-menu button:hover,.hdr-menu button:focus-visible{background:color-mix(in srgb,var(--primary,#2563eb) 9%,transparent);color:var(--primary,#2563eb);outline:none}
+.hdr-menu .mo-icon{width:18px;height:18px;flex-shrink:0}
+@keyframes shPop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+
+/* ---------- القائمة الجانبية (كمبيوتر) ---------- */
+.nav-group-title,.drawer-group-title{font-size:11px;font-weight:800;color:var(--muted,#64748b);letter-spacing:.2px;padding:12px 12px 5px;opacity:.85}
+.nav-group[data-empty],.drawer-group[data-empty]{display:none!important}
+
+@media (min-width:1025px){
+  main.wrap{display:grid!important;grid-template-columns:var(--sh-side) minmax(0,1fr)!important;column-gap:22px!important;align-items:start!important}
+  main.wrap>*{grid-column:2;min-width:0}
+  main.wrap>nav.tabs{grid-column:1!important;grid-row:1 / span 400!important;position:sticky!important;top:calc(var(--sh-head) + 16px)!important;align-self:start!important;
+    display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;justify-content:flex-start!important;align-items:stretch!important;gap:0!important;margin:0!important;padding:6px 8px 10px!important;
+    max-height:calc(100vh - var(--sh-head) - 32px);overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;
+    background:var(--card,#fff)!important;border:1px solid var(--line,#e5e7eb)!important;border-radius:18px!important;box-shadow:0 8px 30px rgba(15,23,42,.05)!important;scrollbar-width:thin}
+  nav.tabs .nav-group{display:flex;flex-direction:column;gap:2px}
+  nav.tabs .nav-group+.nav-group{margin-top:4px;border-top:1px solid color-mix(in srgb,var(--line,#e5e7eb) 70%,transparent)}
+  nav.tabs .tab,nav.tabs .tabx{display:flex!important;align-items:center!important;gap:10px!important;width:100%!important;min-height:40px!important;margin:0!important;padding:8px 12px!important;
+    border:0!important;border-radius:11px!important;background:transparent!important;box-shadow:none!important;color:var(--text,#334155)!important;
+    font-size:13.5px!important;font-weight:600!important;text-align:start!important;justify-content:flex-start!important;white-space:nowrap;position:relative;transition:background-color .15s ease,color .15s ease!important}
+  nav.tabs .tab:hover,nav.tabs .tabx:hover{background:color-mix(in srgb,var(--primary,#2563eb) 7%,transparent)!important;color:var(--primary,#2563eb)!important;transform:none!important}
+  nav.tabs .tab.active{background:color-mix(in srgb,var(--primary,#2563eb) 12%,transparent)!important;color:var(--primary,#2563eb)!important;font-weight:800!important}
+  nav.tabs .tab.active::before{content:"";position:absolute;inset-inline-start:-8px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--primary,#2563eb)}
+  nav.tabs .tab .mo-icon,nav.tabs .tabx .mo-icon{width:19px!important;height:19px!important;flex-shrink:0;opacity:.85}
+  nav.tabs .abu-badge{margin-inline-start:auto!important;position:static!important}
+  nav.tabs [onclick*="displayAuthLogout"]{color:var(--danger,#dc2626)!important}
+  nav.tabs [onclick*="displayAuthLogout"]:hover{background:color-mix(in srgb,var(--danger,#dc2626) 8%,transparent)!important}
+}
+
+/* ---------- تابلت: صف واحد قابل للتمرير بدل ثلاثة صفوف ---------- */
+@media (min-width:701px) and (max-width:1024px){
+  nav.tabs{display:flex!important;flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto!important;gap:6px!important;padding:6px 2px 10px!important;scrollbar-width:none;scroll-snap-type:x proximity}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs .nav-group{display:contents}
+  nav.tabs .nav-group-title{display:none}
+  nav.tabs .tab,nav.tabs .tabx{flex:0 0 auto!important;white-space:nowrap!important;scroll-snap-align:start}
+  header.top .hdr-more-label{display:none}
+}
+
+/* ---------- جوال: رأس بسطر واحد ---------- */
+@media (max-width:700px){
+  :root{--sh-head:58px}
+  header.top .topin{padding:7px 12px!important;gap:8px!important;flex-direction:row!important}
+  header.top .brand{gap:9px!important;flex:1 1 auto}
+  header.top .brand-logo{width:38px;height:38px;border-radius:11px}
+  header.top .brand h1{font-size:16.5px!important}
+  header.top .brand-credit{font-size:10.5px!important}
+  header.top .actions{gap:6px!important;width:auto!important}
+  header.top .actions .btn{min-height:40px!important;height:40px;min-width:40px;padding:0 10px!important;justify-content:center}
+  header.top .hdr-add{font-size:0!important;width:40px;padding:0!important}
+  header.top .hdr-add .mo-icon{width:20px!important;height:20px!important;margin:0!important}
+  header.top .hdr-more-label{display:none}
+  header.top .v59-search-open{font-size:0!important;width:40px;padding:0!important}
+  header.top .v59-search-open::before{content:"⌕";font-size:21px;line-height:1}
+  header.top .v59-shortcut,header.top .v59-system-chip{display:none!important}
+  .hdr-menu{min-width:210px}
+  .drawer-group-title{padding:14px 14px 4px}
+}
+
+/* ---------- القائمة الجانبية على الجوال: مجموعات ---------- */
+.drawer-items .drawer-group{display:contents}
+.drawer-items .drawer-group-title{display:block;grid-column:1/-1}
+.drawer-items .drawer-group:first-child .drawer-group-title{padding-top:4px}
+
+/* ---------- انتقال ناعم بين الأقسام ---------- */
+.view.active.sh-enter{animation:shViewIn .24s var(--sh-ease) both!important}
+@keyframes shViewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html.mo-low-motion .view.active.sh-enter{animation:shFade .16s ease both!important}
+@keyframes shFade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.view.active.sh-enter,header.top .brand-heart,.hdr-menu{animation:none!important}}
+
+/* ---------- الوضع الداكن ---------- */
+html[data-theme="dark"] header.top{background:color-mix(in srgb,#0b1220 88%,transparent)!important;border-bottom-color:#1f2b3d!important}
+html[data-theme="dark"] main.wrap>nav.tabs{background:#0f1828!important;border-color:#223047!important}
+html[data-theme="dark"] .hdr-menu{background:#111b2c;border-color:#26354c}
+html[data-theme="dark"] nav.tabs .tab,html[data-theme="dark"] nav.tabs .tabx,html[data-theme="dark"] .hdr-menu button{color:#d6e0ee!important}
+html[data-theme="dark"] nav.tabs .tab.active{color:#93c5fd!important;background:rgba(59,130,246,.16)!important}
+
+@media print{.hdr-more-wrap,.hdr-menu{display:none!important}main.wrap{display:block!important}}
+
+/* احترام إخفاء الأقسام حسب صلاحيات جهاز العرض (آخر الملف ليتغلب على قواعد العرض أعلاه) */
+nav.tabs .tab[style*="display: none"],nav.tabs .tab[style*="display:none"],nav.tabs .tab[hidden],nav.tabs .tabx[style*="display: none"],nav.tabs .tabx[hidden]{display:none!important}

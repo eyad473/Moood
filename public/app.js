@@ -481,7 +481,7 @@ function exportExcel(){
  const rows=filtered.length?filtered:data;
  const cols=COLUMNS;
  const matrix=[
-   ["إدارة وكشف المخيمات — إدارة مخيم أبو عريبان"],
+   ["إدارة مخيم أبو عريبان"],
    [`كشف شامل — عدد السجلات: ${rows.length}`],
    [`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}`],
    [],
@@ -590,7 +590,7 @@ function officialReportFromMatrix(matrix,opts={}){
 }
 /* ===== Official reports: formatted Excel + print layout without losing data =====
  * report = {
- *   org: "إدارة وكشف المخيمات — إدارة مخيم أبو عريبان",
+ *   org: "إدارة مخيم أبو عريبان",
  *   title: "كشف مصنف",
  *   subtitle: "",                    // optional (e.g. filter description)
  *   columns: ["اسم الفرد", ...],     // header labels (without #)
@@ -1266,7 +1266,7 @@ function exportClassifiedExcel(){
  const cols=reportColumns();
  const labels=cols.map(c=>(REPORT_COLUMNS.find(x=>x[0]===c)||["",c])[1]);
  const matrix=[
-  ["إدارة وكشف المخيمات — إدارة مخيم أبو عريبان"],
+  ["إدارة مخيم أبو عريبان"],
   [classifiedTitle],
   [`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')} — عدد السجلات: ${classifiedRows.length}`],
   [],
@@ -3322,7 +3322,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
   if(!Array.isArray(rows)||!rows.length){toast("لا توجد بيانات لتصديرها");return;}
   const clean=rows.map(r=>{const o={};Object.keys(r||{}).forEach(k=>o[k]=r[k]??"");return o;});
   const cols=[...new Set(clean.flatMap(r=>Object.keys(r)))];
-  const matrix=[["إدارة وكشف المخيمات — إدارة مخيم أبو عريبان"],[sheetName],[`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}`],[`عدد السجلات: ${clean.length}`],[],cols,...clean.map(r=>cols.map(k=>r[k]??""))];
+  const matrix=[["إدارة مخيم أبو عريبان"],[sheetName],[`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}`],[`عدد السجلات: ${clean.length}`],[],cols,...clean.map(r=>cols.map(k=>r[k]??""))];
   downloadXLSX(matrix,filename.endsWith(".xlsx")?filename:filename+".xlsx",{headerRow:6,title:sheetName});
 }
 
@@ -5019,7 +5019,7 @@ function campSectorExcelRows(sector){
 }
 function campSectorExcelMatrix(rows, title){
   const columns=["م","القاطع","اسم رب الأسرة","رقم هوية الأسرة","رقم الجوال","العنوان","عدد أفراد الأسرة"];
-  return [["إدارة وكشف المخيمات — إدارة مخيم أبو عريبان"],[title],[`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}`],[`عدد العائلات: ${rows.length}`],[],columns,...rows.map(row=>columns.map(k=>row[k]??""))];
+  return [["إدارة مخيم أبو عريبان"],[title],[`تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}`],[`عدد العائلات: ${rows.length}`],[],columns,...rows.map(row=>columns.map(k=>row[k]??""))];
 }
 function exportCampSectorExcel(){
   try{
