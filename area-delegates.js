@@ -1,4 +1,6 @@
-/* مناديب المناطق — كل مندوب له اسم وجوال ومنطقة وكشف عائلات خاص به.
+/* مناديب المناطق — كل مندوب له اسم وجوال ومنطقة وكشف عائلات خاص به (كشوفات فقط، لا علاقة لها بالتوزيعات).
+ * عنصر الكشف إما مفتاح عائلة من سجل المخيم ("id:…" أو "name:…")
+ * أو عائلة مضافة يدوياً من منطقة بعيدة غير مسجلة في المخيم: {k:"m:…", name, id, phone, members, children, address, notes}.
  * التخزين في D1 (جدول area_delegates) حتى يرى كل أجهزة الإدارة نفس الكشف.
  * القراءة: حساب الإدارة أو حساب العرض. التعديل: حساب الإدارة فقط.
  * العائلة تتبع مندوباً واحداً فقط؛ إضافتها لمندوب تنقلها من غيره تلقائياً.
@@ -25,8 +27,20 @@ function ensure(env) {
 }
 
 function parseFamilies(raw) {
-  try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v.filter(k => typeof k === "string") : []; }
+  try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v.filter(k => typeof k === "string" || (k && typeof k.k === "string")) : []; }
   catch { return []; }
+}
+const keyOf = x => typeof x === "string" ? x : x.k;
+const str = (v, n) => String(v ?? "").trim().slice(0, n);
+const latin = v => String(v ?? "").replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776));
+const int = v => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 60 ? n : 0; };
+function cleanItem(x) {
+  if (typeof x === "string") { const k = x.trim(); return KEY_RE.test(k) ? k : null; }
+  if (!x || typeof x !== "object" || !/^m:[A-Za-z0-9_-]{6,60}$/.test(String(x.k || ""))) return null;
+  const name = str(x.name, 120);
+  if (name.length < 2) return null;
+  return { k: x.k, name, id: latin(str(x.id, 12)).replace(/\D/g, ""), phone: latin(str(x.phone, 20)).replace(/[^\d+]/g, ""),
+    members: int(x.members), children: int(x.children), address: str(x.address, 160), notes: str(x.notes, 300) };
 }
 
 function dto(r) {
@@ -73,7 +87,10 @@ export async function areaDelegates(request, env, h) {
   if (name.length < 2) return json({ ok: false, error: "اكتب اسم المندوب" }, 400);
   if (phone && !/^\+?\d{7,15}$/.test(phone)) return json({ ok: false, error: "رقم جوال المندوب غير صحيح" }, 400);
   if (!Array.isArray(d.families)) return json({ ok: false, error: "كشف العائلات غير صالح" }, 400);
-  const families = [...new Set(d.families.map(k => String(k ?? "").trim()).filter(k => KEY_RE.test(k)))];
+  const seenKeys = new Set(), families = [];
+  for (const x of d.families) { const c = cleanItem(x); if (c && !seenKeys.has(keyOf(c))) { seenKeys.add(keyOf(c)); families.push(c); } }
+  if (families.length !== d.families.length && d.families.some(x => typeof x === "object" && str(x?.name, 120).length < 2))
+    return json({ ok: false, error: "كل عائلة مضافة يدوياً تحتاج اسم رب الأسرة" }, 400);
   if (families.length > MAX_FAMILIES) return json({ ok: false, error: `الحد الأعلى ${MAX_FAMILIES} عائلة للمندوب الواحد` }, 400);
 
   const t = now();
@@ -86,13 +103,13 @@ export async function areaDelegates(request, env, h) {
     return json({ ok: false, error: "تم تعديل هذا المندوب من جهاز آخر. حدّث الصفحة ثم أعد المحاولة.", code: "CONFLICT", items: await list(env) }, 409);
 
   // نقل العائلات من أي مندوب آخر (العائلة تتبع مندوباً واحداً)
-  const wanted = new Set(families);
+  const wanted = new Set(families.map(keyOf));
   const others = (await env.DB.prepare(`SELECT id,families_json FROM area_delegates WHERE id<>?`).bind(id || "").all()).results || [];
   const stmts = [];
   let moved = 0;
   for (const o of others) {
     const before = parseFamilies(o.families_json);
-    const after = before.filter(k => !wanted.has(k));
+    const after = before.filter(k => !wanted.has(keyOf(k)));
     if (after.length !== before.length) {
       moved += before.length - after.length;
       stmts.push(env.DB.prepare(`UPDATE area_delegates SET families_json=?,updated_at=?,updated_by=? WHERE id=?`).bind(JSON.stringify(after), t, by, o.id));

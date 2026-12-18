@@ -303,30 +303,16 @@ function wrap(){
   }
   const open=window.openDistBulkRegisterModal;
   if(typeof open==='function'&&!open.__sp){
-    const w=function(){mount();window.__bulkQtyByKey=null;$('spPerFamily')?.remove();const i=$('spInput');if(i)i.value='';const o=$('spOnlySelected');if(o)o.checked=false;S.results=[];draw();return open.apply(this,arguments)};
+    const w=function(){mount();const i=$('spInput');if(i)i.value='';const o=$('spOnlySelected');if(o)o.checked=false;S.results=[];draw();return open.apply(this,arguments)};
     w.__sp=true;window.openDistBulkRegisterModal=w;
   }
 }
 
-/* فتح التسجيل الجماعي بعائلات محددة مسبقاً (من كشف مندوب مثلاً) */
-window.openDistBulkRegisterWith=function(familyKeys,opts={}){
+/* زر «لصق أسماء أو هويات» في صفحة التوزيعات: يفتح التسجيل الجماعي والمؤشر في صندوق اللصق */
+window.openDistSmartPaste=function(){
   window.openDistBulkRegisterModal();
-  const sc=$('bulkRegScope');if(sc){sc.value='families'}
-  window.bulkRegSelected=new Set(familyKeys);
-  if(opts.type&&$('bulkRegType'))$('bulkRegType').value=opts.type;
-  if(opts.unit&&$('bulkRegUnit'))$('bulkRegUnit').value=opts.unit;
-  if(opts.details&&$('bulkRegDetails'))$('bulkRegDetails').value=opts.details;
-  if(opts.qty&&$('bulkRegQty'))$('bulkRegQty').value=opts.qty;
-  // حصص مختلفة لكل أسرة (حسب عدد الأفراد): تُسجل لكل أسرة كميتها الدقيقة
-  if(opts.qtyByKey instanceof Map&&opts.qtyByKey.size){
-    window.__bulkQtyByKey=opts.qtyByKey;
-    const q=$('bulkRegQty'),note=document.createElement('div');note.id='spPerFamily';note.className='sp-perfam';
-    const total=[...opts.qtyByKey.values()].reduce((a,b)=>a+Number(b||0),0);
-    note.innerHTML=`<b>الكمية محسوبة لكل أسرة بدقة</b><span>${esc(opts.qtyLabel||'')} — الإجمالي ${total.toLocaleString('ar-EG')} ${esc(opts.unit||'')}. حقل «الكمية لكل مستفيد» لا يُستخدم هنا.</span>`;
-    q?.closest('.field')?.after(note);
-  }
-  const o=$('spOnlySelected');if(o)o.checked=true;
-  window.renderBulkRegisterPeople?.();
+  const box=$('spBox');if(box)box.open=true;
+  setTimeout(()=>{const i=$('spInput');if(i){i.focus();box?.scrollIntoView({block:'start',behavior:'smooth'})}},120);
 };
 
 function boot(){mount();wrap()}
