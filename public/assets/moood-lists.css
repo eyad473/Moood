@@ -1,0 +1,76 @@
+/* MOOD — تحسين المرحلة الثالثة: القوائم والجداول والبطاقات (عرض فقط، لا يمس البيانات) */
+
+/* ============ الجداول على الشاشات الكبيرة ============ */
+@media (min-width:701px){
+  /* الجداول تتسع للشاشة بدل التمرير الأفقي عندما يكفي العرض */
+  @media (min-width:1180px){.tablewrap>table.table{min-width:0!important}}
+  .tablewrap{background:var(--card,#fff)}
+  .tablewrap>table.table thead th{font-size:11.5px!important;font-weight:700!important;color:var(--muted,#475569);border-bottom:2px solid var(--line,#e5e7eb)!important;white-space:nowrap;padding-top:11px!important;padding-bottom:11px!important}
+  .tablewrap>table.table tbody tr:nth-child(even):not(.ui-row-empty):not(.ui-more-row) td{background:color-mix(in srgb,var(--line,#e5e7eb) 22%,transparent)}
+  .tablewrap>table.table tbody tr{transition:background-color .15s ease}
+  .tablewrap>table.table tbody tr:not(.ui-row-empty):not(.ui-more-row):hover td{background:color-mix(in srgb,var(--primary,#2563eb) 6%,var(--card,#fff))!important}
+  .tablewrap>table.table tbody tr:not(.ui-row-empty):not(.ui-more-row):hover td:first-child{box-shadow:inset -3px 0 0 var(--primary,#2563eb)}
+  .tablewrap>table.table tbody td{line-height:1.5}
+  .tablewrap>table.table tbody td b{font-weight:700}
+  .tablewrap>table.table tbody td .muted{font-size:11px}
+  /* عمود الإجراءات: أزرار مدمجة في سطر واحد */
+  .tablewrap>table.table td.ui-cell-actions{white-space:nowrap;width:1%}
+  .tablewrap>table.table td.ui-cell-actions .dist-actions{display:flex;gap:6px;flex-wrap:nowrap}
+  .tablewrap>table.table td.ui-cell-actions .btn,.tablewrap>table.table td.ui-cell-actions .pagebtn{min-height:32px;padding:5px 12px!important;font-size:12px!important}
+  /* حالة فارغة أوضح */
+  .tablewrap>table.table tbody tr.ui-row-empty td{padding:30px 12px!important;text-align:center!important;color:var(--muted,#64748b);background:transparent!important}
+}
+
+/* ============ الأرقام: محاذاة ثابتة وعرض متساوٍ ============ */
+table.ui-cardify td.ui-num{font-variant-numeric:tabular-nums;letter-spacing:.2px}
+@media (min-width:701px){table.ui-cardify td.ui-num{white-space:nowrap}}
+
+/* زر الحذف داخل القوائم: لون تحذيري هادئ بدل الكتلة الحمراء */
+table.ui-cardify .ui-del{color:var(--danger,#b91c1c)!important;background:color-mix(in srgb,var(--danger,#dc2626) 7%,var(--card,#fff))!important;border-color:color-mix(in srgb,var(--danger,#dc2626) 28%,transparent)!important}
+table.ui-cardify .ui-del:hover{background:color-mix(in srgb,var(--danger,#dc2626) 13%,var(--card,#fff))!important}
+
+/* ============ البطاقات على الهاتف ============ */
+@media (max-width:700px){
+  table.ui-cardify tbody{gap:12px!important}
+  table.ui-cardify tbody tr:not(.ui-row-empty):not(.ui-more-row){gap:10px 14px!important;padding:14px!important;transition:scale .12s ease,box-shadow .15s ease}
+  table.ui-cardify tbody tr:not(.ui-row-empty):not(.ui-more-row):active{scale:.99}
+  table.ui-cardify tbody td{font-size:13.5px!important}
+  table.ui-cardify tbody td::before{font-size:11px!important;margin-bottom:3px!important}
+  /* أزرار البطاقة جنباً إلى جنب بدل زرين كاملي العرض فوق بعض */
+  table.ui-cardify tbody td.ui-cell-actions{display:flex!important;gap:8px;align-items:stretch}
+  table.ui-cardify tbody td.ui-cell-actions>*{flex:1 1 0;width:auto!important;margin:0!important}
+  table.ui-cardify tbody td.ui-cell-actions>.dist-actions{display:flex!important;gap:8px}
+  table.ui-cardify tbody td.ui-cell-actions .btn,table.ui-cardify tbody td.ui-cell-actions .pagebtn{min-height:42px!important;border-radius:11px!important;font-weight:700}
+  table.ui-cardify tbody tr.ui-row-empty td{padding:22px 14px!important;color:var(--muted,#64748b);line-height:1.7}
+}
+@media (prefers-reduced-motion:reduce){table.ui-cardify tbody tr{transition:none!important}}
+@media print{table.ui-cardify tbody tr:nth-child(even) td{background:transparent!important}table.ui-cardify .ui-del{display:none!important}}
+
+/* ============ بطاقات العائلات ============ */
+#families .familybox.family-v2 .family-v2-meta{display:flex;flex-wrap:wrap;gap:6px!important;margin-top:8px}
+#families .familybox.family-v2 .family-v2-meta>span{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--line,#e5e7eb) 45%,transparent);font-size:11.5px;line-height:1.6;white-space:nowrap}
+#families .familybox.family-v2 .family-v2-meta b{font-variant-numeric:tabular-nums;color:var(--text,#0f172a)}
+#families .familybox.family-v2 .family-v2-progress{height:6px!important;border-radius:999px!important;overflow:hidden}
+#families .familybox.family-v2 .family-v2-progress>i{border-radius:inherit;transition:width .5s cubic-bezier(.2,.7,.2,1)}
+#families .familybox.family-v2 .family-v2-missing{font-size:12px;line-height:1.7}
+#families .familybox.family-v2 .family-v2-details>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:10px 12px!important;margin-top:4px;border-radius:11px;border:1px dashed var(--line,#e5e7eb);font-size:13px!important;font-weight:700;color:var(--muted,#475569);transition:background-color .15s ease,color .15s ease}
+#families .familybox.family-v2 .family-v2-details>summary::-webkit-details-marker{display:none}
+#families .familybox.family-v2 .family-v2-details>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;rotate:135deg;transition:rotate .2s ease;flex:none;margin-inline-end:2px}
+#families .familybox.family-v2 .family-v2-details[open]>summary::before{rotate:45deg}
+#families .familybox.family-v2 .family-v2-details>summary:hover{background:color-mix(in srgb,var(--primary,#2563eb) 5%,transparent);color:var(--primary,#2563eb)}
+#families .familybox.family-v2 .family-v2-details[open]>summary{border-style:solid;color:var(--text,#0f172a)}
+@media (max-width:700px){
+  #families .familybox.family-v2 .family-v2-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+  #families .familybox.family-v2 .family-v2-actions .btn.primary{grid-column:1/-1}
+  #families .familybox.family-v2 .family-v2-actions .btn{min-height:42px;width:100%}
+}
+@media (prefers-reduced-motion:reduce){#families .family-v2-details>summary::before,#families .family-v2-progress>i{transition:none!important}}
+
+/* أفراد الأسرة داخل البطاقة: الاسم واضح، الصلة والهوية سطر ثانوي */
+#families .memberlist .member.ui-member{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px!important;border-radius:11px}
+#families .memberlist .member.ui-member>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
+#families .memberlist .member.ui-member b{font-size:13.5px;font-weight:700;line-height:1.4}
+#families .memberlist .member.ui-member small{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11.5px;color:var(--muted,#64748b)}
+#families .memberlist .member.ui-member .ui-member-rel{padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--primary,#2563eb) 9%,transparent);color:var(--primary,#1d4ed8);font-weight:600}
+#families .memberlist .member.ui-member bdi{font-variant-numeric:tabular-nums}
+#families .memberlist .member.ui-member .pagebtn{min-height:34px;padding:5px 14px}

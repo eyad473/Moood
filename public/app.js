@@ -1800,7 +1800,8 @@ familyListElement.addEventListener("toggle",event=>{
  list.innerHTML=rows.map(row=>{
   const index=data.indexOf(row);
   const edit=index<0?"":`<span class="no-print"><button class="pagebtn" onclick="editPerson(${index})">تعديل</button></span>`;
-  return `<div class="member"><span>${esc(row["اسم الفرد"]||"")} — ${esc(row["صلة القرابة"]||"")} — ${esc(row["رقم هوية الفرد"]||"")}</span>${edit}</div>`;
+  const rel=esc(row["صلة القرابة"]||""),pid=esc(row["رقم هوية الفرد"]||"");
+  return `<div class="member ui-member"><span><b>${esc(row["اسم الفرد"]||"")}</b><small>${rel?`<span class="ui-member-rel">${rel}</span>`:""}${pid?`<bdi dir="ltr">${pid}</bdi>`:""}</small></span>${edit}</div>`;
  }).join("");
  list.dataset.loaded="1";
 },true);

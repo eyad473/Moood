@@ -76,6 +76,7 @@
 
   // جداول تتحول إلى بطاقات على الهاتف: نضع عنوان العمود على كل خلية (عرض فقط)
   const CARD_BODIES=['tbody','distTbody','distCoverageTbody'];
+  const NUM_HEAD=/^(#|رقم الهوية|رقم هوية.*|رقم الجوال|الجوال|رقم الجوال البديل|التاريخ|تاريخ.*|العمر|الكمية|رقم المرجع|عدد.*)$/;
   function labelBody(tb){
     const t=tb.closest('table');if(!t)return;
     t.classList.add('ui-cardify');
@@ -85,7 +86,10 @@
       if(cells.length===1&&cells[0].colSpan>1){tr.classList.add('ui-row-empty');continue}
       tr.classList.remove('ui-row-empty');
       let i=0;for(const td of cells){const h=heads[i]||'';if(td.getAttribute('data-label')!==h)td.setAttribute('data-label',h);
-        td.classList.toggle('ui-cell-actions',h==='إجراءات'||(!h&&!!td.querySelector('button')));i+=td.colSpan||1}
+        td.classList.toggle('ui-cell-actions',h==='إجراءات'||(!h&&!!td.querySelector('button')));
+        td.classList.toggle('ui-num',NUM_HEAD.test(h));
+        for(const bt of td.querySelectorAll('button'))if(/^\s*حذف/.test(bt.textContent)||/delete/i.test(bt.getAttribute('onclick')||''))bt.classList.add('ui-del');
+        i+=td.colSpan||1}
     }
   }
   function watchTables(){
