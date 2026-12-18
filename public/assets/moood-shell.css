@@ -46,6 +46,7 @@ header.top .v59-header-tools{flex-wrap:nowrap!important}
   nav.tabs .tab,nav.tabs .tabx{display:flex!important;align-items:center!important;gap:10px!important;width:100%!important;min-height:40px!important;margin:0!important;padding:8px 12px!important;
     border:0!important;border-radius:11px!important;background:transparent!important;box-shadow:none!important;color:var(--text,#334155)!important;
     font-size:13.5px!important;font-weight:600!important;text-align:start!important;justify-content:flex-start!important;white-space:nowrap;position:relative;transition:background-color .15s ease,color .15s ease!important}
+  nav.tabs .tab:active,nav.tabs .tabx:active{transform:none!important}
   nav.tabs .tab:hover,nav.tabs .tabx:hover{background:color-mix(in srgb,var(--primary,#2563eb) 7%,transparent)!important;color:var(--primary,#2563eb)!important;transform:none!important}
   nav.tabs .tab.active{background:color-mix(in srgb,var(--primary,#2563eb) 12%,transparent)!important;color:var(--primary,#2563eb)!important;font-weight:800!important}
   nav.tabs .tab.active::before{content:"";position:absolute;inset-inline-start:-8px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--primary,#2563eb)}
@@ -90,12 +91,11 @@ header.top .v59-header-tools{flex-wrap:nowrap!important}
 .drawer-items .drawer-group-title{display:block;grid-column:1/-1}
 .drawer-items .drawer-group:first-child .drawer-group-title{padding-top:4px}
 
-/* ---------- انتقال ناعم بين الأقسام ---------- */
-.view.active.sh-enter{animation:shViewIn .24s var(--sh-ease) both!important}
-@keyframes shViewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-html.mo-low-motion .view.active.sh-enter{animation:shFade .16s ease both!important}
-@keyframes shFade{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.view.active.sh-enter,header.top .brand-heart,.hdr-menu{animation:none!important}}
+/* ---------- التنقل بين الأقسام: بدون أي تلاشي (التلاشي كان يُظهر وميضاً أبيض) ---------- */
+.view.active,.view.active.sh-enter{animation:none!important;opacity:1!important}
+/* محتوى الأقسام يظهر مباشرة بدون تلاشٍ من الشفافية (يبقى التحريك للنوافذ المنبثقة فقط) */
+.view .fx-pane,.view .fx-sec,.view .fx-card,.view .fx-row-card,.view .fx-req,.view .health-item,.view .housing-chart-item{animation:none!important;opacity:1!important}
+@media (prefers-reduced-motion:reduce){header.top .brand-heart,.hdr-menu{animation:none!important}}
 
 /* ---------- الوضع الداكن ---------- */
 html[data-theme="dark"] header.top{background:color-mix(in srgb,#0b1220 88%,transparent)!important;border-bottom-color:#1f2b3d!important}

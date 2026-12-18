@@ -33,7 +33,7 @@ const line = { style: "thin", color: color(PALETTE.border) };
 const ratio = (n, d) => d ? n / d : null;
 const isKnown = (r) => Boolean(r?.status && r.status !== "unknown");
 const TZ = "Asia/Gaza";
-const dateLabel = (date) => new Intl.DateTimeFormat("ar-PS", {
+const dateLabel = (date) => new Intl.DateTimeFormat("ar-PS-u-nu-latn", {
   timeZone: TZ, dateStyle: "medium", timeStyle: "short",
 }).format(date);
 // Excel dates are stored without timezone. Convert the Gaza wall-clock fields

@@ -2,7 +2,7 @@
 (function(){'use strict';
  const $=id=>document.getElementById(id);
  const number=id=>{const raw=$(id)?.textContent||'';if(!/[0-9٠-٩۰-۹]/.test(raw))return null;const v=raw.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[٬,\s]/g,'').replace(/[^0-9.]/g,'');const n=Number(v);return Number.isFinite(n)?n:null};
- const fmt=n=>n.toLocaleString('ar-EG');
+ const fmt=n=>n.toLocaleString('ar-EG-u-nu-latn');
  function update(){
   const families=number('sFamilies'),inside=number('sInside'),people=number('sPeople');
   const outside=$('homeOutsideCount'),pop=$('homePopulationSummary'),health=$('homeHealthSummary');

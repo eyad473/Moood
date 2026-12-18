@@ -15,7 +15,7 @@
    if(valid&&snapshot!==lastSnapshot){lastSnapshot=snapshot;lastValidAt=new Date();}
    const status=!online?'offline':valid?'ready':'waiting';panel.dataset.status=status;
    label.textContent=!online?'الجهاز غير متصل بالإنترنت؛ قد تكون الأرقام المعروضة محلية أو قديمة':valid?'الإحصائيات ظاهرة في الواجهة (لا يؤكد هذا نجاح المزامنة السحابية)':'بانتظار ظهور الإحصائيات؛ تحقق من تحميل البيانات';
-   stamp.textContent=lastValidAt?'آخر تغيّر ظاهر: '+lastValidAt.toLocaleTimeString('ar-PS',{hour:'2-digit',minute:'2-digit'}):'لم يُرصد تحديث بعد';
+   stamp.textContent=lastValidAt?'آخر تغيّر ظاهر: '+lastValidAt.toLocaleTimeString('ar-PS-u-nu-latn',{hour:'2-digit',minute:'2-digit'}):'لم يُرصد تحديث بعد';
   };
   let pending=false;const schedule=()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;refresh()})};
   const observer=new MutationObserver(schedule);

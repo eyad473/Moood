@@ -51,15 +51,13 @@
       const r=base.apply(this,arguments);
       const now=document.querySelector('.view.active');
       if(now&&now!==before){
-        now.classList.remove('sh-enter');void now.offsetWidth;now.classList.add('sh-enter');
-        clearTimeout(wrapped.t);wrapped.t=setTimeout(()=>now.classList.remove('sh-enter'),320);
         const y=scrollMemory.get(now.id)||0;
         // القسم قد يُرسم بعد إطارين؛ نعيد المحاولة حتى يصل الطول المطلوب ما لم يحرّك المستخدم الصفحة.
         const token=wrapped.token=(wrapped.token||0)+1;let tries=0,last=-1;
         const restore=()=>{if(token!==wrapped.token)return;if(last>=0&&Math.abs(window.scrollY-last)>4)return;
           window.scrollTo({top:y,behavior:'instant'});last=window.scrollY;
           if(Math.abs(window.scrollY-y)>4&&++tries<12)setTimeout(restore,60)};
-        requestAnimationFrame(restore);
+        restore(); // قبل الرسم مباشرة: لا قفزة مرئية
         // أبقِ القسم النشط ظاهراً داخل القائمة الجانبية
         const tab=document.querySelector(`nav.tabs .tab[data-view="${CSS.escape(now.id)}"]`);
         const nav=tab&&tab.closest('nav.tabs');

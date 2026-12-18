@@ -2,7 +2,7 @@
 (function(){'use strict';
  const $=id=>document.getElementById(id);
  const numeric=id=>{const v=$(id)?.textContent||'';if(!/[0-9٠-٩۰-۹]/.test(v))return null;const normalized=v.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[٬,\s]/g,'');const n=Number(normalized.replace(/[^0-9.]/g,''));return Number.isFinite(n)?n:null};
- const format=n=>n.toLocaleString('ar-EG');
+ const format=n=>n.toLocaleString('ar-EG-u-nu-latn');
  function update(){const families=numeric('sFamilies'),people=numeric('sPeople'),inside=numeric('sInside'),complete=numeric('sComplete'),partial=numeric('dashPartial'),missing=numeric('dashIncomplete'),issues=numeric('dashErrors');
  const brief=$('homeBriefText'),alerts=$('homeAlertsBody');if(!brief||!alerts)return;
  if(families===null||people===null){brief.textContent='الإحصائيات غير متاحة حالياً. يرجى التأكد من تحميل البيانات.';alerts.textContent='بانتظار اكتمال تحميل فحص البيانات.';return;}

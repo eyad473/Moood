@@ -5,7 +5,7 @@
 const API='/admin/area-delegates';
 const CACHE='moood_area_delegates_cache_v1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=n=>Number(n||0).toLocaleString('ar-EG');
+const fmt=n=>Number(n||0).toLocaleString('ar-EG-u-nu-latn');
 const norm=v=>String(v??'').trim().toLowerCase().replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').replace(/\s+/g,' ');
 const digits=v=>String(v??'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)).replace(/\D/g,'');
 const familyKey=(fid,head)=>fid?'id:'+fid:'name:'+norm(head);

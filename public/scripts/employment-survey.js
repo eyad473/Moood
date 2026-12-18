@@ -347,7 +347,7 @@ async function runAdmin() {
     exportButton.textContent = "جارٍ تجهيز Excel…";
     try {
       const [{ downloadExcel }, latest] = await Promise.all([
-        import("./employment-survey-excel.js?v=1"),
+        import("./employment-survey-excel.js?v=2"),
         api("admin",session),
       ]);
       await downloadExcel(latest,statusLabels,incomeLabels);
@@ -420,7 +420,7 @@ async function runAdmin() {
   const list = element("ul");
   list.className = "result-list";
   for (const r of dashboard.reviews.slice(0,20)) {
-    const updated = new Date(r.updated).toLocaleString("ar-PS");
+    const updated = new Date(r.updated).toLocaleString("ar-PS-u-nu-latn");
     list.append(element("li",updated + " · " + reviewers[r.reviewer] + " · " + families[r.family] + " · " + statusLabels[r.status] + (r.income ? " · " + incomeLabels[r.income] : "")));
   }
   activity.append(list.childNodes.length ? list : element("p","لا توجد تقييمات مستلمة"));
