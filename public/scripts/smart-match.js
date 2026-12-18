@@ -201,7 +201,7 @@ function bulkIndex(scope){
 function received(item,scope){
   const type=($('bulkRegType')?.value||'').trim();
   if(!type||typeof window.distCampaignFindDuplicate!=='function')return null;
-  const draft=scope==='families'?{type,familyId:item.id,familyName:item.name,beneficiaryType:'عائلة'}:{type,personId:item.id,familyId:item.group,familyName:item.meta?.family||'',beneficiaryName:item.name};
+  const draft=scope==='families'?{type,familyId:item.id,familyName:item.name,beneficiaryType:'عائلة'}:{type,beneficiaryType:scope==='children'?'طفل':'فرد',personId:item.id,familyId:item.group,familyName:item.meta?.family||'',beneficiaryName:item.name};
   try{return window.distCampaignFindDuplicate(draft,'')}catch(_){return null}
 }
 

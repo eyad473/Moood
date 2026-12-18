@@ -3962,7 +3962,7 @@ if ('serviceWorker' in navigator) {
     if(!type){toast('اكتب نوع المساعدة أولاً');return}if(!bulkRegSelected.size){toast('حدد مستفيداً واحداً على الأقل');return}if(!Number.isFinite(qty)||qty<=0){toast('الكمية يجب أن تكون أكبر من صفر');return}if(!distValidDate(date)){toast('تحقق من تاريخ التوزيع');return}if(!by){toast('اختر الجهة أو المسؤول الذي سلّم المساعدة');return}
     const all=bulkUniverse(scope,''),map=new Map(all.map(x=>[x.key,x])),before=distributions.slice();let n=0,skipped=0;const stamp=Date.now();
     for(const key of bulkRegSelected){const x=map.get(key);if(!x)continue;const bt=scope==='families'?'عائلة':scope==='children'?'طفل':'فرد';const draft={beneficiaryType:bt,beneficiaryName:x.name,personId:scope==='families'?'':x.id,familyId:scope==='families'?x.id:x.fid,familyName:x.family,type};if(distCampaignFindDuplicate(draft,'')&&!window.__distApprovedOverride){skipped++;continue}distributions.push({id:distId(),...draft,quantity:qty,unit,date,reference:'DST-'+stamp.toString().slice(-8)+'-'+(n+1),distributedBy:by,notes:'تسجيل جماعي',details:document.getElementById('bulkRegDetails')?.value||'',workflowStatus:'تم التسليم',registeredAt:stamp,approvedAt:stamp,deliveredAt:stamp,updatedAt:stamp});n++}
-    try{distSave()}catch(e){distributions=before;toast('تعذر الحفظ على الهاتف؛ أُلغيت العملية الجماعية');return}closeDistBulkRegisterModal();renderDistributions();toast('تم تسليم '+n+' سجل'+(skipped?'، وتجاوز '+skipped+' مكرر حسب العائلة ونوع المساعدة':''));distSyncSoon();
+    try{distSave()}catch(e){distributions=before;toast('تعذر الحفظ على الهاتف؛ أُلغيت العملية الجماعية');return}closeDistBulkRegisterModal();renderDistributions();toast('تم تسليم '+n+' سجل'+(skipped?'، وتجاوز '+skipped+(scope==='families'?' أسرة استلمت هذا النوع سابقاً':' مستفيد استلم هذا النوع سابقاً'):''));distSyncSoon();
   };
   function distSearchNorm(v){return String(v??'').toLowerCase().replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[ًٌٍَُِّْـ]/g,'').replace(/\s+/g,' ').trim()}
   function renderBeneficiarySearch(){
@@ -4176,6 +4176,32 @@ document.addEventListener("DOMContentLoaded",()=>{
 
 /* V58 — Campaign-level assistance deduplication + direct register/approve/deliver workflow.
    Only distribution records are changed. Existing family records and sync protocol remain untouched. */
+/* V140 — Distribution duplicates by beneficiary level.
+   A family distribution is checked against family-level records of the same family.
+   A child/individual distribution is checked only against the same person, so siblings
+   in one family can each receive their own aid of the same type. */
+function distIsPersonLevel(r){
+ const t=String(r?.beneficiaryType??'').normalize('NFKC').replace(/ة$/,'ه').trim();
+ return (t==='فرد'||t==='طفل') && !!(String(r?.personId??'').trim()||String(r?.beneficiaryName??'').trim());
+}
+function distSamePerson(a,b){
+ const id=v=>String(v??'').normalize('NFKC').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^0-9]/g,'');
+ const nm=v=>String(v??'').normalize('NFKC').replace(/[ًٌٍَُِّْـٰ]/g,'').replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase();
+ const ia=id(a?.personId),ib=id(b?.personId);
+ if(ia&&ib)return ia===ib;
+ const na=nm(a?.beneficiaryName),nb=nm(b?.beneficiaryName);
+ if(!na||na!==nb)return false;
+ const fa=id(a?.familyId),fb=id(b?.familyId);
+ if(fa&&fb)return fa===fb;
+ const ha=nm(a?.familyName),hb=nm(b?.familyName);
+ return !ha||!hb||ha===hb;
+}
+function distSameBeneficiary(candidate,record,sameFamily){
+ const pc=distIsPersonLevel(candidate),pr=distIsPersonLevel(record);
+ if(pc)return pr&&distSamePerson(candidate,record);
+ return !pr&&sameFamily(candidate,record);
+}
+
 (function(){
   // Canonical comparison for Arabic family names, national IDs and aid labels.
   // Keep this limited to campaign matching; stored values are never rewritten.
@@ -4217,7 +4243,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   function findDuplicate(record, excludeId){
     const candidate=resolveFamily(record), familyKey=familyIdentity(candidate), typeKey=campaignNorm(candidate.type);
     if(!familyKey || !typeKey) return null;
-    return (Array.isArray(distributions)?distributions:[]).find(d=>d.id!==excludeId && campaignNorm(d.type)===typeKey && familyIdentity(resolveFamily(d))===familyKey && !isCampaignCancelled(d)) || null;
+    return (Array.isArray(distributions)?distributions:[]).find(d=>d.id!==excludeId && campaignNorm(d.type)===typeKey && !isCampaignCancelled(d) && distSameBeneficiary(candidate,d,(a,b)=>familyIdentity(resolveFamily(b))===familyKey)) || null;
   }
   window.distCampaignFindDuplicate=findDuplicate;
   // Coverage is family-based for every beneficiary scope, matching the campaign's one-aid-type-per-family rule.
@@ -4518,7 +4544,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  function findCampaignDuplicate(candidate,excludeId=''){
    const type=norm(candidate?.type); if(!type)return null;
    const f=familyBits(candidate); if(!f.fid&&!f.name)return null;
-   return (Array.isArray(distributions)?distributions:[]).find(d=>d.id!==excludeId&&!cancelled(d)&&norm(d.type)===type&&sameFamily(candidate,d))||null;
+   return (Array.isArray(distributions)?distributions:[]).find(d=>d.id!==excludeId&&!cancelled(d)&&norm(d.type)===type&&distSameBeneficiary(candidate,d,sameFamily))||null;
  }
  window.distCampaignFindDuplicate=findCampaignDuplicate;
  // Final-boundary check also protects the single-registration form, including legacy rows.
@@ -4585,7 +4611,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  function findCampaignDuplicate(candidate,excludeId=''){
    const type=norm(candidate?.type); if(!type)return null;
    const f=familyBits(candidate); if(!f.fid&&!f.name)return null;
-   return (Array.isArray(distributions)?distributions:[]).find(d=>d.id!==excludeId&&!cancelled(d)&&norm(d.type)===type&&sameFamily(candidate,d))||null;
+   return (Array.isArray(distributions)?distributions:[]).find(d=>d.id!==excludeId&&!cancelled(d)&&norm(d.type)===type&&distSameBeneficiary(candidate,d,sameFamily))||null;
  }
  window.distCampaignFindDuplicate=findCampaignDuplicate;
  // Final-boundary check also protects the single-registration form, including legacy rows.
@@ -5638,7 +5664,7 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
  const norm=v=>String(v??'').normalize('NFKC').replace(/[إأآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[ًٌٍَُِّْـ]/g,'').trim().toLowerCase();
  const id=v=>String(v??'').replace(/[^0-9]/g,'');
  const match=(a,b)=>{const ai=id(a.familyId),bi=id(b.familyId);if(ai&&bi)return ai===bi;const an=norm(a.familyName||(a.beneficiaryType==='عائلة'?a.beneficiaryName:'')),bn=norm(b.familyName||(b.beneficiaryType==='عائلة'?b.beneficiaryName:''));return !!an&&an===bn};
- const historical=c=>(distributions||[]).filter(d=>d.id!==c.id&&norm(d.type)===norm(c.type)&&match(c,d)&&!['ملغي','ملغى','canceled','cancelled'].includes(norm(d.workflowStatus||d.statusLabel)));
+ const historical=c=>(distributions||[]).filter(d=>d.id!==c.id&&norm(d.type)===norm(c.type)&&distSameBeneficiary(c,d,match)&&!['ملغي','ملغى','canceled','cancelled'].includes(norm(d.workflowStatus||d.statusLabel)));
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function decide(rows,label){return new Promise(resolve=>{
    const old=document.getElementById('distHistoricalDecision');old?.remove();
@@ -5652,7 +5678,7 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
  const previous=window.saveDistribution;let busy=false;
  window.saveDistribution=async function(){if(busy||window.__distApprovedOverride)return;busy=true;try{
    const get=k=>document.getElementById(k)?.value||'';
-   const candidate={id:get('distId'),familyId:get('distFamilyId'),familyName:get('distFamilyName'),beneficiaryType:get('distBeneficiaryForm'),beneficiaryName:get('distName'),type:get('distTypeForm')};
+   const candidate={id:get('distId'),familyId:get('distFamilyId'),familyName:get('distFamilyName'),beneficiaryType:get('distBeneficiaryForm'),beneficiaryName:get('distName'),personId:get('distPersonId'),type:get('distTypeForm')};
    const rows=historical(candidate);
    if(rows.length){const decision=await decide(rows,`${candidate.beneficiaryName||candidate.familyName} — ${candidate.type}`);if(decision!=='add')return;
      window.__distApprovedOverride=true;window.__distOverrideMeta={decision:'add_existing_aid',previousCount:rows.length,approvedAt:Date.now()};}
@@ -5660,7 +5686,8 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
  }finally{window.__distApprovedOverride=false;window.__distOverrideMeta=null;busy=false}};
  const bulk=window.saveBulkRegisterDistribution;let bulkBusy=false;
  if(typeof bulk==='function')window.saveBulkRegisterDistribution=async function(){if(bulkBusy)return;bulkBusy=true;try{
-   const type=document.getElementById('bulkRegType')?.value||'';const existing=(distributions||[]).filter(d=>norm(d.type)===norm(type));
+   const type=document.getElementById('bulkRegType')?.value||'';const scope=document.getElementById('bulkRegScope')?.value||'families';const uni=typeof window.__distBulkUniverse==='function'?window.__distBulkUniverse(scope,''):[];const byKey=new Map(uni.map(x=>[x.key,x]));const bt=scope==='families'?'عائلة':scope==='children'?'طفل':'فرد';
+   const existing=[];if(norm(type)&&typeof window.distCampaignFindDuplicate==='function'&&typeof bulkRegSelected!=='undefined')for(const k of bulkRegSelected){const x=byKey.get(k);if(!x)continue;const dup=window.distCampaignFindDuplicate({beneficiaryType:bt,beneficiaryName:x.name,personId:scope==='families'?'':x.id,familyId:scope==='families'?x.id:x.fid,familyName:x.family,type},'');if(dup)existing.push(dup)}
    if(existing.length){const decision=await decide(existing,`تسجيل جماعي — ${type}. هذا القرار يجيز الإضافة للمستفيدين المختارين ممن لديهم استلام سابق.`);if(decision!=='add')return;window.__distApprovedOverride=true;}
    return await bulk.apply(this,arguments);
  }finally{window.__distApprovedOverride=false;bulkBusy=false}};
