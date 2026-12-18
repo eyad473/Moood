@@ -5782,7 +5782,7 @@ async function renderAreaDelegates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/area-delegates.js?v=2");
+  const {render}=await import("./scripts/area-delegates.js?v=3");
   if(view.classList.contains("active")){await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true,ageOf,askTitle:askOfficialTitle,toast:m=>toast(m)})}
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة المناديب.";}
 }

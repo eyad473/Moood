@@ -94,7 +94,7 @@ export async function render(root,api,ctx){
    <div class="ad-kpis" id="adKpis"></div>
    <div class="ad-tools">
     <label class="ad-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="adQ" placeholder="ابحث باسم المندوب أو المنطقة أو الجوال أو اسم/هوية عائلة"></label>
-    <div class="ad-chips" role="group" aria-label="تصفية"><button type="button" data-f="all" class="on">كل المناديب</button><button type="button" data-f="empty">بلا عائلات</button><button type="button" data-f="outside">عائلات خارج المخيم بلا مندوب</button></div>
+    <div class="ad-chips" role="group" aria-label="تصفية"><button type="button" data-f="all" class="on">كل المناديب</button><button type="button" data-f="empty">بلا عائلات</button></div>
    </div>
    <div class="ad-grid" id="adGrid" aria-live="polite"></div>
   </div>`;
@@ -112,7 +112,6 @@ export async function render(root,api,ctx){
       case 'open':openSheet(d);break;
       case 'xlsx':exportOne(d);break;
       case 'wa':whatsapp(d);break;
-      case 'assign':{const sel=a.closest('tr')?.querySelector('select');const to=S.items.find(x=>x.id===sel?.value);if(!to)return say('اختر المندوب');a.disabled=true;if(await save({...to,families:[...to.families,a.dataset.key]}))say('أُضيفت العائلة لكشف '+to.name);else a.disabled=false;break}
     }
   });
 
@@ -126,7 +125,6 @@ export async function render(root,api,ctx){
   }
   function drawGrid(){
     const grid=$('#adGrid');
-    if(S.filter==='outside')return drawOutside(grid);
     const q=norm(S.q);
     const list=S.items.filter(d=>{
       if(S.filter==='empty'&&d.families.length)return false;
@@ -144,18 +142,6 @@ export async function render(root,api,ctx){
        <div class="ad-card-acts"><button type="button" class="btn primary" data-act="open">فتح الكشف</button><button type="button" class="btn" data-act="xlsx">تصدير Excel</button>${d.phone?'<button type="button" class="btn" data-act="wa">واتساب</button>':''}</div>
       </article>`}).join('');
   }
-  function drawOutside(grid){
-    const own=owner(),q=norm(S.q);
-    const list=[...FAM.values()].filter(f=>!own.has(f.key)&&f.inside==='خارج المخيم'&&(!q||norm(f.name+' '+f.id+' '+f.address+' '+f.phone).includes(q))).sort((a,b)=>(a.address||'').localeCompare(b.address||'','ar')||a.name.localeCompare(b.name,'ar'));
-    if(!list.length){grid.innerHTML='<p class="ad-empty">لا توجد عائلات «خارج المخيم» بلا مندوب</p>';return}
-    const opts=S.items.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}${d.area?' — '+esc(d.area):''}</option>`).join('');
-    const can=!ro()&&S.items.length;
-    grid.innerHTML=`<div class="ad-un"><div class="ad-un-head"><b>${fmt(list.length)} عائلة مسجلة «خارج المخيم» وليس لها مندوب</b><small>مرتبة حسب العنوان. أضف كل عائلة لكشف مندوب منطقتها مباشرة.</small></div>
-     <div class="ad-tablewrap"><table class="ad-table"><thead><tr><th>#</th><th>رب الأسرة</th><th>الهوية</th><th>الأفراد</th><th>العنوان</th>${can?'<th>إضافة لكشف مندوب</th>':''}</tr></thead><tbody>
-     ${list.slice(0,400).map((f,i)=>`<tr><td>${i+1}</td><td><b>${esc(f.name)}</b></td><td dir="ltr">${esc(f.id||'—')}</td><td>${f.members}</td><td>${esc(f.address||'—')}</td>${can?`<td class="ad-assign"><select aria-label="اختر المندوب"><option value="">اختر…</option>${opts}</select><button type="button" class="btn" data-act="assign" data-key="${esc(f.key)}">إضافة</button></td>`:''}</tr>`).join('')}
-     </tbody></table></div>${list.length>400?'<p class="ad-empty">يعرض أول 400 — استخدم البحث لتضييق النتائج</p>':''}</div>`;
-  }
-
   /* ---------- كشف المندوب ---------- */
   function openSheet(d){
     if(S.sheet)S.sheet.close(true);
@@ -186,7 +172,7 @@ export async function render(root,api,ctx){
          <label class="ad-f ad-wide2"><span>العنوان</span><input data-m="address" maxlength="160"></label>
          <label class="ad-f ad-wide2"><span>ملاحظات</span><input data-m="notes" maxlength="300"></label>
         </div><button type="button" class="btn primary" data-manual-add>＋ إضافة العائلة للكشف</button></div>
-       <div data-pane="suggest" hidden><p class="ad-muted">عائلات من سجل المخيم بلا مندوب، عنوانها يشبه اسم المنطقة.</p><div class="ad-results" data-out="suggest"></div></div>
+       <div data-pane="suggest" hidden><p class="ad-muted">عائلات من سجل المخيم عنوانها يشبه اسم المنطقة — أنت تختار من تضيف.</p><div class="ad-results" data-out="suggest"></div></div>
       </section>`}
       <section class="ad-fams">
        <div class="ad-fams-head"><b>كشف العائلات</b><input type="search" class="ad-in sm" data-in="filter" placeholder="بحث داخل الكشف"></div>
@@ -290,7 +276,7 @@ export async function render(root,api,ctx){
       if(!words.length){out.innerHTML='<p class="ad-muted">اكتب اسم المنطقة في بيانات المندوب أولاً.</p>';return}
       const own=owner();
       const list=[...FAM.values()].filter(f=>!own.has(f.key)&&!has(f.key)&&f.address&&words.some(w=>norm(f.address).includes(w)));
-      out.innerHTML=list.length?`<button type="button" class="btn primary" data-addsug>＋ إضافة كل الاقتراحات (${list.length})</button>`+list.slice(0,40).map(f=>famLine(f)).join(''):'<p class="ad-muted">لا توجد عائلات في سجل المخيم بعنوان مشابه وبلا مندوب.</p>';
+      out.innerHTML=list.length?`<button type="button" class="btn primary" data-addsug>＋ إضافة كل الاقتراحات (${list.length})</button>`+list.slice(0,40).map(f=>famLine(f)).join(''):'<p class="ad-muted">لا توجد عائلات في سجل المخيم بعنوان مشابه.</p>';
       out._list=list;
     }
     function addKeys(keys){let n=0;for(const k of keys)if(k&&!has(k)){draft.families.push(k);n++}refresh();return n}
