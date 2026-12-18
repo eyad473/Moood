@@ -12,18 +12,6 @@ const familyKey=(fid,head)=>fid?'id:'+fid:'name:'+norm(head);
 const keyOf=x=>typeof x==='string'?x:x?.k;
 const newKey=()=>'m:'+(crypto.randomUUID?crypto.randomUUID().replace(/-/g,'').slice(0,20):Date.now().toString(36)+Math.random().toString(36).slice(2,10));
 
-let excelLib;
-function loadExcel(){
-  if(!excelLib)excelLib=new Promise((ok,fail)=>{
-    if(globalThis.ExcelJS?.Workbook)return ok(globalThis.ExcelJS);
-    const s=document.createElement('script');s.src=new URL('../assets/vendor/exceljs-4.4.0.min.js',import.meta.url).href;
-    s.onload=()=>globalThis.ExcelJS?.Workbook?ok(globalThis.ExcelJS):fail(Error('تعذّر تشغيل مكتبة Excel'));
-    s.onerror=()=>{s.remove();excelLib=null;fail(Error('تعذّر تحميل مكتبة Excel. تحقق من الاتصال.'))};
-    document.head.append(s);
-  });
-  return excelLib;
-}
-
 export async function render(root,api,ctx){
   const say=m=>ctx.toast?ctx.toast(m):alert(m);
   const ro=()=>ctx.readOnly();
@@ -38,13 +26,16 @@ export async function render(root,api,ctx){
       if(!fid&&!head)continue;
       const key=familyKey(fid,head);
       let f=m.get(key);
-      if(!f){f={key,name:head,id:fid,phone:'',phone2:'',address:'',inside:'',members:0,children:0,ids:[],memberNames:[],source:'camp'};m.set(key,f)}
+      if(!f){f={key,name:head,id:fid,phone:'',phone2:'',address:'',inside:'',gov:'',housing:'',notes:'',members:0,children:0,ids:[],memberNames:[],source:'camp'};m.set(key,f)}
       f.members++;
       const age=ctx.ageOf(r);if(age!==null&&age!==undefined&&age<18)f.children++;
       if(!f.phone&&r['رقم الجوال'])f.phone=String(r['رقم الجوال']).trim();
       if(!f.phone2&&r['رقم جوال بديل'])f.phone2=String(r['رقم جوال بديل']).trim();
       if(!f.address&&r['العنوان'])f.address=String(r['العنوان']).trim();
       if(!f.inside&&r['داخل/خارج المخيم'])f.inside=String(r['داخل/خارج المخيم']).trim();
+      if(!f.gov&&r['المحافظة الأصلية'])f.gov=String(r['المحافظة الأصلية']).trim();
+      if(!f.housing&&r['نوع السكن الحالي'])f.housing=String(r['نوع السكن الحالي']).trim();
+      if(!f.notes&&r['ملاحظات الأسرة'])f.notes=String(r['ملاحظات الأسرة']).trim();
       const pid=String(r['رقم هوية الفرد']||'').trim();if(pid){f.ids.push(pid);ids.set(pid,key)}
       if(fid)ids.set(fid,key);
       const pn=String(r['اسم الفرد']||'').trim();if(pn&&pn!==head)f.memberNames.push({name:pn,label:pn+' ('+(String(r['صلة القرابة']||'').trim()||'فرد')+')'});
@@ -87,7 +78,7 @@ export async function render(root,api,ctx){
     <div class="ad-hero-copy"><span class="ad-eyebrow">كشوفات المناطق</span><h2>مناديب المناطق</h2><p>لكل منطقة مندوب مسؤول وكشف عائلاتها، حتى المناطق البعيدة عن المخيم. أضف العائلات من سجل المخيم أو يدوياً، أو الصق قائمة كاملة، وصدّر الكشف Excel.</p></div>
     <div class="ad-hero-acts">
      <button type="button" class="btn primary" data-act="new">＋ مندوب جديد</button>
-     <button type="button" class="btn" data-act="export-all">⬇ تصدير كل الكشوفات</button>
+     <button type="button" class="btn" data-act="export-all">⬇ تصدير / طباعة كل الكشوفات</button>
      <button type="button" class="btn" data-act="refresh" aria-label="تحديث">↻</button>
     </div>
    </header>
@@ -351,79 +342,76 @@ export async function render(root,api,ctx){
     window.open('https://wa.me/'+p+'?text='+encodeURIComponent(msg),'_blank','noopener');
   }
 
-  /* ---------- Excel ---------- */
-  const C={deep:'FF123A37',green:'FF075C4D',soft:'FFF0F8F4',line:'FFD2E6DD',ink:'FF142D2D',muted:'FF48605B',white:'FFFFFFFF'};
-  const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
-  const border={top:{style:'thin',color:{argb:C.line}},left:{style:'thin',color:{argb:C.line}},bottom:{style:'thin',color:{argb:C.line}},right:{style:'thin',color:{argb:C.line}}};
-  const font=(o={})=>({name:'Arial',size:11,color:{argb:C.ink},...o});
-  function sheetName(wb,n){let b=String(n||'مندوب').replace(/[\[\]:*?/\\]/g,' ').trim().slice(0,28)||'مندوب',x=b,i=2;while(wb.getWorksheet(x))x=b.slice(0,25)+' '+(i++);return x}
-  function band(ws,row,text,cols,style){ws.mergeCells(row,1,row,cols);const c=ws.getCell(row,1);c.value=text;Object.assign(c,style);ws.getRow(row).height=style.h||22}
-  function infoRow(ws,row,pairs,cols){
-    const span=Math.floor(cols/pairs.length);
-    pairs.forEach(([k,v],i)=>{const s=1+i*span,e=i===pairs.length-1?cols:s+span-1;ws.mergeCells(row,s,row,e);const c=ws.getCell(row,s);c.value={richText:[{text:k+': ',font:font({bold:true,color:{argb:C.muted}})},{text:String(v??'—'),font:font({bold:true})}]};c.alignment={horizontal:'right',vertical:'middle',readingOrder:'rtl'};c.fill=fill(C.soft);c.border=border});
-    ws.getRow(row).height=22;
-  }
-  const headRow=(ws,row,cols)=>{const h=ws.getRow(row);h.values=cols;h.height=26;h.eachCell(x=>{x.font=font({bold:true,color:{argb:C.white}});x.fill=fill(C.green);x.alignment={horizontal:'center',vertical:'middle',wrapText:true};x.border=border});ws.pageSetup.printTitlesRow=row+':'+row};
-  const totalRow=r=>{r.height=26;r.eachCell({includeEmpty:true},x=>{x.font=font({bold:true,color:{argb:C.white}});x.fill=fill(C.deep);x.alignment={horizontal:'center',vertical:'middle'};x.border=border})};
-  const today=()=>new Date().toLocaleDateString('ar-EG');
-  function delegateSheet(wb,d,title){
-    const COLS=['م','اسم رب الأسرة','رقم الهوية','رقم الجوال','عدد الأفراد','الأطفال','العنوان','المصدر','ملاحظات'];
-    const ws=wb.addWorksheet(sheetName(wb,d.name),{views:[{rightToLeft:true,state:'frozen',ySplit:7}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:.3,right:.3,top:.45,bottom:.5,header:.2,footer:.25}},headerFooter:{oddFooter:`&R${d.name}&Cصفحة &P من &N&L&D`}});
-    ws.columns=[6,32,14,14,11,9,26,13,24].map(w=>({width:w}));
-    const s=stats(d.families);
-    band(ws,1,'مخيم أبو عريبان',COLS.length,{font:font({size:16,bold:true,color:{argb:C.white}}),fill:fill(C.deep),alignment:{horizontal:'center',vertical:'middle'},h:30});
-    band(ws,2,title,COLS.length,{font:font({size:13,bold:true,color:{argb:C.white}}),fill:fill(C.green),alignment:{horizontal:'center',vertical:'middle'},h:24});
-    infoRow(ws,3,[['المندوب',d.name],['الجوال',d.phone||'—'],['المنطقة',d.area||'—']],COLS.length);
-    infoRow(ws,4,[['عدد الأسر',fmt(s.fam)],['عدد الأفراد',fmt(s.mem)],['تاريخ الكشف',today()]],COLS.length);
-    infoRow(ws,5,[['عدد الأطفال',fmt(s.kids)],['من سجل المخيم',fmt(s.fam-s.manual)],['مضافة يدوياً',fmt(s.manual)]],COLS.length);
-    headRow(ws,7,COLS);
-    const fams=d.families.map(view).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
-    fams.forEach((f,i)=>{
-      const r=ws.addRow([i+1,f.name,f.id||'',f.phone||'',f.members||'',f.children||'',f.address||'',f.source==='manual'?'إضافة يدوية':'سجل المخيم',f.notes||'']);r.height=22;
-      r.eachCell({includeEmpty:true},(x,col)=>{x.border=border;x.font=font();x.alignment={horizontal:[2,7,9].includes(col)?'right':'center',vertical:'middle',wrapText:col===7||col===9};if(i%2)x.fill=fill(C.soft)});
-      r.getCell(3).numFmt='@';r.getCell(4).numFmt='@';
-      if(f.source==='manual')r.getCell(8).font=font({bold:true,color:{argb:'FFB45309'}});
+  /* ---------- التصدير والطباعة: نفس قالب كشوفات المخيم الرسمي (downloadXLSX / officialPrint) ---------- */
+  const XCOLS=[
+    {k:'name',label:'اسم رب الأسرة',get:f=>f.name,on:1,g:'f'},
+    {k:'id',label:'رقم هوية الأسرة',get:f=>f.id,on:1,g:'f'},
+    {k:'phone',label:'رقم الجوال',get:f=>f.phone,on:1,g:'f'},
+    {k:'phone2',label:'رقم جوال بديل',get:f=>f.phone2||'',g:'f'},
+    {k:'members',label:'عدد أفراد الأسرة',get:f=>f.members||'',on:1,g:'f'},
+    {k:'children',label:'عدد الأطفال',get:f=>f.children||'',g:'f'},
+    {k:'address',label:'العنوان',get:f=>f.address,on:1,g:'f'},
+    {k:'inside',label:'داخل/خارج المخيم',get:f=>f.inside||'',g:'f'},
+    {k:'gov',label:'المحافظة الأصلية',get:f=>f.gov||'',g:'f'},
+    {k:'housing',label:'نوع السكن الحالي',get:f=>f.housing||'',g:'f'},
+    {k:'notes',label:'ملاحظات الأسرة',get:f=>f.notes||'',g:'f'},
+    {k:'source',label:'مصدر البيانات',get:f=>f.source==='manual'?'إضافة يدوية':'سجل المخيم',g:'f'},
+    {k:'area',label:'المنطقة',get:(f,d)=>d.area||'',g:'d',all:1},
+    {k:'delegate',label:'اسم المندوب',get:(f,d)=>d.name,g:'d',all:1},
+    {k:'dphone',label:'جوال المندوب',get:(f,d)=>d.phone||'',g:'d'},
+  ];
+  const COLS_KEY='moood_area_delegates_cols_v1';
+  /* نافذة اختيار الأعمدة — بنفس شكل اختيار الأعمدة في الكشوفات المصنفة */
+  function pickColumns(isAll){
+    const saved=readJSON(COLS_KEY,null);
+    let sel=new Set(saved?.[isAll?'all':'one']||XCOLS.filter(c=>c.on||(isAll&&c.all)).map(c=>c.k));
+    return new Promise(done=>{
+      const ov=document.createElement('div');ov.className='ad-ov ad-cols-ov';
+      const groups=[['f','بيانات الأسرة','الحقول التي تظهر لكل عائلة في الكشف'],['d','بيانات المندوب والمنطقة','مفيدة عند تصدير كشف يجمع أكثر من مندوب']];
+      const drawBody=()=>groups.map(([g,t,dsc])=>`<div class="report-fields-section"><div class="report-fields-title"><div><span>${t}</span><small class="report-fields-desc">${dsc}</small></div><div class="report-group-tools"><button type="button" class="btn btn-sm" data-g="${g}" data-v="1">تحديد الكل</button><button type="button" class="btn btn-sm" data-g="${g}" data-v="0">إلغاء الكل</button></div></div>
+        <div class="report-fields-grid">${XCOLS.filter(c=>c.g===g).map(c=>`<label class="report-field-item"><input type="checkbox" class="report-col" value="${c.k}" ${sel.has(c.k)?'checked':''}><span>${c.label}</span></label>`).join('')}</div></div>`).join('');
+      ov.innerHTML=`<div class="ad-sheet ad-cols" role="dialog" aria-modal="true" aria-label="أعمدة الكشف">
+        <header class="ad-sh-head"><div class="ad-sh-title"><b>أعمدة الكشف</b><small>اختر ما يظهر في الكشف. يُحفظ اختيارك للمرة القادمة.</small></div><button type="button" class="ad-x" data-c="cancel" aria-label="إغلاق">✕</button></header>
+        <div class="ad-sh-body"><div class="ad-cols-tools"><button type="button" class="btn btn-sm" data-preset="basic">الأعمدة الأساسية</button><button type="button" class="btn btn-sm" data-preset="all">تحديد الكل</button><button type="button" class="btn btn-sm" data-preset="none">إلغاء الكل</button></div><div data-body>${drawBody()}</div></div>
+        <footer class="ad-sh-foot"><button type="button" class="btn primary" data-c="excel">تصدير Excel</button><button type="button" class="btn" data-c="print">طباعة</button><span class="ad-grow"></span><button type="button" class="btn" data-c="cancel">إلغاء</button></footer></div>`;
+      document.body.append(ov);
+      const body=ov.querySelector('[data-body]');
+      const sync=()=>{sel=new Set([...ov.querySelectorAll('.report-col:checked')].map(x=>x.value))};
+      const finish=v=>{ov.remove();document.removeEventListener('keydown',key);done(v)};
+      const key=e=>{if(e.key==='Escape')finish(null)};document.addEventListener('keydown',key);
+      ov.addEventListener('change',sync);
+      ov.addEventListener('click',e=>{
+        if(e.target===ov)return finish(null);
+        const g=e.target.closest('[data-g]');if(g){XCOLS.filter(c=>c.g===g.dataset.g).forEach(c=>g.dataset.v==='1'?sel.add(c.k):sel.delete(c.k));body.innerHTML=drawBody();return}
+        const pr=e.target.closest('[data-preset]');if(pr){const v=pr.dataset.preset;sel=new Set(v==='all'?XCOLS.map(c=>c.k):v==='none'?[]:XCOLS.filter(c=>c.on||(isAll&&c.all)).map(c=>c.k));body.innerHTML=drawBody();return}
+        const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;
+        if(c==='cancel')return finish(null);
+        sync();if(!sel.size){say('اختر عموداً واحداً على الأقل');return}
+        writeJSON(COLS_KEY,{...(readJSON(COLS_KEY,{})||{}),[isAll?'all':'one']:[...sel]});
+        finish({mode:c,cols:XCOLS.filter(x=>sel.has(x.k))});
+      });
     });
-    const a=8,b=7+fams.length;
-    totalRow(ws.addRow(['','الإجمالي: '+fams.length+' أسرة','','',fams.length?{formula:`SUM(E${a}:E${b})`,result:s.mem}:0,fams.length?{formula:`SUM(F${a}:F${b})`,result:s.kids}:0,'','','']));
-    ws.addRow([]);
-    const sig=ws.addRow(['','توقيع المندوب: ........................','','','','','اعتماد الإدارة: ........................']);
-    ws.mergeCells(sig.number,2,sig.number,4);ws.mergeCells(sig.number,7,sig.number,9);sig.height=30;
-    sig.eachCell(x=>{x.font=font({bold:true,color:{argb:C.muted}});x.alignment={horizontal:'right',vertical:'middle'}});
   }
-  function summarySheet(wb,list,title){
-    const COLS=['م','المندوب','الجوال','المنطقة','عدد الأسر','الأفراد','الأطفال','مضافة يدوياً','ملاحظات'];
-    const ws=wb.addWorksheet('ملخص المناديب',{views:[{rightToLeft:true,state:'frozen',ySplit:5}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true}});
-    ws.columns=[6,26,15,26,11,11,10,13,26].map(w=>({width:w}));
-    const all=stats(list.flatMap(d=>d.families));
-    band(ws,1,'مخيم أبو عريبان',COLS.length,{font:font({size:16,bold:true,color:{argb:C.white}}),fill:fill(C.deep),alignment:{horizontal:'center',vertical:'middle'},h:30});
-    band(ws,2,title,COLS.length,{font:font({size:13,bold:true,color:{argb:C.white}}),fill:fill(C.green),alignment:{horizontal:'center',vertical:'middle'},h:24});
-    infoRow(ws,3,[['عدد المناديب',fmt(list.length)],['إجمالي الأسر',fmt(all.fam)],['تاريخ الكشف',today()]],COLS.length);
-    headRow(ws,5,COLS);
-    list.forEach((d,i)=>{const s=stats(d.families);const r=ws.addRow([i+1,d.name,d.phone||'',d.area||'',s.fam,s.mem,s.kids,s.manual,d.notes||'']);r.height=24;
-      r.eachCell({includeEmpty:true},(x,col)=>{x.border=border;x.font=font();x.alignment={horizontal:[2,4,9].includes(col)?'right':'center',vertical:'middle'};if(i%2)x.fill=fill(C.soft)});r.getCell(3).numFmt='@'});
-    const a=6,b=5+list.length;
-    totalRow(ws.addRow(['','الإجمالي','','',...['E','F','G','H'].map((col,j)=>({formula:`SUM(${col}${a}:${col}${b})`,result:[all.fam,all.mem,all.kids,all.manual][j]})),'']));
+  async function exportList(list,title,isAll){
+    const rows=[];
+    for(const d of list){const fams=d.families.map(view).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ar'));for(const f of fams)rows.push([f,d])}
+    if(!rows.length)return say('لا توجد عائلات في الكشف');
+    const pick=await pickColumns(isAll);if(!pick)return;
+    const labels=pick.cols.map(c=>c.label),values=rows.map(([f,d])=>pick.cols.map(c=>String(c.get(f,d)??'')));
+    if(pick.mode==='print'){if(typeof ctx.officialPrint!=='function')return say('الطباعة غير متاحة');await ctx.officialPrint({org:'مخيم أبو عريبان',title,columns:labels,rows:values,date:new Date()});return}
+    if(typeof ctx.downloadXLSX!=='function')return say('التصدير غير متاح');
+    await ctx.downloadXLSX([['#',...labels],...values.map((r,i)=>[i+1,...r])],title+'.xlsx',{headerRow:1,title});
+    say(`تم تصدير الكشف (${rows.length} أسرة)`);
   }
-  async function download(wb,name){
-    const buf=await wb.xlsx.writeBuffer();
-    const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    const a=document.createElement('a');a.href=url;a.download=String(name).replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,120)+'.xlsx';document.body.append(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},4000);
-  }
-  async function askTitle(suggested){return typeof ctx.askTitle==='function'?ctx.askTitle({title:suggested,subtitle:''},'excel'):prompt('عنوان الكشف',suggested)}
-  async function exportOne(d){
+  function exportOne(d){
     if(!d)return;
     if(!d.families.length)return say('لا توجد عائلات في كشف هذا المندوب');
-    const title=await askTitle(`كشف عائلات ${d.area?'منطقة '+d.area:'المنطقة'} — المندوب ${d.name}`);if(!title)return;
-    try{const X=await loadExcel(),wb=new X.Workbook();wb.creator='MOOD';wb.created=new Date();delegateSheet(wb,d,title);await download(wb,title);say('تم تصدير كشف المندوب '+d.name)}
-    catch(e){console.error(e);say('تعذّر التصدير: '+(e.message||''))}
+    return exportList([d],`كشف عائلات ${d.area?'منطقة '+d.area:'المنطقة'} — المندوب ${d.name}`,false);
   }
-  async function exportAll(){
-    const list=S.items.filter(d=>d.families.length);
+  function exportAll(){
+    const list=S.items.filter(d=>d.families.length).sort((a,b)=>(a.area||a.name).localeCompare(b.area||b.name,'ar'));
     if(!list.length)return say('لا يوجد مناديب لديهم عائلات');
-    const title=await askTitle('كشف مناديب المناطق');if(!title)return;
-    try{const X=await loadExcel(),wb=new X.Workbook();wb.creator='MOOD';summarySheet(wb,list,title);list.forEach(d=>delegateSheet(wb,d,`${title} — ${d.name}${d.area?' ('+d.area+')':''}`));await download(wb,title);say(`تم تصدير ${list.length} كشف في ملف واحد (ملخص + ورقة لكل مندوب)`)}
-    catch(e){console.error(e);say('تعذّر التصدير: '+(e.message||''))}
+    return exportList(list,'كشف عائلات مناديب المناطق',true);
   }
 
   buildFamilies();

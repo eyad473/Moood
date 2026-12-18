@@ -187,3 +187,11 @@ textarea.ad-in{resize:vertical;line-height:1.8;min-height:110px}
 .ad-pr.new{border-color:#f59e0b}
 .ad-pr small b{color:var(--ad-text)}
 @media(max-width:640px){.ad-manual{grid-template-columns:1fr 1fr}.ad .ad-sh-stats,.ad-ov .ad-sh-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* v3: نافذة اختيار أعمدة الكشف */
+.ad-cols-ov{align-items:center}
+.ad-sheet.ad-cols{width:min(820px,100%);max-height:calc(100dvh - 36px)}
+.ad-cols-tools{display:flex;gap:6px;flex-wrap:wrap}
+.ad-cols .report-fields-section{margin-top:0}
+.ad-cols .report-fields-desc{display:block;font-weight:400;font-size:11px;color:var(--ad-muted)}
+.ad-cols .report-group-tools{display:flex;gap:6px}
