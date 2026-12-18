@@ -159,7 +159,7 @@ export async function render(root,api,ctx){
       </section>
       <div class="ad-sh-stats" data-stats></div>
       ${ro()?'':`<section class="ad-add">
-       <div class="ad-tabs" role="tablist"><button type="button" data-tab="paste" class="on">✦ لصق قائمة</button><button type="button" data-tab="search">من سجل المخيم</button><button type="button" data-tab="manual">＋ عائلة يدوياً</button><button type="button" data-tab="suggest">اقتراحات المنطقة</button></div>
+       <div class="ad-tabs" role="tablist"><button type="button" data-tab="paste" class="on">✦ لصق قائمة</button><button type="button" data-tab="search">من سجل المخيم</button><button type="button" data-tab="manual">＋ عائلة يدوياً</button></div>
        <div data-pane="paste"><textarea class="ad-in" data-in="paste" rows="5" dir="rtl" placeholder="الصق أسماء أو أرقام هويات عائلات المنطقة — كل واحد في سطر، أو مفصولة بفواصل، أو صفوف من Excel (اسم، هوية، جوال، عدد الأفراد).&#10;المسجل في المخيم يُتعرف عليه تلقائياً، وغير المسجل يمكن إضافته كعائلة يدوية."></textarea><div class="ad-results" data-out="paste"></div></div>
        <div data-pane="search" hidden><input type="search" class="ad-in" data-in="search" placeholder="اسم رب الأسرة أو أي فرد، رقم هوية، أو جوال"><div class="ad-results" data-out="search"></div></div>
        <div data-pane="manual" hidden><p class="ad-muted">لعائلة من منطقة بعيدة غير مسجلة في سجل المخيم. تبقى في كشف المندوب فقط ولا تُضاف إلى سجل المخيم.</p>
@@ -172,7 +172,6 @@ export async function render(root,api,ctx){
          <label class="ad-f ad-wide2"><span>العنوان</span><input data-m="address" maxlength="160"></label>
          <label class="ad-f ad-wide2"><span>ملاحظات</span><input data-m="notes" maxlength="300"></label>
         </div><button type="button" class="btn primary" data-manual-add>＋ إضافة العائلة للكشف</button></div>
-       <div data-pane="suggest" hidden><p class="ad-muted">عائلات من سجل المخيم عنوانها يشبه اسم المنطقة — أنت تختار من تضيف.</p><div class="ad-results" data-out="suggest"></div></div>
       </section>`}
       <section class="ad-fams">
        <div class="ad-fams-head"><b>كشف العائلات</b><input type="search" class="ad-in sm" data-in="filter" placeholder="بحث داخل الكشف"></div>
@@ -190,7 +189,7 @@ export async function render(root,api,ctx){
     let tab='paste',pasteRes=[],pasteIx=null,filterQ='';
     const dirty=()=>JSON.stringify(draft)!==original;
     const has=k=>draft.families.some(x=>keyOf(x)===k);
-    ov.querySelectorAll('[data-d]').forEach(el=>{el.value=draft[el.dataset.d]||'';if(ro())el.readOnly=true;el.addEventListener('input',()=>{draft[el.dataset.d]=el.value;head();if(el.dataset.d==='area'&&tab==='suggest')suggest()})});
+    ov.querySelectorAll('[data-d]').forEach(el=>{el.value=draft[el.dataset.d]||'';if(ro())el.readOnly=true;el.addEventListener('input',()=>{draft[el.dataset.d]=el.value;head()})});
 
     function head(){
       q('[data-av]').textContent=(draft.name||'؟').trim().charAt(0)||'؟';
@@ -270,15 +269,6 @@ export async function render(root,api,ctx){
        }).join('')}</div>
        <div class="ad-pacts">${ready.length?`<button type="button" class="btn primary" data-addall>＋ إضافة ${ready.length} من سجل المخيم</button>`:''}${named.length?`<button type="button" class="btn" data-addmanual>＋ إضافة ${named.length} غير مسجلة كعائلات يدوية</button>`:''}</div>`;
     }
-    function suggest(){
-      const out=q('[data-out="suggest"]');if(!out)return;
-      const words=norm(draft.area).split(' ').filter(w=>w.length>=3);
-      if(!words.length){out.innerHTML='<p class="ad-muted">اكتب اسم المنطقة في بيانات المندوب أولاً.</p>';return}
-      const own=owner();
-      const list=[...FAM.values()].filter(f=>!own.has(f.key)&&!has(f.key)&&f.address&&words.some(w=>norm(f.address).includes(w)));
-      out.innerHTML=list.length?`<button type="button" class="btn primary" data-addsug>＋ إضافة كل الاقتراحات (${list.length})</button>`+list.slice(0,40).map(f=>famLine(f)).join(''):'<p class="ad-muted">لا توجد عائلات في سجل المخيم بعنوان مشابه.</p>';
-      out._list=list;
-    }
     function addKeys(keys){let n=0;for(const k of keys)if(k&&!has(k)){draft.families.push(k);n++}refresh();return n}
     function addManual(items){
       let n=0;const skipped=[];
@@ -292,7 +282,7 @@ export async function render(root,api,ctx){
       if(skipped.length)say('لم تُضف: '+skipped.slice(0,4).join('، ')+(skipped.length>4?'…':''));
       return n;
     }
-    function refresh(){head();drawStats();drawRows();if(!ro()){if(tab==='search')search();if(tab==='paste'){pasteCompute();paste()}if(tab==='suggest')suggest()}}
+    function refresh(){head();drawStats();drawRows();if(!ro()){if(tab==='search')search();if(tab==='paste'){pasteCompute();paste()}}}
 
     ov.addEventListener('input',e=>{
       const k=e.target.dataset?.in;
@@ -315,7 +305,6 @@ export async function render(root,api,ctx){
       const a=e.target.closest('[data-add]');if(a){addKeys([a.dataset.add]);return}
       if(e.target.closest('[data-addall]')){const keys=pasteRes.filter(r=>r.status!=='dup'&&r.choice&&FAM.get(r.choice)).map(r=>r.choice);const n=addKeys(keys);say(`أُضيفت ${n} عائلة — اضغط «حفظ الكشف»`);return}
       if(e.target.closest('[data-addmanual]')){const n=addManual(pasteRes.filter(r=>r.status==='none'&&(r.entry.name||'').trim().length>=2).map(manualOf));say(`أُضيفت ${n} عائلة يدوية — راجع عدد الأفراد في الجدول ثم احفظ`);return}
-      if(e.target.closest('[data-addsug]')){const n=addKeys((q('[data-out="suggest"]')._list||[]).map(f=>f.key));say(`أُضيفت ${n} عائلة — راجعها ثم احفظ`);return}
       if(e.target.closest('[data-manual-add]')){
         const v=f=>q(`[data-m="${f}"]`).value.trim();
         const m={k:newKey(),name:v('name'),id:digits(v('id')),phone:digits(v('phone')),members:Number(v('members'))||0,children:Number(v('children'))||0,address:v('address')||draft.area||'',notes:v('notes')};
