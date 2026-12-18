@@ -73,7 +73,29 @@
     window.showView=wrapped;
   }
 
-  function init(){setupMore();watchGroups();wrapShowView()}
+
+  // جداول تتحول إلى بطاقات على الهاتف: نضع عنوان العمود على كل خلية (عرض فقط)
+  const CARD_BODIES=['tbody','distTbody','distCoverageTbody'];
+  function labelBody(tb){
+    const t=tb.closest('table');if(!t)return;
+    t.classList.add('ui-cardify');
+    const heads=[...t.querySelectorAll('thead th')].map(th=>th.textContent.replace(/\s+/g,' ').trim());
+    for(const tr of tb.rows){
+      const cells=tr.cells;
+      if(cells.length===1&&cells[0].colSpan>1){tr.classList.add('ui-row-empty');continue}
+      tr.classList.remove('ui-row-empty');
+      let i=0;for(const td of cells){const h=heads[i]||'';if(td.getAttribute('data-label')!==h)td.setAttribute('data-label',h);
+        td.classList.toggle('ui-cell-actions',h==='إجراءات'||(!h&&!!td.querySelector('button')));i+=td.colSpan||1}
+    }
+  }
+  function watchTables(){
+    for(const id of CARD_BODIES){const tb=document.getElementById(id);if(!tb||tb.__uiCards)continue;tb.__uiCards=true;
+      let q=false;const run=()=>{q=false;labelBody(tb)};
+      new MutationObserver(()=>{if(!q){q=true;requestAnimationFrame(run)}}).observe(tb,{childList:true,subtree:true});
+      labelBody(tb)}
+  }
+
+  function init(){setupMore();watchGroups();wrapShowView();watchTables()}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   // بعض الطبقات تلف showView بعد التحميل؛ نتأكد أن الالتفاف الخاص بنا هو الخارجي.
   window.addEventListener('load',()=>setTimeout(wrapShowView,0),{once:true});
