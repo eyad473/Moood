@@ -137,7 +137,7 @@ function showView(id){
  const render={
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
-  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,waBot:renderWaBot,trash:renderTrash,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,waBot:renderWaBot,trash:renderTrash,areaDelegates:renderAreaDelegates,familySearch:()=>document.getElementById("familySearchInput")?.focus()
  }[id];
  if(render){
   // Let the navigation state paint before building the section.
@@ -2450,7 +2450,7 @@ function initDisplayLoginFocusGuard(){
   });
 }
 function displayHideLogin(){const ov=document.getElementById("displayLoginOverlay");if(ov)ov.hidden=true;displayAuthUnlock()}
-function applyDisplayPermissions(){if(appReadOnly!==true)return;const p=displayPermissions||{};const map={families:['families','familySearch'],people:['people','records'],search:['search','familySearch'],reports:['reports','classified'],distributions:['distributions','distributions']};const tabs=[...document.querySelectorAll('.tab[data-view]')];for(const t of tabs){const v=t.dataset.view;let allowed=true;if(v==='dashboard')allowed=p.dashboard!==false;else if(v==='families')allowed=p.families!==false;else if(v==='sectors')allowed=p.families!==false;else if(v==='familySearch')allowed=p.search!==false&&p.families!==false;else if(v==='records')allowed=p.people!==false;else if(v==='classified')allowed=p.reports!==false;else if(v==='distributions')allowed=p.distributions!==false;else if(v==='syncCenter'||v==='settings')allowed=false;t.style.display=allowed?'':'none'}for(const [perm,views] of Object.entries(map)){if(p[perm]===false){for(const v of views){document.querySelectorAll(`[data-view="${v}"]`).forEach(el=>el.style.display='none')}}}document.querySelectorAll('[data-mobile-view="sectors"]').forEach(el=>el.style.display=p.families===false?'none':'');if(p.dashboard===false){try{showView('familySearch')}catch(e){}}} 
+function applyDisplayPermissions(){if(appReadOnly!==true)return;const p=displayPermissions||{};const map={families:['families','familySearch','areaDelegates'],people:['people','records'],search:['search','familySearch'],reports:['reports','classified'],distributions:['distributions','distributions']};const tabs=[...document.querySelectorAll('.tab[data-view]')];for(const t of tabs){const v=t.dataset.view;let allowed=true;if(v==='dashboard')allowed=p.dashboard!==false;else if(v==='families')allowed=p.families!==false;else if(v==='sectors')allowed=p.families!==false;else if(v==='familySearch')allowed=p.search!==false&&p.families!==false;else if(v==='records')allowed=p.people!==false;else if(v==='classified')allowed=p.reports!==false;else if(v==='distributions')allowed=p.distributions!==false;else if(v==='areaDelegates')allowed=p.families!==false;else if(v==='syncCenter'||v==='settings')allowed=false;t.style.display=allowed?'':'none'}for(const [perm,views] of Object.entries(map)){if(p[perm]===false){for(const v of views){document.querySelectorAll(`[data-view="${v}"]`).forEach(el=>el.style.display='none')}}}document.querySelectorAll('[data-mobile-view="sectors"]').forEach(el=>el.style.display=p.families===false?'none':'');if(p.dashboard===false){try{showView('familySearch')}catch(e){}}} 
 async function displayLoginSubmit(e){
   e.preventDefault();
   const u=document.getElementById("displayLoginUsername")?.value.trim()||"";
@@ -3952,6 +3952,7 @@ if ('serviceWorker' in navigator) {
     if(scope==='families'){const a=[];for(const [key,arr] of groups){if(!qualifiesFamily(arr))continue;const h=arr.find(r=>String(r['صلة القرابة']||'').trim()==='رب الأسرة')||arr[0],n=String(h['اسم رب الأسرة']||'').trim(),id=String(h['رقم هوية الأسرة']||'').trim();if(!n||nq&&!distSearchNorm(n+' '+id).includes(nq))continue;a.push({key:'f|'+key,name:n,family:n,id,memberCount:arr.length})}return a}
     const seen=new Set(),a=[];for(const r of data){const n=String(r['اسم الفرد']||'').trim(),id=String(r['رقم هوية الفرد']||'').trim(),family=String(r['اسم رب الأسرة']||'').trim(),fid=String(r['رقم هوية الأسرة']||'').trim(),k=id+'|'+fid+'|'+n;if(!n||seen.has(k))continue;const arr=groups.get(fid||family)||[];if(!qualifiesFamily(arr))continue;const age=ageOf(r);if(scope==='children'&&(!Number.isFinite(age)||age>=18))continue;if(minA!==null&&(age===null||age<minA)||maxA!==null&&(age===null||age>maxA))continue;if(gender&&normalizeGender(r['الجنس'])!==normalizeGender(gender))continue;if(marital&&norm(r['الحالة الاجتماعية'])!==norm(marital))continue;if(special&&!hasSpecial(r,special))continue;if(nq&&!distSearchNorm(n+' '+id+' '+family+' '+fid).includes(nq))continue;seen.add(k);a.push({key:k,name:n,family,id,fid,memberCount:arr.length})}return a;
   }
+  window.__distBulkUniverse=bulkUniverse;
   function bulkRegUpdateCount(){const el=document.getElementById('bulkRegCount');if(el)el.textContent=bulkRegSelected.size+' محدد';}
   window.renderBulkRegisterPeople=function(){const scope=document.getElementById('bulkRegScope').value,q=document.getElementById('bulkRegSearch').value,arr=bulkUniverse(scope,q),tb=document.getElementById('bulkRegTbody');tb.innerHTML=arr.map((x,i)=>`<tr><td><input type="checkbox" class="bulk-reg-check" data-key="${escv(x.key)}" ${bulkRegSelected.has(x.key)?'checked':''}></td><td>${i+1}</td><td><b>${escv(x.name)}</b></td><td>${escv(x.family||'—')}</td><td>${escv(x.id||'—')}</td></tr>`).join('')||'<tr><td colspan="5"><div class="dist-empty">لا توجد نتائج</div></td></tr>';if(!tb.dataset.bulkDelegated){tb.addEventListener('change',event=>{const c=event.target.closest('.bulk-reg-check');if(!c||!tb.contains(c))return;if(c.checked)bulkRegSelected.add(c.dataset.key);else bulkRegSelected.delete(c.dataset.key);bulkRegUpdateCount();const all=document.getElementById('bulkRegAll');if(all){const visible=tb.querySelectorAll('.bulk-reg-check');all.checked=visible.length>0&&Array.from(visible).every(x=>x.checked)};});tb.dataset.bulkDelegated='1';}document.getElementById('bulkRegAll').checked=arr.length>0&&arr.every(x=>bulkRegSelected.has(x.key));bulkRegUpdateCount()};
   window.toggleAllBulkRegister=function(v){const scope=document.getElementById('bulkRegScope').value,q=document.getElementById('bulkRegSearch').value,arr=bulkUniverse(scope,q);arr.forEach(x=>v?bulkRegSelected.add(x.key):bulkRegSelected.delete(x.key));renderBulkRegisterPeople()};
@@ -5773,6 +5774,17 @@ async function renderSupportInbox(){
   const {render}=await import("./scripts/support-inbox.js?v=3");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات الدعم الفني.";}
+}
+
+/* مناديب المناطق: كشف عائلات لكل مندوب + حاسبة حصص + Excel (scripts/area-delegates.js) */
+async function renderAreaDelegates(){
+ const view=document.getElementById("areaDelegates"),root=document.getElementById("areaDelegatesResults");
+ if(!view?.classList.contains("active")||!root)return;
+ const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
+ try{
+  const {render}=await import("./scripts/area-delegates.js?v=4");
+  if(view.classList.contains("active")){await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true,ageOf,askTitle:askOfficialTitle,toast:m=>toast(m)})}
+ }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة المناديب.";}
 }
 
 async function renderTrash(){

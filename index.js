@@ -4,6 +4,7 @@ import { employmentSurvey } from "./employment-survey.js";
 import { institutionClassifications, publicOverview } from "./institution-classifications.js";
 import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js";
 import { handleAiChat } from "./ai-assistant.js";
+import { areaDelegates } from "./area-delegates.js";
 import { extrasInit, ensureExtras, touchSession, forgetSessionPush, supportDevices, supportRevokeDevices, supportReply, recordStaffReply, threadsFor, pushKey, pushSubscribe, pushUnsubscribe, notifyFamilyOfUpdate, notifyAnnouncement } from "./support-extras.js";
 import { waInit, waRoute, waSupportCreated, waSupportReply, waFundPayment, waFundVoided, waDistributions } from "./whatsapp-bot.js";
 
@@ -3395,6 +3396,7 @@ export default {
       if (url.pathname === "/fund/admin/list" && request.method === "GET") return await fundList(request,env);
       if (url.pathname === "/fund/admin/payment" && request.method === "POST") return await fundSave(request,env);
       if (url.pathname === "/fund/admin/void" && request.method === "POST") return await fundVoid(request,env);
+      if (url.pathname === "/admin/area-delegates" && ["GET","POST"].includes(request.method)) return await areaDelegates(request, env, { json, cleanString, now, requirePrimaryDevice });
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "POST") return await saveAnnouncement(request, env);
