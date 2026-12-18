@@ -90,6 +90,7 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 
 <link rel="stylesheet" href="./assets/moood-v79-interactions.css"/>
 <link rel="stylesheet" href="./assets/moood-v80-motion.css?v=85"/>
+<link rel="stylesheet" href="./assets/moood-delegates.css?v=1"/>
 <link rel="preload" href="./assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./assets/fonts/ibm-plex-sans-arabic-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
 <style id="moood-ibm-plex-local-faces">
@@ -1614,6 +1615,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <button class="tab" data-view="campMap"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-map"></use></svg> خريطة المخيم</button>
 <button class="tab" data-view="campFund"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg> صندوق المخيم</button>
 <button class="tab" data-view="distributions"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg> إدارة التوزيعات</button>
+<button class="tab" data-view="areaDelegates"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg> مناديب المناطق</button>
 <button class="tab" type="button" data-view="supportInbox"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg> طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-tab" data-badge="support" hidden>0</i></button>
 <button class="tabx" type="button" data-menu-action="campAnnouncements"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg> إعلانات المخيم</button>
 <button class="tab" data-view="waBot"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg> واتساب الآلي</button>
@@ -1922,7 +1924,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 </section>
 <section class="view" id="distributions">
 <div class="card">
-<div class="cardhead"><div><h2>إدارة التوزيعات</h2><div class="muted" style="font-size:11px;margin-top:3px">حملة التوزيع الحالية: تسجيل واعتماد وتسليم مباشر، مع منع تكرار نوع المساعدة للعائلة ومزامنة سحابية</div></div><div class="actions no-print"><button class="btn primary" onclick="openDistributionModal()">＋ تسجيل توزيع</button><button class="btn" onclick="openDistBulkRegisterModal()">＋ تسجيل جماعي</button><button class="btn" onclick="exportDistributionsExcel()">تصدير Excel</button></div></div>
+<div class="cardhead"><div><h2>إدارة التوزيعات</h2><div class="muted" style="font-size:11px;margin-top:3px">حملة التوزيع الحالية: تسجيل واعتماد وتسليم مباشر، مع منع تكرار نوع المساعدة للعائلة ومزامنة سحابية</div></div><div class="actions no-print"><button class="btn primary" onclick="openDistributionModal()">＋ تسجيل توزيع</button><button class="btn" onclick="openDistBulkRegisterModal()">＋ تسجيل جماعي ذكي</button><button class="btn" onclick="showView('areaDelegates')">مناديب المناطق</button><button class="btn" onclick="exportDistributionsExcel()">تصدير Excel</button></div></div>
 <div class="notice no-print" style="margin:10px 0;border-inline-start:4px solid #2563eb">قاعدة الحملة: كل عائلة تستفيد من نوع المساعدة مرة واحدة فقط، سواء كان التسجيل فردياً أو جماعياً. عند الحفظ يتم تسجيل العملية واعتمادها وتأكيد التسليم مباشرة.</div>
 <div class="dist-campaign-check no-print" id="distCampaignQuickCheck">
   <div class="dist-campaign-check-head"><div><h3>فحص استحقاق العائلة</h3><p>ابحث باسم رب الأسرة أو رقم هوية الأسرة، ثم افحص نوع المساعدة قبل التسليم.</p></div><span class="dist-campaign-mark">خطوة قبل التسليم</span></div>
@@ -1966,6 +1968,9 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 </div>
 <div class="tablewrap dist-tablewrap"><table class="table dist-table"><thead><tr><th>التاريخ</th><th>المستفيد</th><th>العائلة</th><th>التوزيع</th><th>الكمية</th><th>رقم المرجع</th><th>بواسطة</th><th data-campaign-status-head="1">حالة العملية</th><th>إجراءات</th></tr></thead><tbody id="distTbody"></tbody></table></div>
 </div>
+</section>
+<section class="view" id="areaDelegates" dir="rtl">
+ <div id="areaDelegatesResults" aria-live="polite"></div>
 </section>
 <section class="view" id="classified">
 <div class="card">
@@ -2428,6 +2433,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
    <button data-drawer-view="classified"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-table"></use></svg></span>الكشوفات</button>
    <button type="button" data-drawer-view="campFund" aria-label="فتح تبويب صندوق المخيم"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wallet"></use></svg></span>صندوق المخيم</button>
    <button data-drawer-view="distributions"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-package"></use></svg></span>التوزيعات</button>
+   <button type="button" data-drawer-view="areaDelegates"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-users"></use></svg></span>مناديب المناطق</button>
    <button type="button" data-drawer-view="supportInbox"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-headset"></use></svg></span>طلبات الدعم الفني<i class="abu-badge abu-support-badge abu-badge-inline" data-badge="support" hidden>0</i></button>
    <button type="button" data-drawer-view="waBot"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-message"></use></svg></span>واتساب الآلي</button>
    <button type="button" data-menu-action="campAnnouncements"><span class="mo-drawer-icon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-megaphone"></use></svg></span>إعلانات المخيم</button>
@@ -2463,7 +2469,8 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=84"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=84"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=84"></script>
-<script src="./app.js?v=134"></script>
+<script src="./app.js?v=135"></script>
+<script src="./scripts/smart-match.js?v=1"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
