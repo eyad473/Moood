@@ -1,0 +1,72 @@
+/* MOOD — تحسين المرحلة الأولى: الحركة والإحساس.
+   كل الحركات بالإزاحة فقط (transform) وليس بإخفاء الصفحة، حتى لا يعود الوميض الأبيض. */
+:root{--mo-ease:cubic-bezier(.2,.8,.2,1);--mo-ease-in:cubic-bezier(.4,0,1,1);--mo-fast:140ms;--mo-mid:220ms}
+
+/* ===== التنقل بين الأقسام: انزلاق خفيف للمحتوى ===== */
+@keyframes mo-view-in{from{translate:0 10px}to{translate:0 0}}
+.view.active,.view.active.sh-enter{animation:mo-view-in var(--mo-mid) var(--mo-ease) backwards!important}
+
+/* ===== الأزرار: استجابة واضحة للضغط ===== */
+.btn,.pagebtn,.tab,.hdr-more-btn,.mobile-bottom-nav button,.drawer-items button,.home-ops-grid button,.ad-chips button,.ad-hero-acts .btn{
+  transition:background-color var(--mo-fast) ease,border-color var(--mo-fast) ease,color var(--mo-fast) ease,box-shadow var(--mo-mid) var(--mo-ease),transform var(--mo-fast) var(--mo-ease)!important}
+.btn:active:not(:disabled),.pagebtn:active:not(:disabled),.hdr-more-btn:active,.ad-chips button:active{transform:scale(.97)!important}
+.home-ops-grid button:active,.mobile-bottom-nav button:active,.drawer-items button:active{transform:scale(.96)!important}
+nav.tabs .tab:active{transform:scale(.985)!important}
+@media (hover:hover) and (pointer:fine){
+  .btn:hover:not(:disabled){box-shadow:0 4px 14px rgba(15,23,42,.10)}
+  .btn.primary:hover:not(:disabled){box-shadow:0 6px 18px rgba(37,99,235,.28)}
+}
+
+/* ===== البطاقات القابلة للضغط: رفعة خفيفة ===== */
+.stat,.family-overview-card,.dist-stat,.mini-stat,.home-analysis-item,.home-ops-grid button,.ad-card,.ad-kpis>*{
+  transition:transform var(--mo-mid) var(--mo-ease),box-shadow var(--mo-mid) var(--mo-ease),border-color var(--mo-fast) ease}
+@media (hover:hover) and (pointer:fine){
+  .stat:hover,.family-overview-card:hover,.dist-stat:hover,.mini-stat:hover,.home-ops-grid button:hover,.ad-card:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(15,23,42,.10)}
+}
+
+/* ===== النوافذ: فتح ناعم، وعلى الهاتف تطلع من تحت ===== */
+@keyframes mo-backdrop-in{from{background-color:rgba(15,23,42,0)}}
+@keyframes mo-modal-in{from{translate:0 14px;scale:.985}to{translate:0 0;scale:1}}
+@keyframes mo-sheet-in{from{translate:0 48px}to{translate:0 0}}
+@keyframes mo-modal-out{to{translate:0 10px;scale:.985;opacity:0}}
+@keyframes mo-sheet-out{to{translate:0 60px;opacity:0}}
+@keyframes mo-backdrop-out{to{background-color:rgba(15,23,42,0);backdrop-filter:none}}
+.modal.show{animation:mo-backdrop-in var(--mo-mid) ease backwards}
+.modal.show .modalbox{animation:mo-modal-in 240ms var(--mo-ease) backwards!important}
+.modal.mo-closing{display:flex!important;pointer-events:none;animation:mo-backdrop-out 170ms var(--mo-ease-in) forwards}
+.modal.mo-closing .modalbox{animation:mo-modal-out 170ms var(--mo-ease-in) forwards!important}
+@media (max-width:700px){
+  .modal.show .modalbox{animation:mo-sheet-in 260ms var(--mo-ease) backwards!important}
+  .modal.mo-closing .modalbox{animation:mo-sheet-out 180ms var(--mo-ease-in) forwards!important}
+}
+
+/* ===== القوائم المنسدلة ===== */
+@keyframes mo-pop{from{translate:0 -6px;scale:.98}to{translate:0 0;scale:1}}
+@keyframes mo-drop{from{translate:0 -6px}to{translate:0 0}}
+.hdr-menu:not([hidden]){animation:mo-pop 170ms var(--mo-ease) backwards;transform-origin:top left}
+#familyAdvancedFilters:not([hidden]){animation:mo-drop 200ms var(--mo-ease) backwards}
+details[open]>:not(summary){animation:mo-drop 180ms var(--mo-ease) backwards}
+details>summary .mo-icon{transition:transform var(--mo-mid) var(--mo-ease)}
+details[open]>summary .mo-icon{transform:rotate(180deg)}
+
+/* القائمة الجانبية على الهاتف: المجموعات تنزلق بالتتابع */
+@keyframes mo-slide-in{from{translate:18px 0}to{translate:0 0}}
+.drawer-backdrop.open .drawer-group{animation:mo-slide-in 260ms var(--mo-ease) backwards}
+.drawer-backdrop.open .drawer-group:nth-child(2){animation-delay:30ms}
+.drawer-backdrop.open .drawer-group:nth-child(3){animation-delay:60ms}
+.drawer-backdrop.open .drawer-group:nth-child(4){animation-delay:90ms}
+.drawer-backdrop.open .drawer-group:nth-child(5){animation-delay:120ms}
+
+/* ===== رسائل النجاح والخطأ ===== */
+.toast{transition:transform 260ms var(--mo-ease),opacity 200ms ease!important}
+
+/* ===== الأرقام المتحركة: ثبات العرض أثناء العد ===== */
+.mo-counting{font-variant-numeric:tabular-nums}
+
+/* ===== احترام إعداد «تقليل الحركة» والطباعة ===== */
+@media (prefers-reduced-motion:reduce){
+  .view.active,.view.active.sh-enter,.modal.show,.modal.show .modalbox,.modal.mo-closing,.modal.mo-closing .modalbox,.hdr-menu,#familyAdvancedFilters,details[open]>:not(summary),.drawer-backdrop.open .drawer-group{animation:none!important}
+  .btn,.pagebtn,.tab,.stat,.family-overview-card,.dist-stat,.mini-stat,.home-ops-grid button,.ad-card{transition:none!important}
+  .btn:active,.pagebtn:active,.home-ops-grid button:active,.mobile-bottom-nav button:active{transform:none!important}
+}
+@media print{.view.active,.modal .modalbox{animation:none!important;transform:none!important}}
