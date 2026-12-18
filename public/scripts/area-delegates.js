@@ -345,11 +345,11 @@ export async function render(root,api,ctx){
   /* ---------- التصدير والطباعة: نفس أعمدة وقالب الكشوفات المصنفة (REPORT_GROUPS / reportValue / downloadXLSX / officialPrint) ---------- */
   const RG=ctx.reportGroups||{},RC=ctx.reportColumns||[];
   const GROUPS=[
-    {g:'basic',t:'بيانات الفرد',dsc:'عند اختيار أي حقل منها يظهر كل فرد من أفراد الأسرة في سطر مستقل',keys:RG.basic||[]},
+    {g:'basic',t:'بيانات الفرد',dsc:'البيانات الخاصة بكل فرد في السجل — عند اختيار أي حقل منها يظهر كل فرد في سطر مستقل',keys:RG.basic||[]},
     {g:'head',t:'بيانات رب الأسرة',dsc:'كل الحقول التي تخص رب الأسرة فقط',keys:RG.head||[]},
-    {g:'wife',t:'بيانات الزوجة',dsc:'كل الحقول التي تخص الزوجة فقط',keys:RG.wife||[]},
+    {g:'wife',t:'بيانات الزوجة',dsc:'كل الحقول التي تخص الزوجة فقط — بدون رقم جوال',keys:RG.wife||[]},
     {g:'family',t:'بيانات الأسرة',dsc:'معلومات الأسرة العامة التي يمكن إضافتها إلى الكشف',keys:RG.family||[]},
-    {g:'dlg',t:'بيانات المندوب والمنطقة',dsc:'مفيدة عند تصدير كشف يجمع أكثر من مندوب',keys:['@area','@delegate','@dphone']},
+    {g:'dlg family',t:'بيانات المندوب والمنطقة',dsc:'مفيدة عند تصدير كشف يجمع أكثر من مندوب',keys:['@area','@delegate','@dphone']},
   ];
   const DLG_LABEL={'@area':'المنطقة','@delegate':'اسم المندوب','@dphone':'جوال المندوب'};
   const labelOf=k=>DLG_LABEL[k]||String((RC.find(x=>x[0]===k)||[k,k])[1]).replace(/\s*\(اختياري\)\s*$/,'');
@@ -371,27 +371,31 @@ export async function render(root,api,ctx){
   }
   const COLS_KEY='moood_area_delegates_cols_v2';
   /* نافذة اختيار الأعمدة — نفس مجموعات وحقول الكشوفات المصنفة */
-  function pickColumns(isAll){
+  function pickColumns(isAll,title){
     const saved=readJSON(COLS_KEY,null);
     let sel=new Set((saved?.[isAll?'all':'one']||defaults(isAll)).filter(k=>ALL_KEYS.includes(k)));
     return new Promise(done=>{
       const ov=document.createElement('div');ov.className='ad-ov ad-cols-ov';
       const drawBody=()=>GROUPS.filter(x=>x.keys.length).map(({g,t,dsc,keys})=>`<div class="report-fields-section ${g}"><div class="report-fields-title"><div><span>${t}</span><small class="report-fields-desc">${dsc}</small></div><div class="report-group-tools"><button type="button" class="btn btn-sm" data-g="${g}" data-v="1">تحديد الكل</button><button type="button" class="btn btn-sm" data-g="${g}" data-v="0">إلغاء الكل</button></div></div>
         <div class="report-fields-grid">${keys.map(k=>`<label class="report-field-item"><input type="checkbox" class="report-col" value="${esc(k)}" ${sel.has(k)?'checked':''}><span>${esc(labelOf(k))}</span></label>`).join('')}</div></div>`).join('');
-      ov.innerHTML=`<div class="ad-sheet ad-cols" role="dialog" aria-modal="true" aria-label="أعمدة الكشف">
-        <header class="ad-sh-head"><div class="ad-sh-title"><b>أعمدة الكشف</b><small>اختر ما يظهر في الكشف. يُحفظ اختيارك للمرة القادمة.</small></div><button type="button" class="ad-x" data-c="cancel" aria-label="إغلاق">✕</button></header>
-        <div class="ad-sh-body"><div class="ad-cols-tools"><button type="button" class="btn btn-sm" data-preset="basic">الأعمدة الأساسية</button><button type="button" class="btn btn-sm" data-preset="all">تحديد الكل</button><button type="button" class="btn btn-sm" data-preset="none">إلغاء الكل</button></div><div data-body>${drawBody()}</div></div>
-        <footer class="ad-sh-foot"><button type="button" class="btn primary" data-c="excel">تصدير Excel</button><button type="button" class="btn" data-c="print">طباعة</button><span class="ad-grow"></span><button type="button" class="btn" data-c="cancel">إلغاء</button></footer></div>`;
+      ov.innerHTML=`<div class="ad-sheet ad-cols" role="dialog" aria-modal="true" aria-label="حقول الكشف والتفاصيل">
+        <header class="ad-sh-head"><div class="ad-sh-title"><b>حقول الكشف والتفاصيل</b><small>${esc(title)}</small></div><button type="button" class="ad-x" data-c="cancel" aria-label="إغلاق">✕</button></header>
+        <div class="ad-sh-body">
+          <div class="actions ad-cols-tools"><button type="button" class="btn" data-preset="all">تحديد جميع الحقول</button><button type="button" class="btn" data-preset="none">إلغاء جميع الحقول</button><button type="button" class="btn" data-preset="basic">الحقول الأساسية</button></div>
+          <div class="report-fields-guide"><div class="report-fields-section-head"><div><strong>اختيار الحقول للطباعة</strong><small>كل حقل مستقل. اختر فقط المعلومات التي تريد ظهورها في الكشف. يُحفظ اختيارك للمرة القادمة.</small></div><span class="ad-cols-count" data-count></span></div></div>
+          <div class="report-columns-organized" data-body>${drawBody()}</div></div>
+        <footer class="ad-sh-foot"><button type="button" class="btn primary" data-c="print">🖨 طباعة الكشف</button><button type="button" class="btn" data-c="excel">تصدير Excel</button><span class="ad-grow"></span><button type="button" class="btn" data-c="cancel">إلغاء</button></footer></div>`;
       document.body.append(ov);
       const body=ov.querySelector('[data-body]');
-      const sync=()=>{sel=new Set([...ov.querySelectorAll('.report-col:checked')].map(x=>x.value))};
+      const count=()=>{ov.querySelector('[data-count]').textContent=`${sel.size} حقل مختار`};
+      const sync=()=>{sel=new Set([...ov.querySelectorAll('.report-col:checked')].map(x=>x.value));count()};count();
       const finish=v=>{ov.remove();document.removeEventListener('keydown',key);done(v)};
       const key=e=>{if(e.key==='Escape')finish(null)};document.addEventListener('keydown',key);
       ov.addEventListener('change',sync);
       ov.addEventListener('click',e=>{
         if(e.target===ov)return finish(null);
-        const g=e.target.closest('[data-g]');if(g){(GROUPS.find(x=>x.g===g.dataset.g)?.keys||[]).forEach(k=>g.dataset.v==='1'?sel.add(k):sel.delete(k));body.innerHTML=drawBody();return}
-        const pr=e.target.closest('[data-preset]');if(pr){const v=pr.dataset.preset;sel=new Set(v==='all'?ALL_KEYS:v==='none'?[]:defaults(isAll));body.innerHTML=drawBody();return}
+        const g=e.target.closest('[data-g]');if(g){(GROUPS.find(x=>x.g===g.dataset.g)?.keys||[]).forEach(k=>g.dataset.v==='1'?sel.add(k):sel.delete(k));body.innerHTML=drawBody();count();return}
+        const pr=e.target.closest('[data-preset]');if(pr){const v=pr.dataset.preset;sel=new Set(v==='all'?ALL_KEYS:v==='none'?[]:defaults(isAll));body.innerHTML=drawBody();count();return}
         const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;
         if(c==='cancel')return finish(null);
         sync();if(!sel.size){say('اختر عموداً واحداً على الأقل');return}
@@ -404,7 +408,7 @@ export async function render(root,api,ctx){
     const fams=[];
     for(const d of list){for(const f of d.families.map(view).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ar')))fams.push([f,d])}
     if(!fams.length)return say('لا توجد عائلات في الكشف');
-    const pick=await pickColumns(isAll);if(!pick)return;
+    const pick=await pickColumns(isAll,title);if(!pick)return;
     const perPerson=pick.cols.some(k=>PERSON_KEYS.has(k));
     const rows=[];
     for(const [f,d] of fams){
