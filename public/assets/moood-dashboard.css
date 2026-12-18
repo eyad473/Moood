@@ -1,0 +1,33 @@
+/* MOOD — تحسين المرحلة الرابعة: لوحة القيادة والرسوم (عرض فقط) */
+
+/* لمعة الأشرطة كانت تتكرر بلا توقف على كل شريط: تمر مرتين ثم تهدأ (أريح للعين وأخف على الجوال) */
+.housing-chart-fill::after,.health-fill::after{animation-iteration-count:2!important}
+
+/* البنود الصفرية أخف حتى تبرز الحالات الفعلية */
+#dashboard .health-item.mo-zero>*,#dashboard .housing-chart-item.mo-zero>*,#familyStatusChart .legend-row.mo-zero>*{opacity:.5;transition:opacity .2s ease}
+#dashboard .health-item.mo-zero:hover>*,#dashboard .housing-chart-item.mo-zero:hover>*{opacity:.85}
+
+/* أرقام اللوحة بعرض ثابت حتى لا تهتز أثناء العد */
+#dashboard .stat .num,#dashboard .mini-stat b,#dashboard .health-top b,#dashboard .housing-chart-label strong,#dashboard .legend-row b,#dashboard .donut-center b,#dashboard .housing-chart-summary b{font-variant-numeric:tabular-nums}
+
+/* الرسوم SVG: ألوان النص والمسار تتبع الوضع الداكن بدل الألوان الثابتة */
+html[data-theme="dark"] .chart-svgbox svg text[fill="#172033"],body.dark .chart-svgbox svg text[fill="#172033"]{fill:var(--text,#e5e7eb)}
+html[data-theme="dark"] .chart-svgbox svg text[fill="#334155"],body.dark .chart-svgbox svg text[fill="#334155"]{fill:color-mix(in srgb,var(--text,#e5e7eb) 85%,transparent)}
+html[data-theme="dark"] .chart-svgbox svg text[fill="#64748b"],body.dark .chart-svgbox svg text[fill="#64748b"]{fill:var(--muted,#94a3b8)}
+html[data-theme="dark"] .chart-svgbox svg circle[stroke="#eef2f7"],body.dark .chart-svgbox svg circle[stroke="#eef2f7"]{stroke:color-mix(in srgb,var(--line,#334155) 80%,transparent)}
+html[data-theme="dark"] .chart-svgbox svg line[stroke="#e5e7eb"],body.dark .chart-svgbox svg line[stroke="#e5e7eb"]{stroke:var(--line,#334155)}
+
+/* آخر الإضافات: الاسم واضح والتفاصيل سطر ثانوي */
+#recent .member.ui-recent{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px!important}
+#recent .member.ui-recent>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
+#recent .member.ui-recent b{font-size:13.5px;font-weight:700;line-height:1.4}
+#recent .member.ui-recent small{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--muted,#64748b)}
+#recent .member.ui-recent .ui-member-rel{padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--primary,#2563eb) 9%,transparent);color:var(--primary,#1d4ed8);font-weight:600}
+
+@media (prefers-reduced-motion:reduce){.housing-chart-fill::after,.health-fill::after{animation:none!important}}
+
+/* على الجوال: صندوق الرسم بحجم محتواه بدل ارتفاع ثابت يترك فراغاً كبيراً */
+@media (max-width:700px){
+  #dashboard .chart-svgbox{min-height:0!important;padding:10px!important}
+  #dashboard .chart-main-grid{gap:10px!important}
+}

@@ -1876,7 +1876,7 @@ function renderDashboard(){
   ];
   renderGenderChart(gender); renderAgeChart(); renderHealthBars(health); renderFamilyStatusChart(counts,fm.size); renderHousingChart(fm); renderOriginalGovernorateChart(fm); bindDashboardChartTouch();
   const recent=data.slice(-6).reverse();
-  document.getElementById("recent").innerHTML=recent.map(r=>`<div class="member"><span><b>${esc(r["اسم الفرد"]||"")}</b> — ${esc(r["اسم رب الأسرة"]||"")} — ${esc(r["صلة القرابة"]||"")}</span><span>${statusBadge(familyStatus(familyMap().get(r["اسم رب الأسرة"])||[]).status)}</span></div>`).join("")||'<div class="empty">لا توجد بيانات</div>';
+  document.getElementById("recent").innerHTML=recent.map(r=>`<div class="member ui-recent"><span><b>${esc(r["اسم الفرد"]||"")}</b><small>${r["صلة القرابة"]?`<span class="ui-member-rel">${esc(r["صلة القرابة"])}</span>`:""}${r["اسم رب الأسرة"]?`<span>أسرة: ${esc(r["اسم رب الأسرة"])}</span>`:""}</small></span><span>${statusBadge(familyStatus(familyMap().get(r["اسم رب الأسرة"])||[]).status)}</span></div>`).join("")||'<div class="empty">لا توجد بيانات</div>';
 }
 
 function housingTypeKey(value){return String(value??"").normalize("NFKC").trim().replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/\s+/g," ").toLowerCase()}
