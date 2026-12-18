@@ -3619,7 +3619,18 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
   };
   window.savePerson=function(e){
     e.preventDefault();const idx=document.getElementById("p_index").value,r=idx===""?emptyRecord():data[+idx];
-    const head=v("p_head").trim(),name=v("p_name").trim();if(!name||!head){alert("اسم الفرد واسم رب الأسرة مطلوبان");return;}
+    const head=v("p_head").trim(),name=v("p_name").trim();
+    // Phase 4: restore the validations that this layer had silently dropped.
+    if(typeof familyFormClearError==="function")familyFormClearError("personForm");
+    const formErr=(msg,field)=>{if(typeof familyFormError==="function")familyFormError("personForm",msg,field);else alert(msg)};
+    if(!name||!head){formErr("اسم الفرد واسم رب الأسرة مطلوبان",!name?"p_name":"p_head");return;}
+    if(idx===""&&!familyMap().has(head)){formErr("اختر عائلة موجودة من قائمة الأسر قبل إضافة الفرد","p_head");return;}
+    const prevRow=idx===""?null:data[+idx];const idChanged=!prevRow||String(prevRow["رقم هوية الفرد"]||"").trim()!==v("p_id").trim();const nameChanged=!prevRow||String(prevRow["اسم الفرد"]||"").trim()!==name||String(prevRow["اسم رب الأسرة"]||"").trim()!==head;
+    if(idChanged&&typeof familyValidateId==="function"&&!familyValidateId(v("p_id").trim())){formErr("هوية الفرد يجب أن تتكون من 9 أرقام","p_id");return;}
+    if((idChanged||nameChanged)&&typeof smartPersonDuplicate==="function"){
+      const dup=smartPersonDuplicate({"رقم هوية الفرد":v("p_id"),"اسم الفرد":name,"اسم رب الأسرة":head,"رقم هوية الأسرة":(familyMap().get(head)?.[0]?.["رقم هوية الأسرة"]||"")},idx===""?-1:+idx);
+      if(dup){const label=dup.kind==="id"?`رقم الهوية ${dup.row["رقم هوية الفرد"]}`:"الاسم داخل نفس الأسرة";formErr(`يوجد سجل لهذا الشخص مسبقاً (${label}): ${dup.row["اسم الفرد"]||"—"} — رب الأسرة: ${dup.row["اسم رب الأسرة"]||"—"}. لن يُنشأ سجل مكرر.`,dup.kind==="id"?"p_id":"p_name");return;}
+    }
     updatePersonAge();
     if(!document.getElementById("p_birth").reportValidity())return;
     const hadBirth=Boolean(birthDateOnly(r["تاريخ الميلاد"]));
@@ -4052,7 +4063,7 @@ if ('serviceWorker' in navigator) {
   __guardNames.forEach(name=>{
     const original=window[name]||globalThis[name];
     if(typeof original!=="function")return;
-    const guarded=function(...args){if(!requirePrimaryForEdit())return;return original.apply(this,args)};
+    const guarded=function(...args){if(!requirePrimaryForEdit()){const ev=args[0];if(ev&&typeof ev.preventDefault==='function'&&ev.type==='submit')ev.preventDefault();return}return original.apply(this,args)};
     window[name]=guarded;
     try{globalThis[name]=guarded}catch(e){}
   });
@@ -5666,11 +5677,11 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
  const match=(a,b)=>{const ai=id(a.familyId),bi=id(b.familyId);if(ai&&bi)return ai===bi;const an=norm(a.familyName||(a.beneficiaryType==='عائلة'?a.beneficiaryName:'')),bn=norm(b.familyName||(b.beneficiaryType==='عائلة'?b.beneficiaryName:''));return !!an&&an===bn};
  const historical=c=>(distributions||[]).filter(d=>d.id!==c.id&&norm(d.type)===norm(c.type)&&distSameBeneficiary(c,d,match)&&!['ملغي','ملغى','canceled','cancelled'].includes(norm(d.workflowStatus||d.statusLabel)));
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- function decide(rows,label){return new Promise(resolve=>{
+ function decide(rows,label,opts){opts=opts||{};return new Promise(resolve=>{
    const old=document.getElementById('distHistoricalDecision');old?.remove();
    const shade=document.createElement('div');shade.id='distHistoricalDecision';shade.style.cssText='position:fixed;inset:0;z-index:2147483600;background:#071b2bcc;display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl';
    const dates=rows.map(r=>String(r.date||'')).filter(Boolean).sort();
-   shade.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="distDecisionTitle" style="background:#fff;color:#183042;max-width:490px;width:100%;max-height:85vh;overflow:auto;border-radius:18px;padding:22px;box-shadow:0 18px 65px #0005;font-family:inherit"><h3 id="distDecisionTitle" style="margin:0 0 12px">تنبيه — تم العثور على مساعدة سابقة</h3><p>${esc(label)}</p><p><b>عدد مرات الاستلام السابقة:</b> ${rows.length}</p><p><b>أول استلام:</b> ${esc(dates[0]||'غير محدد')} — <b>آخر استلام:</b> ${esc(dates.at(-1)||'غير محدد')}</p><details><summary>عرض السجلات السابقة</summary><div style="max-height:170px;overflow:auto">${rows.map(r=>`<p>${esc(r.date||'—')} · ${esc(r.reference||'دون مرجع')} · ${esc(r.quantity||'')} ${esc(r.unit||'')}</p>`).join('')}</div></details><p style="font-size:13px">الإضافة تنشئ سجلاً جديداً مستقلاً. الإزالة تلغي التسجيل الحالي فقط ولا تحذف أي سجل سابق.</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:15px"><button data-decision="add" style="background:#116f5c;color:white;border:0;border-radius:9px;padding:12px;flex:1;cursor:pointer">إضافة نفس المساعدة</button><button data-decision="remove" style="background:#f3f4f6;border:1px solid #ddd;border-radius:9px;padding:12px;flex:1;cursor:pointer">إزالة من التسجيل الحالي</button></div></section>`;
+   shade.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="distDecisionTitle" style="background:#fff;color:#183042;max-width:490px;width:100%;max-height:85vh;overflow:auto;border-radius:18px;padding:22px;box-shadow:0 18px 65px #0005;font-family:inherit"><h3 id="distDecisionTitle" style="margin:0 0 12px">تنبيه — تم العثور على مساعدة سابقة</h3><p>${esc(label)}</p><p><b>عدد مرات الاستلام السابقة:</b> ${rows.length}</p><p><b>أول استلام:</b> ${esc(dates[0]||'غير محدد')} — <b>آخر استلام:</b> ${esc(dates.at(-1)||'غير محدد')}</p><details><summary>عرض السجلات السابقة</summary><div style="max-height:170px;overflow:auto">${rows.map(r=>`<p>${esc(r.date||'—')} · ${esc(r.reference||'دون مرجع')} · ${esc(r.quantity||'')} ${esc(r.unit||'')}</p>`).join('')}</div></details><p style="font-size:13px">الإضافة تنشئ سجلاً جديداً مستقلاً. الإزالة تلغي التسجيل الحالي فقط ولا تحذف أي سجل سابق.</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:15px">${opts.skip?`<button data-decision="skip" style="background:#1d4ed8;color:white;border:0;border-radius:9px;padding:12px;flex:1 1 100%;cursor:pointer">تخطي من استلم سابقاً وتسجيل الباقي (${esc(opts.skip)})</button>`:''}<button data-decision="add" style="background:#116f5c;color:white;border:0;border-radius:9px;padding:12px;flex:1;cursor:pointer">${opts.skip?'إضافة للجميع':'إضافة نفس المساعدة'}</button><button data-decision="remove" style="background:#f3f4f6;border:1px solid #ddd;border-radius:9px;padding:12px;flex:1;cursor:pointer">${opts.skip?'إلغاء التسجيل':'إزالة من التسجيل الحالي'}</button></div></section>`;
    document.body.appendChild(shade);shade.querySelector('[data-decision="remove"]').focus();
    shade.querySelectorAll('[data-decision]').forEach(b=>b.onclick=()=>{const v=b.dataset.decision;shade.remove();resolve(v)});
    shade.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();shade.remove();resolve('remove')}});
@@ -5687,8 +5698,10 @@ winterClothingObserver.observe(document.body,{childList:true,subtree:true});
  const bulk=window.saveBulkRegisterDistribution;let bulkBusy=false;
  if(typeof bulk==='function')window.saveBulkRegisterDistribution=async function(){if(bulkBusy)return;bulkBusy=true;try{
    const type=document.getElementById('bulkRegType')?.value||'';const scope=document.getElementById('bulkRegScope')?.value||'families';const uni=typeof window.__distBulkUniverse==='function'?window.__distBulkUniverse(scope,''):[];const byKey=new Map(uni.map(x=>[x.key,x]));const bt=scope==='families'?'عائلة':scope==='children'?'طفل':'فرد';
-   const existing=[];if(norm(type)&&typeof window.distCampaignFindDuplicate==='function'&&typeof bulkRegSelected!=='undefined')for(const k of bulkRegSelected){const x=byKey.get(k);if(!x)continue;const dup=window.distCampaignFindDuplicate({beneficiaryType:bt,beneficiaryName:x.name,personId:scope==='families'?'':x.id,familyId:scope==='families'?x.id:x.fid,familyName:x.family,type},'');if(dup)existing.push(dup)}
-   if(existing.length){const decision=await decide(existing,`تسجيل جماعي — ${type}. هذا القرار يجيز الإضافة للمستفيدين المختارين ممن لديهم استلام سابق.`);if(decision!=='add')return;window.__distApprovedOverride=true;}
+   const existing=[],dupKeys=[];if(norm(type)&&typeof window.distCampaignFindDuplicate==='function'&&typeof bulkRegSelected!=='undefined')for(const k of bulkRegSelected){const x=byKey.get(k);if(!x)continue;const dup=window.distCampaignFindDuplicate({beneficiaryType:bt,beneficiaryName:x.name,personId:scope==='families'?'':x.id,familyId:scope==='families'?x.id:x.fid,familyName:x.family,type},'');if(dup){existing.push(dup);dupKeys.push(k)}}
+   if(existing.length){const rest=bulkRegSelected.size-dupKeys.length;const decision=await decide(existing,`تسجيل جماعي — ${type}. ${dupKeys.length} من المحددين استلموا هذه المساعدة سابقاً، و${rest} لم يستلموها.`,rest>0?{skip:rest}:{});
+     if(decision==='skip'){dupKeys.forEach(k=>bulkRegSelected.delete(k));try{if(typeof window.renderBulkRegisterPeople==='function')window.renderBulkRegisterPeople()}catch(e){}if(!bulkRegSelected.size){toast('لا يوجد مستفيدون جدد للتسجيل');return}}
+     else if(decision!=='add')return;else window.__distApprovedOverride=true;}
    return await bulk.apply(this,arguments);
  }finally{window.__distApprovedOverride=false;bulkBusy=false}};
 })();
