@@ -1,16 +1,20 @@
 /* واتساب الآلي — ربط البوت بالباركود، إعدادات الإشعارات، ومتابعة الصندوق الصادر والرسائل الواردة */
-import {$,ic,btn,busy,when,ago,toast,modal,confirmBox,copy} from './fx-ui.js?v=1';
+import {$,ic,btn,busy,when,ago,toast,modal,confirmBox,copy,norm,dayFmt} from './fx-ui.js?v=1';
 
 const STATUS={pending:['بالانتظار','p'],retry:['إعادة محاولة','w'],sending:['قيد الإرسال','p'],sent:['أُرسلت','ok'],failed:['فشلت','bad'],no_number:['لا يوجد رقم','bad'],no_whatsapp:['لا يوجد واتساب','bad'],expired:['انتهت صلاحيتها','bad'],cancelled:['أُلغيت','x'],optout:['الأسرة أوقفت الإشعارات','x']};
 const KIND_ICON={support_created:'inbox',support_reply:'send',fund:'check',dist:'heart',test:'info'};
 const KIND_LABEL={support_created:'استلام طلب دعم',support_reply:'رد طلب دعم',fund:'وصل مساهمة',dist:'إشعار توزيع',test:'رسالة تجريبية'};
+const tFmt=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Asia/Gaza',hour:'numeric',minute:'2-digit'});
+const timeFmt=t=>t?tFmt.format(new Date(t)):'';
+const gzDay=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Gaza'}).format(new Date(t));
+function dayKey(t){if(!t)return '';const d=gzDay(t),n=Date.now();if(d===gzDay(n))return 'اليوم';if(d===gzDay(n-864e5))return 'أمس';return dayFmt.format(new Date(t))}
 const ZIP='https://github.com/eyad473/Moood/archive/refs/heads/main.zip';
 
 export async function render(root,api){
- const S={d:null,filter:'all',tab:'outbox',timer:0};
+ const S={d:null,filter:'all',tab:'outbox',timer:0,q:'',iq:''};
  const wrap=$('div',undefined,'fx wa-root');
  const hero=$('div',undefined,'wa-hero');
- const kpis=$('div',undefined,'fx-kpis wa-kpis');
+ const kpis=$('div',undefined,'fx-kpis wa-kpis');wrap.classList.add('wa2');
  const setup=$('section',undefined,'fx-sec wa-setup');
  const conf=$('section',undefined,'fx-sec');
  const tabs=$('div',undefined,'fx-tabs',{role:'tablist'});
@@ -37,9 +41,18 @@ export async function render(root,api){
    :online&&st==='connecting'?'لحظات وسيظهر الباركود أو تكتمل عملية الربط.'
    :cloud&&(!b.at||isCloud)?'اضغط «إظهار باركود الربط» وامسحه من هاتف رقم المخيم. لا يحتاج أي تثبيت أو جهاز إضافي.'
    :b.at?`آخر اتصال ${ago(b.at)}${b.host?' من جهاز '+b.host:''}. تأكد أن جهاز البوت يعمل ومتصل بالإنترنت؛ الرسائل تنتظر في الصندوق ولا تضيع.`:'اتبع خطوات التشغيل بالأسفل.';
-  const dot=$('span',undefined,'wa-dot');
-  const h=$('h3');h.append(dot,$('span',title));
-  left.append(h,$('p',sub,'fx-muted'));
+  const top=$('div',undefined,'wa-h-top');const mark=$('span',undefined,'wa-h-mark');mark.append(ic('wa',22));
+  const pill=$('span',undefined,'wa-h-pill');pill.append($('span',undefined,'wa-dot'),$('span',tone==='ok'?'متصل الآن':tone==='warn'?'بانتظار مسح الباركود':online&&st==='connecting'?'جارٍ الاتصال':'غير متصل'));
+  const lab=$('div',undefined,'wa-h-lab');lab.append($('b','واتساب الآلي'),$('small',isCloud||cloud?'يعمل من خادم MOOD':'بوت على جهاز الإدارة'));
+  top.append(mark,lab,pill);
+  const h=$('h3',title);
+  left.append(top,h,$('p',sub,'wa-h-sub'));
+  const s=S.d.settings||{},nc=S.d.newChats||{};
+  const meters=$('div',undefined,'wa-h-meters');
+  const meter=(label,v,max,icon)=>{const m=$('div',undefined,'wa-meter');const hd=$('div',undefined,'wa-meter-h');const l=$('span');l.append(ic(icon,15),$('span',label));hd.append(l,$('b',max?`${v} / ${max}`:String(v),'ui-num',{dir:'ltr'}));m.append(hd);if(max){const bar=$('i',undefined,'wa-meter-bar');const f=$('span');f.style.width=Math.min(100,Math.round(100*v/Math.max(1,max)))+'%';if(v>=max)m.classList.add('full');bar.append(f);m.append(bar)}return m};
+  meters.append(meter('رسائل اليوم',S.d.sentToday||0,s.dailyCap,'send'),meter('محادثات جديدة اليوم',nc.count||0,s.newChatCap||15,'users'));
+  const arm=$('div',undefined,'wa-meter wa-meter-ar '+(s.autoReply?'on':'off'));const arh=$('div',undefined,'wa-meter-h');const arl=$('span');arl.append(ic('sync',15),$('span','الرد الآلي'));arh.append(arl,$('b',s.autoReply?'مفعّل':'متوقف'));arm.append(arh,$('small',s.paused?'الإرسال متوقف مؤقتاً':'قائمة خدمات ومتابعة الطلبات','fx-muted'));meters.append(arm);
+  left.append(meters);
   if(b.error&&tone!=='ok')left.append($('p',b.error,'wa-err'));
   if(S.d.settings.paused){const p=$('div',undefined,'fx-note warn');p.append(ic('alert'),$('span','الإرسال متوقف مؤقتاً؛ الرسائل الجديدة تنتظر في الصندوق حتى تستأنف.'),btn('استئناف الإرسال','primary sm',()=>saveSettings({paused:false}),'check'));left.append(p)}
   const R=b.restriction;
@@ -73,7 +86,7 @@ export async function render(root,api){
  function drawKpis(){
   const c=S.d.counts||{},n=k=>k.reduce((a,x)=>a+(c[x]||0),0);
   const items=[['sent',S.d.sentToday,'أُرسلت اليوم','send','approved'],['open',n(['pending','retry','sending']),'بالانتظار','clock','reviewing'],['problem',n(['failed','no_number','no_whatsapp','expired']),'تحتاج متابعة','alert','rejected'],['all',n(Object.keys(STATUS)),'كل الرسائل','list','new'],['optout',S.d.optouts,'أوقفوا الإشعارات','ban','codes']];
-  kpis.replaceChildren(...items.map(([f,v,l,i,k])=>{const b=$('button',undefined,'fx-kpi k-'+k,{type:'button'});const iw=$('span',undefined,'fx-kpi-ic');iw.append(ic(i,20));const t=$('span');t.append($('b',String(v??0)),$('small',l));b.append(iw,t);if(f!=='optout')b.onclick=()=>{S.filter=f==='sent'?'sent':f;S.tab='outbox';load()};return b}));
+  kpis.replaceChildren(...items.map(([f,v,l,i,k])=>{const b=$('button',undefined,'fx-kpi k-'+k,{type:'button'});if(f!=='optout'){const on=S.tab==='outbox'&&(S.filter===f||(f==='all'&&S.filter==='all'));b.setAttribute('aria-pressed',String(on))}const iw=$('span',undefined,'fx-kpi-ic');iw.append(ic(i,20));const t=$('span');t.append($('b',String(v??0)),$('small',l));b.append(iw,t);if(f!=='optout')b.onclick=()=>{S.filter=f==='sent'?'sent':f;S.tab='outbox';load()};return b}));
  }
  function drawSetup(){
   const b=S.d.bot||{};
@@ -117,14 +130,18 @@ export async function render(root,api){
    const t=$('span');t.append($('b',l),$('small',desc[k]||''));lab.append(cb,t);grid.append(lab);
   }
   const extra=$('div',undefined,'wa-extra');
-  const ar=$('label',undefined,'wa-toggle sm');const arc=$('input','','',{type:'checkbox',role:'switch'});arc.checked=s.autoReply;arc.onchange=()=>saveSettings({autoReply:arc.checked});const art=$('span');art.append($('b','الرد الآلي على الرسائل الواردة'),$('small','حالة الطلب عند إرسال رقمه، وتعريف بالخدمة مرة كل 12 ساعة'));ar.append(arc,art);
+  const ar=$('label',undefined,'wa-toggle sm');const arc=$('input','','',{type:'checkbox',role:'switch'});arc.checked=s.autoReply;arc.onchange=()=>saveSettings({autoReply:arc.checked});const art=$('span');art.append($('b','الرد الآلي على الرسائل الواردة'),$('small','قائمة خدمات مرقّمة، حالة الطلب عند إرسال رقمه أو «1»، ورابط بوابة الأهالي «2». بحد 8 ردود بالساعة لكل رقم ودون تكرار.'));ar.append(arc,art);
   const cap=$('label',undefined,'wa-field');cap.append($('span','الحد اليومي للرسائل'));const capI=$('input','','fx-input',{type:'number',min:'10',max:'2000',value:String(s.dailyCap)});capI.onchange=()=>saveSettings({dailyCap:Number(capI.value)});cap.append(capI);
   const pause=btn(s.paused?'استئناف الإرسال':'إيقاف الإرسال مؤقتاً',s.paused?'primary sm':'danger-soft sm',()=>saveSettings({paused:!s.paused}),s.paused?'check':'ban');
   const nc=$('label',undefined,'wa-field');nc.append($('span','حد المحادثات الجديدة يومياً'));const ncI=$('input','','fx-input',{type:'number',min:'1',max:'200',value:String(s.newChatCap||15)});ncI.onchange=()=>saveSettings({newChatCap:Number(ncI.value)});nc.append(ncI);
   extra.append(ar,cap,nc,pause);
+  const how=$('details',undefined,'wa-how');how.append($('summary','كيف يرد البوت على الأهالي؟'));
+  const hl=$('div',undefined,'wa-how-grid');
+  [['1','حالة طلباتي','آخر 3 طلبات مسجلة برقم الواتساب نفسه'],['2','بوابة الأهالي','رابط تقديم طلب أو تحديث بيانات الأسرة'],['3','الإشعارات','شرح الإيقاف وإعادة التفعيل'],['123456','رقم طلب','حالته وآخر رد — فقط إذا كان الطلب لنفس الرقم أو نفس الأسرة'],['قائمة','القائمة','أو أي تحية؛ لا تتكرر خلال 10 دقائق'],['إيقاف / تفعيل','إيقاف الإشعارات','يعمل دائماً حتى لو كان الرد الآلي متوقفاً']].forEach(([k,t,d])=>{const r=$('div',undefined,'wa-how-row');r.append($('kbd',k),$('span'));r.lastChild.append($('b',t),$('small',d));hl.append(r)});
+  how.append(hl,$('p','الرسائل غير المفهومة: تُرسل القائمة مرة واحدة كل 12 ساعة فقط، وتبقى الرسالة ظاهرة في «الرسائل الواردة» للمتابعة اليدوية.','fx-muted sm'));
   const n=S.d.newChats||{};
   const note=$('p',`إرسال بأسلوب بشري: الأسر التي سبق أن تواصلت مع رقم المخيم تصلها الرسائل فوراً. أما المحادثات الجديدة فتُرسل واحدة كل دقيقة إلى دقيقتين ونصف، بحد ${s.newChatCap||15} يومياً، ولا تُبدأ بين 10 مساءً و8 صباحاً. اليوم: ${n.count||0} محادثة جديدة.`,'fx-muted sm');
-  conf.replaceChildren(h,grid,extra,note);
+  conf.replaceChildren(h,grid,extra,how,note);
   if(S.d.cloud&&setup.hidden){const adv=btn('متقدم: تشغيل البوت على جهاز خاص','link sm',()=>{setup.dataset.force='1';drawSetup();setup.scrollIntoView({behavior:'smooth'})},'key');adv.classList.add('wa-adv');conf.append(adv)}
  }
  async function saveSettings(patch){
@@ -144,10 +161,16 @@ export async function render(root,api){
   const chips=$('div',undefined,'fx-chips');
   [['all','الكل'],['open','بالانتظار'],['sent','أُرسلت'],['problem','تحتاج متابعة'],['cancelled','أُلغيت']].forEach(([k,l])=>{const c=$('button',l,'fx-chip',{type:'button','aria-pressed':String(S.filter===k)});c.onclick=()=>{S.filter=k;load()};chips.append(c)});
   const tools=$('div',undefined,'wa-tools');tools.append(chips);
+  const sw=$('label',undefined,'wa-search');sw.append(ic('search',16));const si=$('input','','',{type:'search',placeholder:'بحث باسم الأسرة أو الرقم أو نص الرسالة','aria-label':'بحث في الصندوق الصادر'});si.value=S.q;sw.append(si);
   if(S.filter==='problem'&&S.d.items.some(x=>['failed','expired'].includes(x.status)))tools.append(btn('إعادة إرسال الفاشلة','ghost sm',async e=>{busy(e.currentTarget,true);try{const r=await api('/wa/admin/action',{method:'POST',body:JSON.stringify({action:'retryAll'})});toast(`أُعيدت ${r.count} رسالة للانتظار`,'ok');load()}catch(err){toast(err.message,'error')}},'refresh'));
   const list=$('div',undefined,'fx-list');
-  if(!S.d.items.length){const d=$('div',undefined,'fx-empty');d.append(ic('send',28),$('p',S.filter==='all'?'لا توجد رسائل بعد. فعّل الإشعارات وستظهر الرسائل هنا فور حدوثها.':'لا توجد رسائل في هذا التصنيف.'));list.append(d)}
-  for(const x of S.d.items){
+  const fill=()=>{
+  list.replaceChildren();
+  const q=norm(S.q),items=q?S.d.items.filter(x=>norm([x.familyName,x.sentTo,x.text,KIND_LABEL[x.kind],(STATUS[x.status]||[])[0]].join(' ')).includes(q)):S.d.items;
+  if(!items.length){const d=$('div',undefined,'fx-empty');d.append(ic(q?'search':'send',28),$('p',q?'لا توجد نتائج مطابقة للبحث.':S.filter==='all'?'لا توجد رسائل بعد. فعّل الإشعارات وستظهر الرسائل هنا فور حدوثها.':'لا توجد رسائل في هذا التصنيف.'));list.append(d)}
+  let lastDay='';
+  for(const x of items){
+   const dk=dayKey(x.createdAt);if(dk!==lastDay){lastDay=dk;list.append($('div',dk,'wa-day'))}
    const [sl,tone]=STATUS[x.status]||[x.status,'x'];
    const card=$('article',undefined,'wa-msg t-'+tone);
    const iw=$('span',undefined,'wa-msg-ic');iw.append(ic(KIND_ICON[x.kind]||'send',18));
@@ -163,24 +186,37 @@ export async function render(root,api){
    if(['pending','retry','no_number'].includes(x.status))acts.append(btn('إلغاء','danger-soft sm',e=>act('cancel',x.id,e.currentTarget),'x'));
    card.append(iw,main,acts);list.append(card);
   }
-  pane.replaceChildren(tools,list);
+  };
+  fill();si.oninput=()=>{S.q=si.value;fill()};
+  pane.replaceChildren(tools,sw,list);
  }
  async function act(action,id,b){busy(b,true);try{await api('/wa/admin/action',{method:'POST',body:JSON.stringify({action,id})});toast(action==='retry'?'أُعيدت الرسالة للانتظار':'أُلغيت الرسالة','ok');load(true)}catch(e){toast(e.message,'error');busy(b,false)}}
  function drawInbound(){
-  const list=$('div',undefined,'fx-list');
-  list.append($('p','رسائل الأهالي إلى رقم البوت. هذا الرقم للإشعارات؛ تابع الرسائل المهمة من صندوق الدعم أو تواصل مع الأسرة مباشرة.','fx-muted sm'));
-  if(!S.d.inbound.length){const d=$('div',undefined,'fx-empty');d.append(ic('inbox',28),$('p','لا توجد رسائل واردة.'));list.append(d)}
-  for(const m of S.d.inbound){
-   const card=$('article',undefined,'wa-msg t-p');
-   const iw=$('span',undefined,'wa-msg-ic');iw.append(ic('user',18));
-   const main=$('div',undefined,'fx-grow');
-   const t=$('div',undefined,'wa-msg-t');t.append($('b',m.name||('+'+m.number)),$('span','+'+m.number,'fx-mono fx-muted sm'));
-   main.append(t,$('p',m.text,'wa-in'),$('small',ago(m.createdAt),'fx-muted sm'));
-   if(m.reply){const det=$('details',undefined,'wa-det');det.append($('summary','الرد الآلي'),$('pre',m.reply,'wa-pre'));main.append(det)}
-   const acts=$('div',undefined,'wa-acts');acts.append(btn('ردّ يدوياً','ghost sm',()=>window.open('https://wa.me/'+m.number,'_blank','noopener'),'wa'));
-   card.append(iw,main,acts);list.append(card);
+  const intro=$('p','رسائل الأهالي إلى رقم البوت. هذا الرقم للإشعارات؛ تابع الرسائل المهمة من صندوق الدعم أو تواصل مع الأسرة مباشرة.','fx-muted sm');
+  const sw=$('label',undefined,'wa-search');sw.append(ic('search',16));const si=$('input','','',{type:'search',placeholder:'بحث بالاسم أو الرقم أو نص الرسالة','aria-label':'بحث في الرسائل الواردة'});si.value=S.iq;sw.append(si);
+  const list=$('div',undefined,'fx-list wa-chats');
+  const fill=()=>{
+  list.replaceChildren();
+  const q=norm(S.iq),rows=q?S.d.inbound.filter(m=>norm([m.name,m.number,m.text].join(' ')).includes(q)):S.d.inbound;
+  if(!rows.length){const d=$('div',undefined,'fx-empty');d.append(ic(q?'search':'inbox',28),$('p',q?'لا توجد نتائج مطابقة للبحث.':'لا توجد رسائل واردة.'));list.append(d)}
+  let lastDay='';
+  for(const m of rows){
+   const dk=dayKey(m.createdAt);if(dk!==lastDay){lastDay=dk;list.append($('div',dk,'wa-day'))}
+   const card=$('article',undefined,'wa-chat');
+   const head=$('div',undefined,'wa-chat-h');
+   const av=$('span',(m.name||'').trim().charAt(0)||'#','wa-av');
+   const who=$('div',undefined,'fx-grow');who.append($('b',m.name||('+'+m.number)),$('small','+'+m.number,'fx-mono'));
+   head.append(av,who,$('time',timeFmt(m.createdAt),'wa-chat-t'));
+   const conv=$('div',undefined,'wa-conv');
+   conv.append($('p',m.text,'wa-bub in'));
+   if(m.reply){const out=$('div',undefined,'wa-bub out');const tag=$('span',undefined,'wa-bub-tag');tag.append(ic('sync',12),$('span','رد آلي'));const tx=$('p',m.reply);out.append(tag,tx);if(m.reply.length>160||m.reply.split('\n').length>4){out.classList.add('clip');const more=$('button','عرض الرد كاملاً','wa-more',{type:'button'});more.onclick=()=>{const f=out.classList.toggle('clip');more.textContent=f?'عرض الرد كاملاً':'إخفاء';};out.append(more)}conv.append(out)}
+   else conv.append($('small','لم يُرسل رد آلي','wa-noreply'));
+   const acts=$('div',undefined,'wa-chat-a');acts.append(btn('ردّ يدوياً','ghost sm',()=>window.open('https://wa.me/'+m.number,'_blank','noopener'),'wa'));
+   card.append(head,conv,acts);list.append(card);
   }
-  pane.replaceChildren(list);
+  };
+  fill();si.oninput=()=>{S.iq=si.value;fill()};
+  pane.replaceChildren(intro,sw,list);
  }
  function drawTest(){
   const box=$('section',undefined,'fx-sec');const body=$('div',undefined,'wa-test');

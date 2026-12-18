@@ -381,35 +381,78 @@ export async function waBotCall(env, path, body) {
   return res.json();
 }
 
-/* الرسائل الواردة: رد آلي بسيط وآمن */
-const norm = s => String(s || '').normalize('NFKC').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim().toLowerCase();
+/* الرسائل الواردة: رد آلي ذكي وآمن
+   - لا يكشف أي بيانات إلا لصاحب الرقم نفسه (رقم الواتساب المسجل في الطلب أو أرقام الأسرة).
+   - قائمة مرقمة بسيطة + فهم كلمات شائعة (السلام عليكم، شكراً، طلبي، رابط، تحديث بيانات…).
+   - حد أقصى للردود لكل رقم في الساعة، ولا تتكرر القائمة نفسها خلال دقائق، حتى لا يتحول البوت إلى إزعاج. */
+const norm = s => String(s || '').normalize('NFKC').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[!؟?.،,]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const WA_MAX_REPLIES_PER_HOUR = 8;
+const WA_MENU_GAP = 10 * 60e3;
+const WA_UNKNOWN_GAP = 12 * 3600e3;
+function waIntent(n) {
+  if (/^(ايقاف|توقف|stop|الغاء الاشتراك|الغاء الاشعارات)$/.test(n)) return 'optout';
+  if (/^(تفعيل|start|تفعيل الاشعارات)$/.test(n)) return 'optin';
+  const ticket = (n.match(/(?:^|\D)(\d{6})(?:\D|$)/) || [])[1];
+  if (ticket) return 'ticket:' + ticket;
+  if (/^(1|١)$/.test(n) || /(طلباتي|طلبي|حاله طلب|حاله الطلب|وين طلبي|شو صار بطلبي|متابعه طلب|شكوتي)/.test(n)) return 'mine';
+  if (/^(2|٢)$/.test(n) || /(رابط|البوابه|بوابه|الموقع|تقديم طلب|طلب جديد|شكوي|تحديث بيانات|تعديل بيانات|تسجيل)/.test(n)) return 'portal';
+  if (/^(3|٣)$/.test(n)) return 'optinfo';
+  if (/^(0|٠|قائمه|القائمه|مساعده|help|menu|خيارات|بدايه)$/.test(n)) return 'menu';
+  if (/^(السلام عليكم|سلام عليكم|السلام|مرحبا|مرحبه|اهلا|هلا|صباح الخير|مساء الخير|hi|hello)( .*)?$/.test(n)) return 'greet';
+  if (/^(شكرا|مشكور|مشكورين|يعطيكم العافيه|الله يعطيكم العافيه|جزاكم الله خير|thanks|thank you)( .*)?$/.test(n)) return 'thanks';
+  return 'unknown';
+}
+const waMenu = (portal) => `أهلاً بكم في خدمة الإشعارات الآلية لإدارة مخيم أبو عريبان 🌿\n\nأرسلوا رقم الخدمة المطلوبة:\n*1* — متابعة حالة طلباتي\n*2* — تقديم طلب أو تحديث بيانات الأسرة\n*3* — إيقاف الإشعارات\n\nأو أرسلوا رقم الطلب المكوّن من 6 أرقام لمعرفة حالته مباشرة.\n\nهذا الرقم مخصص للإشعارات، ولا تتم متابعة المحادثات منه بشكل مباشر.`;
+async function waOwnTickets(env, number) {
+  const local = D.localMobile(number); if (!local) return [];
+  const rows = (await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,updated_at FROM support_requests WHERE phone LIKE ? ORDER BY updated_at DESC LIMIT 20`).bind('%' + local.slice(-8)).all().catch(() => ({ results: [] }))).results || [];
+  return rows.filter(r => D.localMobile(r.phone) === local).slice(0, 3);
+}
 async function inbound(request, env) {
   await waSchema(env);
   let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
   const number = String(b.from || '').replace(/\D/g, '').slice(0, 20), text = String(b.text || '').slice(0, 2000), name = String(b.name || '').slice(0, 80);
   if (!number || !text.trim()) return j({ ok: true, reply: '' });
-  const s = await settings(env), t = t0(), n = norm(text);
+  const s = await settings(env), t = t0(), n = norm(text), intent = waIntent(n);
+  const portal = s.portalUrl || DEFAULT_PORTAL;
   let reply = '';
-  if (/^(ايقاف|إيقاف|توقف|stop|الغاء الاشتراك)$/.test(n)) {
+  if (intent === 'optout') {
     await env.DB.prepare(`INSERT OR IGNORE INTO wa_optout(number,created_at) VALUES(?,?)`).bind(number, t).run();
     reply = 'تم إيقاف رسائل الإشعارات الآلية لهذا الرقم. لإعادة تفعيلها أرسلوا كلمة «تفعيل».';
-  } else if (/^(تفعيل|start)$/.test(n)) {
+  } else if (intent === 'optin') {
     await env.DB.prepare(`DELETE FROM wa_optout WHERE number=?`).bind(number).run();
     reply = 'تم تفعيل رسائل الإشعارات من إدارة مخيم أبو عريبان لهذا الرقم.';
   } else if (s.autoReply) {
-    const ticket = (n.match(/(?:^|\D)(\d{6})(?:\D|$)/) || [])[1];
-    if (ticket) {
-      const row = await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,family_id,updated_at FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first().catch(() => null);
-      const local = D.localMobile(number);
-      let owner = row && local && D.localMobile(row.phone) === local;
-      if (row && !owner && local) { try { owner = (await D.candidates(env, row.family_id)).some(c => D.localMobile(c.number) === local); } catch {} }
-      reply = owner
-        ? `طلبكم رقم *${row.ticket_no}*${row.subject ? ` («${row.subject}»)` : ''}\nالحالة: *${row.status}*\nآخر تحديث: ${arDateTime.format(new Date(Number(row.updated_at)))}${row.staff_reply ? `\n\n*رد الإدارة:*\n${row.staff_reply}` : '\n\nلم يصدر رد بعد، وسنبلغكم هنا فور الرد.'}`
-        : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة أهالي مخيم أبو عريبان.';
-    } else {
-      const last = await env.DB.prepare(`SELECT created_at FROM wa_inbound WHERE number=? AND reply<>'' ORDER BY created_at DESC LIMIT 1`).bind(number).first();
-      if (!last || t - Number(last.created_at) > 12 * 3600e3) {
-        reply = `أهلاً بكم في خدمة الإشعارات الآلية لإدارة مخيم أبو عريبان 🌿\n\nهذا الرقم مخصص للإشعارات، ولا تتم متابعة المحادثات منه بشكل مباشر.\n\n• لمعرفة حالة طلب: أرسلوا رقم الطلب المكوّن من 6 أرقام.\n• لتقديم طلب أو شكوى: من بوابة أهالي مخيم أبو عريبان\n• لإيقاف الإشعارات: أرسلوا كلمة «إيقاف».`;
+    // حد الردود لكل رقم: يمنع الحلقات والإزعاج ويحمي رقم المخيم من تقييد واتساب
+    const recent = await env.DB.prepare(`SELECT COUNT(*) AS c FROM wa_inbound WHERE number=? AND reply<>'' AND created_at>?`).bind(number, t - 3600e3).first().catch(() => ({ c: 0 }));
+    const lastRow = await env.DB.prepare(`SELECT reply,created_at FROM wa_inbound WHERE number=? AND reply<>'' ORDER BY created_at DESC LIMIT 1`).bind(number).first().catch(() => null);
+    const since = lastRow ? t - Number(lastRow.created_at) : Infinity, lastReply = lastRow ? String(lastRow.reply || '') : '';
+    if (Number(recent?.c || 0) < WA_MAX_REPLIES_PER_HOUR) {
+      if (intent.startsWith('ticket:')) {
+        const ticket = intent.slice(7);
+        const row = await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,family_id,updated_at FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first().catch(() => null);
+        const local = D.localMobile(number);
+        let owner = row && local && D.localMobile(row.phone) === local;
+        if (row && !owner && local) { try { owner = (await D.candidates(env, row.family_id)).some(c => D.localMobile(c.number) === local); } catch {} }
+        reply = owner
+          ? `طلبكم رقم *${row.ticket_no}*${row.subject ? ` («${row.subject}»)` : ''}\nالحالة: *${row.status}*\nآخر تحديث: ${arDateTime.format(new Date(Number(row.updated_at)))}${row.staff_reply ? `\n\n*رد الإدارة:*\n${row.staff_reply}` : '\n\nلم يصدر رد بعد، وسنبلغكم هنا فور الرد.'}`
+          : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة أهالي مخيم أبو عريبان.';
+      } else if (intent === 'mine') {
+        const rows = await waOwnTickets(env, number);
+        reply = rows.length
+          ? `طلباتكم الأخيرة المسجلة برقم هذا الواتساب:\n\n${rows.map(r => `• رقم *${r.ticket_no}*${r.subject ? ` — ${r.subject}` : ''}\n   الحالة: *${r.status}* · ${arDateTime.format(new Date(Number(r.updated_at)))}`).join('\n\n')}\n\nلتفاصيل أي طلب أرسلوا رقمه المكوّن من 6 أرقام.`
+          : `لا توجد طلبات مسجلة برقم هذا الواتساب.\nإذا قدّمتم الطلب برقم جوال آخر، أرسلوا رقم الطلب المكوّن من 6 أرقام، أو تابعوه من بوابة الأهالي:\n${portal}`;
+      } else if (intent === 'portal') {
+        reply = `لتقديم طلب جديد أو شكوى أو تحديث بيانات الأسرة، ادخلوا إلى بوابة أهالي مخيم أبو عريبان:\n${portal}\n\nبعد تقديم الطلب يصلكم رقمه هنا، وتصلكم الردود على هذا الرقم.`;
+      } else if (intent === 'optinfo') {
+        reply = 'لإيقاف رسائل الإشعارات الآلية أرسلوا كلمة «إيقاف».\nولإعادة تفعيلها لاحقاً أرسلوا كلمة «تفعيل».';
+      } else if (intent === 'menu' || intent === 'greet') {
+        const menu = waMenu(portal);
+        if (!(lastReply.endsWith(menu) && since < WA_MENU_GAP)) reply = intent === 'greet' && /سلام/.test(n) ? 'وعليكم السلام ورحمة الله وبركاته.\n\n' + menu : menu;
+      } else if (intent === 'thanks') {
+        if (!(lastReply.startsWith('العفو') && since < WA_MENU_GAP)) reply = 'العفو، نتمنى لكم دوام الخير. إذا احتجتم أي خدمة أرسلوا «قائمة».';
+      } else if (since > WA_UNKNOWN_GAP) {
+        reply = waMenu(portal);
       }
     }
   }
