@@ -84,3 +84,8 @@
 
 html[data-theme="dark"] table.ui-cardify tbody tr{background:var(--card);border-color:var(--line)}
 @media (max-width:700px){#distributions table.ui-cardify td[data-campaign-status-cell]{display:flex!important;flex-wrap:wrap;align-items:center;gap:4px 8px}#distributions table.ui-cardify td[data-campaign-status-cell]::before{flex:1 1 100%;margin:0}}
+
+/* المرحلة الخامسة: زر «عرض المزيد» للجداول الطويلة */
+tr.ui-more-row td{text-align:center!important;padding:12px!important;background:transparent!important}
+tr.ui-more-row .ui-more-btn{min-width:220px;justify-content:center}
+@media (max-width:700px){table.ui-cardify tbody tr.ui-more-row{border:0;box-shadow:none;background:transparent;padding:0}table.ui-cardify tbody tr.ui-more-row td{display:block!important}table.ui-cardify tbody tr.ui-more-row .ui-more-btn{width:100%;min-height:46px}}

@@ -1969,7 +1969,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
   </div>
   <div class="dist-campaign-analytics-foot"><span>الضغط على شريط يحدد نوع المساعدة في فحص الاستحقاق.</span><span id="distCampaignAnalyticsUpdated">يتم الحساب من السجلات الحالية</span></div>
 </section>
-<div class="filters no-print dist-filters"><div class="field"><label>بحث</label><input id="distQ" oninput="renderDistributions()" placeholder="اسم الطفل، رب الأسرة، نوع المساعدة..."/></div><div class="field"><label>نوع المستفيد</label><select id="distBeneficiary" onchange="renderDistributions()"><option value="">الكل</option><option value="طفل">طفل</option><option value="فرد">فرد</option><option value="عائلة">عائلة</option></select></div><div class="field"><label>نوع التوزيع</label><select id="distType" onchange="renderDistributions()"><option value="">الكل</option></select></div><div class="field"><label>من تاريخ</label><input id="distFrom" onchange="renderDistributions()" type="date"/></div><div class="field"><label>إلى تاريخ</label><input id="distTo" onchange="renderDistributions()" type="date"/></div></div>
+<div class="filters no-print dist-filters"><div class="field"><label>بحث</label><input id="distQ" oninput="(window.scheduleDistRender||renderDistributions)()" placeholder="اسم الطفل، رب الأسرة، نوع المساعدة..."/></div><div class="field"><label>نوع المستفيد</label><select id="distBeneficiary" onchange="renderDistributions()"><option value="">الكل</option><option value="طفل">طفل</option><option value="فرد">فرد</option><option value="عائلة">عائلة</option></select></div><div class="field"><label>نوع التوزيع</label><select id="distType" onchange="renderDistributions()"><option value="">الكل</option></select></div><div class="field"><label>من تاريخ</label><input id="distFrom" onchange="renderDistributions()" type="date"/></div><div class="field"><label>إلى تاريخ</label><input id="distTo" onchange="renderDistributions()" type="date"/></div></div>
 <div class="dist-beneficiary-panel no-print" hidden="" id="distBeneficiarySearchPanel"></div>
 <div class="dist-insight"><div><b>سجل التوزيعات</b><span>كل عملية لها رقم مرجعي وتاريخ وبيانات المستفيد والكمية والملاحظات.</span></div><span class="badge" id="distSyncState">محلي</span></div>
 <div class="dist-pending-tools no-print"><button type="button" class="btn" onclick="toggleDistPendingCenter()">مركز العمليات المعلّقة <span class="dist-pending-count" id="distPendingBadge">0</span></button><button type="button" class="btn" onclick="retryDistPendingSync()">مزامنة التوزيعات الآن</button></div><section class="dist-pending-panel no-print" id="distPendingPanel" hidden><div class="dist-pending-panel-head"><div><b>عمليات التوزيع غير المؤكدة</b><p>تبقى هذه العمليات محفوظة محلياً حتى يؤكد الخادم قبولها. لن تُحذف من الطابور لمجرد فشل الاتصال.</p></div><button type="button" class="pagebtn" onclick="toggleDistPendingCenter()">إغلاق</button></div><div id="distPendingRows"></div></section>
@@ -1978,7 +1978,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <div class="filters no-print" style="margin-bottom:10px">
 <div class="field"><label>نوع المستفيد</label><select id="distCoverageScope" onchange="renderDistributionCoverage()"><option value="children">الأطفال</option><option value="persons">أفراد</option><option value="families">العائلات</option></select></div>
 <div class="field"><label>نوع المساعدة</label><select id="distCoverageType" onchange="renderDistributionCoverage()"><option value="">اختر المساعدة</option></select></div>
-<div class="field"><label for="distCoverageStatus">حالة الاستلام</label><select id="distCoverageStatus" onchange="renderDistributionCoverage()"><option value="all">المستلمون وغير المستلمين</option><option value="received">المستلمون فقط</option><option value="not_received">غير المستلمين فقط</option></select></div><div class="field"><label for="distCoverageSearch">بحث عن اسم أو هوية</label><input id="distCoverageSearch" type="search" oninput="renderDistributionCoverage()" placeholder="اسم المستفيد أو رب الأسرة أو رقم الهوية"/></div>
+<div class="field"><label for="distCoverageStatus">حالة الاستلام</label><select id="distCoverageStatus" onchange="renderDistributionCoverage()"><option value="all">المستلمون وغير المستلمين</option><option value="received">المستلمون فقط</option><option value="not_received">غير المستلمين فقط</option></select></div><div class="field"><label for="distCoverageSearch">بحث عن اسم أو هوية</label><input id="distCoverageSearch" type="search" oninput="(window.scheduleDistCoverageRender||renderDistributionCoverage)()" placeholder="اسم المستفيد أو رب الأسرة أو رقم الهوية"/></div>
 <div class="actions no-print" style="align-self:end"><button class="btn primary" onclick="exportDistributionCoverageExcel()">تصدير Excel</button><button class="btn" onclick="startNextDistributionFromCoverage()">توزيع جديد لغير المستلمين</button></div>
 </div>
 <div class="dist-coverage-stats"><div><span>إجمالي النطاق</span><b id="covTotal">0</b></div><div><span>استلموا</span><b id="covReceived">0</b></div><div><span>لم يستلموا</span><b id="covMissing">0</b></div><div><span>نسبة الاستلام</span><b id="covPercent">0%</b></div></div>
@@ -2497,7 +2497,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=85"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=85"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=86"></script>
-<script src="./app.js?v=143"></script>
+<script src="./app.js?v=145"></script>
 <script src="./scripts/smart-match.js?v=3"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
@@ -2594,8 +2594,9 @@ html.mo-low-motion .housing-chart-fill::after,html.mo-low-motion .health-fill::a
 <script defer src="./scripts/10-moood-v80-motion.js?v=84"></script>
 <link rel="stylesheet" href="./assets/moood-shell.css?v=2">
 <link rel="stylesheet" href="./assets/moood-ui.css?v=1">
-<link rel="stylesheet" href="./assets/moood-sections.css?v=1">
+<link rel="stylesheet" href="./assets/moood-sections.css?v=2">
 <script src="./scripts/shell.js?v=3"></script>
+<script src="./scripts/perf.js?v=2"></script>
 </body>
 </html>
 <style>.original-governorate-card .housing-chart-item{cursor:pointer}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-track{box-shadow:0 0 0 3px rgba(59,130,246,.18),0 4px 14px rgba(37,99,235,.13);transform:translateY(-1px)}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-fill{filter:brightness(1.16)}</style>

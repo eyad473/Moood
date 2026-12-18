@@ -2259,7 +2259,7 @@ async function cancelIncorrectSeptember29Distributions(){
   }catch(e){distributions=backup;try{distSave()}catch(_){}toast('تعذر حفظ التصحيح؛ لم يكتمل الإلغاء');}
 }
 window.cancelIncorrectSeptember29Distributions=cancelIncorrectSeptember29Distributions;
-function renderDistributions(){const q=distNorm(document.getElementById("distQ")?.value).toLowerCase(),bt=document.getElementById("distBeneficiary")?.value||"",ty=document.getElementById("distType")?.value||"",from=document.getElementById("distFrom")?.value||"",to=document.getElementById("distTo")?.value||"";const types=[...new Set(distributions.map(x=>x.type).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));const sel=document.getElementById("distType");if(sel){const old=sel.value;sel.innerHTML='<option value="">الكل</option>'+types.map(x=>`<option>${esc(x)}</option>`).join("");sel.value=types.includes(old)?old:""}const arr=distributions.filter(x=>{const blob=[x.beneficiaryName,x.familyName,x.type,x.reference,x.notes].join(" ").toLowerCase();return(!q||blob.includes(q))&&(!bt||x.beneficiaryType===bt)&&(!ty||x.type===ty)&&(!from||x.date>=from)&&(!to||x.date<=to)}).sort((a,b)=>String(b.date).localeCompare(String(a.date)));document.getElementById("distTbody").innerHTML=arr.length?arr.map(x=>`<tr><td>${esc(x.date)}</td><td><b>${esc(x.beneficiaryName)}</b><div class="muted">${esc(x.beneficiaryType)}</div></td><td>${esc(x.familyName||"—")}</td><td>${esc(x.type)}</td><td>${esc(x.quantity)} ${esc(x.unit)}</td><td>${esc(x.reference||"—")}</td><td>${esc(x.distributedBy||"—")}</td><td><div class="dist-actions"><button class="pagebtn" onclick="openDistributionModal('${x.id}')">تعديل</button><button class="pagebtn" onclick="deleteDistribution('${x.id}')">حذف</button></div></td></tr>`).join(""):'<tr><td colspan="8"><div class="dist-empty">لا توجد توزيعات مطابقة</div></td></tr>';document.getElementById("distTotal").textContent=distributions.length;const ym=distToday().slice(0,7);document.getElementById("distMonth").textContent=distributions.filter(x=>String(x.date).startsWith(ym)).length;document.getElementById("distChildren").textContent=distributions.filter(x=>x.beneficiaryType==="طفل").length;document.getElementById("distFamilies").textContent=distributions.filter(x=>x.beneficiaryType==="عائلة").length;document.getElementById("distSyncState").textContent=navigator.onLine?"متصل — بانتظار المزامنة":"دون اتصال";renderDistributionCoverage()}
+function renderDistributions(){const q=distNorm(document.getElementById("distQ")?.value).toLowerCase(),bt=document.getElementById("distBeneficiary")?.value||"",ty=document.getElementById("distType")?.value||"",from=document.getElementById("distFrom")?.value||"",to=document.getElementById("distTo")?.value||"";const types=[...new Set(distributions.map(x=>x.type).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));const sel=document.getElementById("distType");if(sel){const old=sel.value;sel.innerHTML='<option value="">الكل</option>'+types.map(x=>`<option>${esc(x)}</option>`).join("");sel.value=types.includes(old)?old:""}const arr=distributions.filter(x=>{const blob=[x.beneficiaryName,x.familyName,x.type,x.reference,x.notes].join(" ").toLowerCase();return(!q||blob.includes(q))&&(!bt||x.beneficiaryType===bt)&&(!ty||x.type===ty)&&(!from||x.date>=from)&&(!to||x.date<=to)}).sort((a,b)=>String(b.date).localeCompare(String(a.date)));const __recv=window.distCampaignIsReceived;let view=typeof __recv==="function"?arr.filter(__recv):arr;window.__distRowTotal=view.length;const __lim=Number(window.__distRowLimit)||0;if(__lim>0&&view.length>__lim)view=view.slice(0,__lim);document.getElementById("distTbody").innerHTML=view.length?view.map(x=>`<tr><td>${esc(x.date)}</td><td><b>${esc(x.beneficiaryName)}</b><div class="muted">${esc(x.beneficiaryType)}</div></td><td>${esc(x.familyName||"—")}</td><td>${esc(x.type)}</td><td>${esc(x.quantity)} ${esc(x.unit)}</td><td>${esc(x.reference||"—")}</td><td>${esc(x.distributedBy||"—")}</td><td><div class="dist-actions"><button class="pagebtn" onclick="openDistributionModal('${x.id}')">تعديل</button><button class="pagebtn" onclick="deleteDistribution('${x.id}')">حذف</button></div></td></tr>`).join(""):(arr.length?'<tr><td colspan="9"><div class="dist-empty">لا توجد سجلات استلام مؤكدة لعرضها</div></td></tr>':'<tr><td colspan="8"><div class="dist-empty">لا توجد توزيعات مطابقة</div></td></tr>');document.getElementById("distTotal").textContent=distributions.length;const ym=distToday().slice(0,7);document.getElementById("distMonth").textContent=distributions.filter(x=>String(x.date).startsWith(ym)).length;document.getElementById("distChildren").textContent=distributions.filter(x=>x.beneficiaryType==="طفل").length;document.getElementById("distFamilies").textContent=distributions.filter(x=>x.beneficiaryType==="عائلة").length;document.getElementById("distSyncState").textContent=navigator.onLine?"متصل — بانتظار المزامنة":"دون اتصال";renderDistributionCoverage()}
 function exportDistributionsCSV(){const rows=[["التاريخ","نوع المستفيد","اسم المستفيد","رقم هوية الفرد","رقم هوية الأسرة","رب الأسرة","نوع التوزيع","الكمية","الوحدة","المرجع","بواسطة","ملاحظات","تفاصيل المساعدة"],...distributions.map(x=>[x.date,x.beneficiaryType,x.beneficiaryName,x.personId,x.familyId,x.familyName,x.type,x.quantity,x.unit,x.reference,x.distributedBy,x.notes,x.details||""])];const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="توزيعات_مخيم_أبو_عريبان.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
 function distBuildChanges(){
   const old=new Map((Array.isArray(distShadow)?distShadow:[]).map(x=>[x.id,x]));
@@ -4295,11 +4295,13 @@ function distSameBeneficiary(candidate,record,sameFamily){
     const table=document.querySelector('#distributions .dist-table');
     const head=table?.querySelector('thead tr');
     if(head&&!head.querySelector('[data-campaign-status-head]')){const th=document.createElement('th');th.dataset.campaignStatusHead='1';th.textContent='حالة العملية';const actions=head.lastElementChild;if(actions)head.insertBefore(th,actions);else head.appendChild(th);}
+    const recById=new Map();(distributions||[]).forEach(x=>{if(!recById.has(x.id))recById.set(x.id,x)});
     document.querySelectorAll('#distTbody tr').forEach(tr=>{
       if(tr.querySelector('[data-campaign-status-cell]'))return;
       const edit=tr.querySelector('button[onclick^="openDistributionModal("]');
+      if(!edit)return; // صف رسالة فارغة: لا يحتاج خلية حالة
       const match=edit?.getAttribute('onclick')?.match(/openDistributionModal\('([^']+)'\)/);
-      const rec=match?(distributions||[]).find(x=>x.id===match[1]):null;
+      const rec=match?(recById.get(match[1])||null):null;
       const td=document.createElement('td');td.dataset.campaignStatusCell='1';
       if(rec?.workflowStatus==='تم التسليم') td.innerHTML='<span class="dist-workflow-pill done">تم التسجيل والاعتماد والتسليم</span><small class="dist-workflow-date">'+String(rec.deliveredAt?new Date(rec.deliveredAt).toLocaleDateString('ar-EG-u-nu-latn'):rec.date||'')+'</small>';
       else td.innerHTML='<span class="dist-workflow-pill legacy">سجل سابق</span>';
@@ -4470,11 +4472,12 @@ function distSameBeneficiary(candidate,record,sameFamily){
    const tbody=document.getElementById('distTbody'), table=document.querySelector('#distributions .dist-table');
    const statusHead=table?.querySelector('thead [data-campaign-status-head]');if(statusHead)statusHead.textContent='حالة الاستلام';
    if(!tbody)return;let shown=0;
+   const recById=new Map();(window.distributions||[]).forEach(x=>{if(!recById.has(x.id))recById.set(x.id,x)});
    [...tbody.querySelectorAll('tr')].forEach(tr=>{
      const button=tr.querySelector('button[onclick^="openDistributionModal("]');
      const match=button?.getAttribute('onclick')?.match(/openDistributionModal\('([^']+)'\)/);
      if(!match)return;
-     const rec=(window.distributions||[]).find(x=>x.id===match[1]);
+     const rec=recById.get(match[1]);
      if(!received(rec)){tr.remove();return;}
      shown++;
      const cell=tr.querySelector('[data-campaign-status-cell]');
@@ -4702,12 +4705,20 @@ function distSameBeneficiary(candidate,record,sameFamily){
     const aidTypes=[...types].sort((a,b)=>a.localeCompare(b,'ar'));
     const famKeys=new Set(families.map(f=>f.key));
     const familyRecordKeys=new Map();
+    // Phase 5: indexed lookup — same result as the former families.find() scan, without O(records×families).
+    const fxById=new Map(),fxByName=new Map(),fxByNameNoId=new Map();
+    families.forEach((f,i)=>{const fid=f.id?idNorm(f.id):'',fn=normalize(f.name);
+      if(fid&&!fxById.has(fid))fxById.set(fid,i);
+      if(fn){if(!fxByName.has(fn))fxByName.set(fn,i);if(!f.id&&!fxByNameNoId.has(fn))fxByNameNoId.set(fn,i)}});
     for(const d of records){
       const type=String(d.type||'').trim();
       const did=idNorm(d?.familyId);
       const dname=normalize(d?.familyName || (d?.beneficiaryType==='عائلة'?d?.beneficiaryName:''));
       if(!type||(!did&&!dname))continue;
-      const matched=families.find(f=>(did&&f.id&&idNorm(f.id)===did)||((!did||!f.id)&&dname&&normalize(f.name)===dname));
+      let mi;
+      if(did){const a=fxById.get(did),b=dname?fxByNameNoId.get(dname):undefined;mi=a===undefined?b:b===undefined?a:Math.min(a,b);}
+      else mi=fxByName.get(dname);
+      const matched=mi===undefined?undefined:families[mi];
       if(!matched)continue; // Ignore legacy distribution rows that cannot be matched to a registered family.
       if(!familyRecordKeys.has(type))familyRecordKeys.set(type,new Set());
       familyRecordKeys.get(type).add(matched.key);
@@ -4852,12 +4863,20 @@ function distSameBeneficiary(candidate,record,sameFamily){
     const aidTypes=[...types].sort((a,b)=>a.localeCompare(b,'ar'));
     const famKeys=new Set(families.map(f=>f.key));
     const familyRecordKeys=new Map();
+    // Phase 5: indexed lookup — same result as the former families.find() scan, without O(records×families).
+    const fxById=new Map(),fxByName=new Map(),fxByNameNoId=new Map();
+    families.forEach((f,i)=>{const fid=f.id?idNorm(f.id):'',fn=normalize(f.name);
+      if(fid&&!fxById.has(fid))fxById.set(fid,i);
+      if(fn){if(!fxByName.has(fn))fxByName.set(fn,i);if(!f.id&&!fxByNameNoId.has(fn))fxByNameNoId.set(fn,i)}});
     for(const d of records){
       const type=String(d.type||'').trim();
       const did=idNorm(d?.familyId);
       const dname=normalize(d?.familyName || (d?.beneficiaryType==='عائلة'?d?.beneficiaryName:''));
       if(!type||(!did&&!dname))continue;
-      const matched=families.find(f=>(did&&f.id&&idNorm(f.id)===did)||((!did||!f.id)&&dname&&normalize(f.name)===dname));
+      let mi;
+      if(did){const a=fxById.get(did),b=dname?fxByNameNoId.get(dname):undefined;mi=a===undefined?b:b===undefined?a:Math.min(a,b);}
+      else mi=fxByName.get(dname);
+      const matched=mi===undefined?undefined:families[mi];
       if(!matched)continue; // Ignore legacy distribution rows that cannot be matched to a registered family.
       if(!familyRecordKeys.has(type))familyRecordKeys.set(type,new Set());
       familyRecordKeys.get(type).add(matched.key);
