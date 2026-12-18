@@ -1692,18 +1692,20 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 <div id="familyCardArea" style="display:none"></div>
 </section>
 <section class="view active" id="dashboard">
-<section aria-label="معلومات اليوم والوقت والاتصال" class="daily-header no-print">
-  <div class="daily-header-glow" aria-hidden="true"></div>
-  <div class="daily-header-main">
-    <div class="daily-brandline"><span class="daily-brandmark" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-sparkles"></use></svg></span><span>مخيم أبو عريبان</span><i></i><span class="daily-brand-context">لوحة القيادة</span></div>
-    <div class="daily-greeting-row"><div class="daily-greeting" id="dailyGreeting">مساء الخير</div><span class="daily-greeting-spark" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-sparkles"></use></svg></span></div>
-    <div class="daily-welcome-note">نظرة سريعة على شؤون المخيم وبياناته المحدثة.</div>
-    <div class="daily-time-meta"><div class="daily-date-wrap"><span class="daily-meta-icon" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-calendar"></use></svg></span><div><small>التاريخ اليوم</small><div class="daily-date" id="dailyDate">—</div></div></div><div class="daily-meta-divider"></div><div class="daily-clock-wrap"><span class="daily-meta-icon" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-clock"></use></svg></span><div><small>الوقت المحلي</small><div class="daily-clock" id="dailyClock">—</div></div></div></div>
+<section aria-label="معلومات اليوم والوقت والاتصال" class="mo-hero no-print" id="moHero" data-period="evening">
+  <div class="mo-hero-bg" aria-hidden="true"><span class="mo-hero-orb mo-hero-orb-a"></span><span class="mo-hero-orb mo-hero-orb-b"></span><span class="mo-hero-grid"></span></div>
+  <div class="mo-hero-top">
+    <div class="mo-hero-brand"><span class="mo-hero-mark" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-sparkles"></use></svg></span><div><b>مخيم أبو عريبان</b><small>لوحة القيادة</small></div></div>
+    <button aria-label="تبديل الوضع" class="mo-hero-theme" id="themeToggle" onclick="toggleTheme()" type="button"><span class="mo-hero-theme-icon" id="themeToggleIcon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-moon"></use></svg></span><span class="mo-hero-theme-text" id="themeToggleText">الوضع الداكن</span></button>
   </div>
-  <div class="daily-header-actions">
-    <div class="daily-online" data-state="online" id="dailyOnline"><span aria-hidden="true" class="daily-online-dot"></span><div><small>حالة الاتصال</small><strong id="dailyOnlineText">متصل بالإنترنت</strong></div><span class="daily-online-state-icon" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wifi"></use></svg></span></div>
-    <button aria-label="تبديل الوضع" class="theme-toggle" id="themeToggle" onclick="toggleTheme()" type="button"><span class="theme-toggle-icon" id="themeToggleIcon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-moon"></use></svg></span><span class="theme-toggle-text" id="themeToggleText">الوضع الداكن</span></button>
-    
+  <div class="mo-hero-body">
+    <div class="mo-hero-greet"><span class="mo-hero-greet-icon" aria-hidden="true"><span class="mo-hero-sun"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-sun"></use></svg></span><span class="mo-hero-moon"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-moon"></use></svg></span></span><h2 id="dailyGreeting">مساء الخير</h2></div>
+    <p class="mo-hero-note">نظرة سريعة على شؤون المخيم وبياناته المحدّثة.</p>
+  </div>
+  <div class="mo-hero-strip">
+    <div class="mo-hero-cell"><span class="mo-hero-cell-icon" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-calendar"></use></svg></span><div><small>التاريخ اليوم</small><strong id="dailyDate">—</strong></div></div>
+    <div class="mo-hero-cell mo-hero-cell-clock"><span class="mo-hero-cell-icon" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-clock"></use></svg></span><div><small>الوقت المحلي</small><strong class="mo-hero-clock" id="dailyClock" dir="ltr">—</strong></div></div>
+    <div class="mo-hero-cell mo-hero-cell-net" data-state="online" id="dailyOnline"><span class="mo-hero-cell-icon" aria-hidden="true"><svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-wifi"></use></svg><i class="mo-hero-dot"></i></span><div><small>حالة الاتصال</small><strong id="dailyOnlineText">متصل بالإنترنت</strong></div></div>
   </div>
 </section>
 <div id="homeReadiness" class="home-readiness no-print" data-status="waiting" role="status" aria-live="polite"><span><strong>حالة بيانات اللوحة:</strong> <span id="homeReadinessText">بانتظار تحميل الإحصائيات</span></span><span id="homeReadinessTime">—</span></div>
@@ -2497,7 +2499,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=85"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=85"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=86"></script>
-<script src="./app.js?v=149"></script>
+<script src="./app.js?v=150"></script>
 <script src="./scripts/smart-match.js?v=3"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
@@ -2598,13 +2600,14 @@ html.mo-low-motion .housing-chart-fill::after,html.mo-low-motion .health-fill::a
 <script src="./scripts/shell.js?v=4"></script>
 <script src="./scripts/perf.js?v=2"></script>
 <link rel="stylesheet" href="./assets/moood-motion.css?v=1">
-<script src="./scripts/motion.js?v=1"></script>
+<script src="./scripts/motion.js?v=2"></script>
 <link rel="stylesheet" href="./assets/moood-forms.css?v=1">
 <script src="./scripts/forms.js?v=1"></script>
 <link rel="stylesheet" href="./assets/moood-lists.css?v=1">
 <link rel="stylesheet" href="./assets/moood-dashboard.css?v=1">
 <script src="./scripts/dashboard.js?v=1"></script>
 <link rel="stylesheet" href="./assets/moood-polish.css?v=1">
+<link rel="stylesheet" href="./assets/moood-hero.css?v=1">
 </body>
 </html>
 <style>.original-governorate-card .housing-chart-item{cursor:pointer}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-track{box-shadow:0 0 0 3px rgba(59,130,246,.18),0 4px 14px rgba(37,99,235,.13);transform:translateY(-1px)}.original-governorate-card .housing-chart-item.is-chart-active .housing-chart-fill{filter:brightness(1.16)}</style>

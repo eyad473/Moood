@@ -4021,7 +4021,7 @@ if ('serviceWorker' in navigator) {
     try{localStorage.setItem('abu_oreiban_theme',theme)}catch(e){}
     const icon=document.getElementById('themeToggleIcon');
     const text=document.getElementById('themeToggleText');
-    if(icon)icon.textContent=theme==='dark'?'☀':'☾';
+    if(icon)icon.innerHTML=`<svg class="mo-icon" aria-hidden="true" focusable="false"><use href="#mo-icon-${theme==='dark'?'sun':'moon'}"></use></svg>`;
     if(text)text.textContent=theme==='dark'?'الوضع الفاتح':'الوضع الداكن';
   }
   function toggleTheme(){
@@ -4049,7 +4049,15 @@ if ('serviceWorker' in navigator) {
     const onlineText=document.getElementById('dailyOnlineText');
     setHeaderText(greeting,(hour>=5&&hour<12)?'صباح الخير':'مساء الخير');
     setHeaderText(dateEl,dailyDateFormat.format(now));
-    setHeaderText(clockEl,dailyClockFormat.format(now));
+    if(clockEl){
+      // الساعة: الساعات والدقائق بخط كبير، والثواني وص/م أصغر
+      const parts=dailyClockFormat.formatToParts(now),get=t=>(parts.find(x=>x.type===t)||{}).value||'';
+      const key=get('hour')+':'+get('minute')+':'+get('second')+get('dayPeriod');
+      if(clockEl.dataset.key!==key){clockEl.dataset.key=key;
+        clockEl.innerHTML=`<span class="mo-hero-hm">${get('hour')}:${get('minute')}</span><span class="mo-hero-sec">:${get('second')}</span><span class="mo-hero-ap">${get('dayPeriod')}</span>`;}
+    }
+    const hero=document.getElementById('moHero');
+    if(hero){const period=(hour>=5&&hour<12)?'morning':(hour>=12&&hour<17)?'day':'evening';if(hero.dataset.period!==period)hero.dataset.period=period}
     const isOnline=navigator.onLine;
     const state=isOnline?'online':'offline';
     if(online&&online.dataset.state!==state)online.dataset.state=state;

@@ -39,7 +39,7 @@
     cancelAnimationFrame(st.raf);
     const dur=Math.min(700,320+Math.log10(Math.abs(to.n-fromN)+1)*120),t0=performance.now();
     st.target=fmt(to,to.n);el.classList.add('mo-counting');
-    const step=now=>{const k=Math.min(1,(now-t0)/dur);const txt=k<1?fmt(to,fromN+(to.n-fromN)*ease(k)):st.target;st.writing=txt;el.textContent=txt;
+    const step=now=>{const k=Math.max(0,Math.min(1,(now-t0)/dur));const txt=k<1?fmt(to,fromN+(to.n-fromN)*ease(k)):st.target;st.writing=txt;el.textContent=txt;
       if(k<1)st.raf=requestAnimationFrame(step);else{st.raf=0;el.classList.remove('mo-counting')}};
     st.raf=requestAnimationFrame(step);
   }
@@ -52,8 +52,13 @@
     const fromN=from?from.n:0;
     if(fromN===to.n||(from&&(from.pre!==to.pre||from.suf!==to.suf)))return;
     if(!from&&to.n===0)return;
+    if(!firstTime(el))return;                 // بعد أول عدّ يبقى الرقم ثابتاً ويتحدث مباشرة
     animate(el,fromN,to);
   }
+  /* العدّ يحدث مرة واحدة فقط لكل رقم في الجلسة، ثم تبقى الأرقام ثابتة عند التنقل بين الأقسام */
+  const doneKeys=new Set();
+  function keyOf(el){const v=el.closest('.view');if(!v)return null;const list=[...v.querySelectorAll(SEL.join(','))];return v.id+'|'+list.indexOf(el)}
+  function firstTime(el){const k=keyOf(el);if(!k||doneKeys.has(k))return false;doneKeys.add(k);return true}
   function watchNumbers(){
     const bound=new WeakSet();
     const bind=()=>{document.querySelectorAll(SEL.join(',')).forEach(el=>{if(bound.has(el))return;bound.add(el);
@@ -61,9 +66,9 @@
       new MutationObserver(()=>onChange(el)).observe(el,{childList:true,characterData:true,subtree:true});})};
     bind();
     let q=false;new MutationObserver(()=>{if(q)return;q=true;requestAnimationFrame(()=>{q=false;bind()})}).observe(document.body,{childList:true,subtree:true});
-    // عند فتح قسم: حرّك أرقامه من الصفر مرة واحدة لكل فتح
+    // عند فتح قسم لأول مرة فقط: حرّك أرقامه من الصفر، وبعدها تبقى ثابتة
     const sv=()=>{const cur=window.showView;if(typeof cur!=='function'||cur.__moMotion)return;
-      const w=function(){const r=cur.apply(this,arguments);try{if(!still()){const v=document.querySelector('.view.active');v&&v.querySelectorAll(SEL.join(',')).forEach(el=>{const p=parse(el.textContent);if(p&&p.n>0)animate(el,0,p)})}}catch(e){}return r};
+      const w=function(){const r=cur.apply(this,arguments);try{if(!still()){const v=document.querySelector('.view.active');v&&v.querySelectorAll(SEL.join(',')).forEach(el=>{const p=parse(el.textContent);if(p&&p.n>0&&firstTime(el))animate(el,0,p)})}}catch(e){}return r};
       w.__moMotion=true;Object.keys(cur).forEach(k=>{try{w[k]=cur[k]}catch(e){}});window.showView=w};
     sv();window.addEventListener('load',()=>setTimeout(sv,50),{once:true});
   }

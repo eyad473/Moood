@@ -1,0 +1,86 @@
+/* MOOD — لوحة رأس لوحة القيادة (تصميم جديد، عرض فقط) */
+.mo-hero{position:relative;isolation:isolate;overflow:hidden;margin:0 0 16px;padding:22px 24px 20px;border-radius:24px;color:#eaf2ff;
+  background:linear-gradient(140deg,#0a1830 0%,#0d2547 42%,#123766 78%,#16437a 100%);
+  border:1px solid rgba(148,190,255,.16);box-shadow:0 18px 40px -18px rgba(8,25,55,.55),inset 0 1px 0 rgba(255,255,255,.06)}
+.mo-hero-bg{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.mo-hero-orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.55}
+.mo-hero-orb-a{width:320px;height:320px;top:-150px;inset-inline-start:-90px;background:radial-gradient(circle,#22d3ee 0%,rgba(34,211,238,0) 70%)}
+.mo-hero-orb-b{width:360px;height:360px;bottom:-200px;inset-inline-end:-120px;background:radial-gradient(circle,#6366f1 0%,rgba(99,102,241,0) 70%);opacity:.45}
+.mo-hero-grid{position:absolute;inset:0;opacity:.35;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:28px 28px;
+  -webkit-mask-image:radial-gradient(ellipse at 70% 0%,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at 70% 0%,#000 0%,transparent 70%)}
+@media (prefers-reduced-motion:no-preference){.mo-hero-orb-a{animation:mo-hero-float 14s ease-in-out infinite alternate}.mo-hero-orb-b{animation:mo-hero-float 18s ease-in-out infinite alternate-reverse}}
+@keyframes mo-hero-float{from{translate:0 0}to{translate:30px 18px}}
+html.mo-low-motion .mo-hero-orb{animation:none!important}
+
+/* الصف العلوي: الهوية وزر الوضع */
+.mo-hero-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mo-hero-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.mo-hero-brand b{display:block;font-size:14px;font-weight:700;color:#fff;line-height:1.3}
+.mo-hero-brand small{display:block;font-size:11.5px;color:#9fb6d8;line-height:1.3}
+.mo-hero-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;color:#0b1f3a;background:linear-gradient(135deg,#67e8f9,#60a5fa);box-shadow:0 6px 16px -6px rgba(56,189,248,.7)}
+.mo-hero-mark .mo-icon{width:19px!important;height:19px!important;margin:0!important}
+.mo-hero-theme{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:#eaf2ff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background-color .2s ease,border-color .2s ease}
+.mo-hero-theme:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.24)}
+.mo-hero-theme:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+.mo-hero-theme-icon{display:grid;place-items:center}
+.mo-hero-theme-icon .mo-icon{width:17px!important;height:17px!important;margin:0!important}
+
+/* التحية */
+.mo-hero-body{margin:22px 0 20px}
+.mo-hero-greet{display:flex;align-items:center;gap:12px}
+.mo-hero-greet h2{margin:0;font-size:34px;font-weight:800;line-height:1.2;letter-spacing:-.2px;background:linear-gradient(90deg,#ffffff 0%,#cde7ff 60%,#9fe7f5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.mo-hero-greet-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.mo-hero-greet-icon .mo-icon{width:22px!important;height:22px!important;margin:0!important}
+.mo-hero-sun{color:#fcd34d;display:none}.mo-hero-moon{color:#c7d2fe;display:none}
+.mo-hero[data-period="morning"] .mo-hero-sun,.mo-hero[data-period="day"] .mo-hero-sun{display:grid}
+.mo-hero[data-period="evening"] .mo-hero-moon{display:grid}
+.mo-hero-note{margin:8px 0 0;font-size:13.5px;color:#a9bfdf;line-height:1.6}
+
+/* شريط المعلومات */
+.mo-hero-strip{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:10px}
+.mo-hero-cell{display:flex;align-items:center;gap:11px;min-width:0;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.mo-hero-cell>div{min-width:0}
+.mo-hero-cell small{display:block;font-size:11px;color:#94acd0;line-height:1.3;margin-bottom:3px}
+.mo-hero-cell strong{display:block;font-size:14px;font-weight:700;color:#fff;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-hero-cell-icon{position:relative;display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;color:#7dd3fc;background:rgba(125,211,252,.1);border:1px solid rgba(125,211,252,.18)}
+.mo-hero-cell-icon .mo-icon{width:19px!important;height:19px!important;margin:0!important}
+.mo-hero-clock{display:flex!important;align-items:baseline;gap:0;direction:ltr;justify-content:flex-end;font-variant-numeric:tabular-nums}
+.mo-hero-hm{font-size:20px;font-weight:800;letter-spacing:.5px}
+.mo-hero-sec{font-size:13px;font-weight:600;color:#9fb6d8}
+.mo-hero-ap{font-size:12px;font-weight:600;color:#9fe7f5;margin-inline-start:6px}
+.mo-hero-cell-clock>div{flex:1}
+.mo-hero-cell-clock small{text-align:start}
+
+/* حالة الاتصال */
+.mo-hero-dot{position:absolute;top:-3px;inset-inline-end:-3px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #0d2547}
+.mo-hero-cell-net[data-state="online"] .mo-hero-cell-icon{color:#86efac;background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.22)}
+.mo-hero-cell-net[data-state="offline"] .mo-hero-cell-icon{color:#fca5a5;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.3)}
+.mo-hero-cell-net[data-state="offline"] .mo-hero-dot{background:#ef4444}
+.mo-hero-cell-net[data-state="offline"] strong{color:#fecaca}
+@media (prefers-reduced-motion:no-preference){.mo-hero-cell-net[data-state="online"] .mo-hero-dot{animation:mo-hero-pulse 2.4s ease-out infinite}}
+@keyframes mo-hero-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+html.mo-low-motion .mo-hero-dot{animation:none!important}
+
+/* الوضع الداكن: أعمق قليلاً ليتناسق مع الخلفية */
+html[data-theme="dark"] .mo-hero{background:linear-gradient(140deg,#08121f 0%,#0b1c33 45%,#0f2a4c 100%);border-color:rgba(148,190,255,.12)}
+
+/* الجوال */
+@media (max-width:700px){
+  .mo-hero{padding:16px 15px 15px;border-radius:20px;margin-bottom:12px}
+  .mo-hero-body{margin:16px 0 14px}
+  .mo-hero-greet{gap:10px}
+  .mo-hero-greet h2{font-size:27px}
+  .mo-hero-greet-icon{width:38px;height:38px;border-radius:12px}
+  .mo-hero-note{font-size:12.5px}
+  .mo-hero-theme{width:38px;padding:0;justify-content:center}
+  .mo-hero-theme-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .mo-hero-strip{grid-template-columns:1fr 1fr;gap:8px}
+  .mo-hero-cell{padding:10px 11px;gap:9px;border-radius:14px}
+  .mo-hero-cell-icon{width:32px;height:32px;border-radius:10px}
+  .mo-hero-cell-icon .mo-icon{width:16px!important;height:16px!important}
+  .mo-hero-cell strong{font-size:12.5px}
+  .mo-hero-hm{font-size:17px}
+  .mo-hero-cell:first-child{grid-column:1/-1}
+}
+@media (max-width:360px){.mo-hero-strip{grid-template-columns:1fr}}
+@media print{.mo-hero{display:none!important}}
