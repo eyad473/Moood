@@ -204,3 +204,8 @@ html[data-theme="dark"] .mo-np-state{background:#3a2a0b;color:#fde68a}
 @media (max-width:900px){.ut-wrap{grid-template-columns:1fr}.ut-people{position:static;max-height:none;grid-auto-flow:column;grid-auto-columns:minmax(190px,1fr);overflow-x:auto}.ut-tiles{grid-template-columns:repeat(2,1fr)}.ut-bar{grid-template-columns:110px 1fr 70px}.ut-bar small{display:none}.ut-ev{grid-template-columns:62px 28px 1fr}.ut-ev:before{right:calc(62px + 23px)}}
 html[data-theme="dark"] .ut-day span{background:#1e2a4a;color:#c7d2fe}html[data-theme="dark"] .ut-where{background:#1e293b;color:#cbd5e1}
 html[data-theme="dark"] .ut-tiles .bad{background:#3a1018;border-color:#6b1d2b}html[data-theme="dark"] .ua-btn.trail{background:#2e1a4f;border-color:#4c1d95;color:#e9d5ff}
+/* Line icons in place of pictographs */
+.ut-ic svg{width:14px;height:14px}.ut-pick-ic{color:var(--ua-p)}.ut-pick-ic svg{width:44px;height:44px}
+.ua-print-ic{display:inline-grid;place-items:center}.ua-print-ic svg{width:17px;height:17px}
+.mo-np-ic svg{width:26px;height:26px;color:#fff}
+.mo-np-state{display:inline-flex!important;align-items:center;gap:6px}.mo-np-state svg{width:14px;height:14px;flex:none}

@@ -10,6 +10,8 @@
   const token = () => { try { return authSessionToken(); } catch (_) { return ""; } };
   const signedIn = () => !!token() && document.getElementById("displayLoginOverlay")?.hidden !== false;
   const activeView = () => document.querySelector(".view.active")?.id || "";
+  const ICONS = {"view": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><polygon points=\"16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76\"/>", "ban": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m4.9 4.9 14.2 14.2\"/>", "click": "<path d=\"M9 9l5 12 1.8-5.2L21 14Z\"/><path d=\"M7.2 2.2 8 5.1\"/><path d=\"m5.1 8-2.9-.8\"/><path d=\"M14 4.1 12 6\"/><path d=\"m6 12-1.9 2\"/>", "pen": "<path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "window": "<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path d=\"M2 9h20\"/>", "message": "<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/>", "printer": "<path d=\"M6 9V2h12v7\"/><path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><rect x=\"6\" y=\"14\" width=\"12\" height=\"8\"/>", "lock": "<rect x=\"3\" y=\"11\" width=\"18\" height=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "send": "<path d=\"m22 2-7 20-4-9-9-4Z\"/><path d=\"M22 2 11 13\"/>", "pause": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M10 15V9\"/><path d=\"M14 15V9\"/>", "play": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><polygon points=\"10 8 16 12 10 16 10 8\"/>", "power": "<path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>", "eye": "<path d=\"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>", "dot": "<circle cx=\"12\" cy=\"12\" r=\"3\"/>"};
+  const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ICONS.dot}</svg>`;
   const QKEY = "aboreiban_trail_queue_v1";
 
   const VIEW_NAMES = { dashboard: "الرئيسية", familySearch: "البحث الشامل", families: "إدارة العائلات", records: "السجلات", sectors: "قواطع المخيم", campMap: "خريطة المخيم", distributions: "إدارة التوزيعات", areaDelegates: "مناديب المناطق", classified: "الكشوفات المصنفة", campFund: "صندوق المخيم", familyIntake: "طلبات تسجيل الأسر", familyUpdates: "طلبات تحديث بيانات الأسر", supportInbox: "طلبات الدعم الفني", waBot: "واتساب الآلي", whatsapp: "واتساب العائلات", loginLog: "سجل دخول الأهالي", trash: "سلة المهملات", offlineChanges: "التعديلات المعلقة", syncCenter: "مركز المزامنة", settings: "الإعدادات", usersAdmin: "المستخدمون والصلاحيات", approvals: "الطلبات والموافقات", myRequests: "طلباتي" };
@@ -120,19 +122,19 @@
 
   /* ================= The main account's panel ================= */
   const KIND = {
-    view: { ic: "◉", c: "view", t: e => `دخل قسم «${e.label}»` },
-    blocked: { ic: "⛔", c: "bad", t: e => `حاول فتح «${e.label}» — مُنع، القسم غير متاح له` },
-    click: { ic: "☝", c: "click", t: e => `نقر «${e.label}»` },
-    input: { ic: "✎", c: "input", t: e => `اختار في «${e.label}»: ${e.detail || "—"}` },
-    search: { ic: "⌕", c: "search", t: e => `بحث عن «${e.label}»` },
-    modal: { ic: "▢", c: "modal", t: e => `فتح نافذة «${e.label}»` },
-    notice: { ic: "💬", c: "msg", t: e => `ظهرت له رسالة: ${e.label}` },
-    print: { ic: "🖨", c: "ok", t: e => `طبع أو صدّر كشفاً${e.label ? ": «" + e.label + "»" : ""}` },
-    print_denied: { ic: "🔒", c: "bad", t: () => "حاول طباعة أو تصدير كشف — مُنع لعدم وجود إذن" },
-    print_request: { ic: "✉", c: "warn", t: () => "أرسل طلب إذن الطباعة" },
-    away: { ic: "⏸", c: "muted", t: () => "خرج من البرنامج مؤقتاً (صغّر الشاشة أو فتح تطبيقاً آخر)" },
-    back: { ic: "▶", c: "muted", t: () => "رجع إلى البرنامج" },
-    open: { ic: "⏻", c: "view", t: () => "فتح البرنامج" }
+    view: { ic: "view", c: "view", t: e => `دخل قسم «${e.label}»` },
+    blocked: { ic: "ban", c: "bad", t: e => `حاول فتح «${e.label}» — مُنع، القسم غير متاح له` },
+    click: { ic: "click", c: "click", t: e => `نقر «${e.label}»` },
+    input: { ic: "pen", c: "input", t: e => `اختار في «${e.label}»: ${e.detail || "—"}` },
+    search: { ic: "search", c: "search", t: e => `بحث عن «${e.label}»` },
+    modal: { ic: "window", c: "modal", t: e => `فتح نافذة «${e.label}»` },
+    notice: { ic: "message", c: "msg", t: e => `ظهرت له رسالة: ${e.label}` },
+    print: { ic: "printer", c: "ok", t: e => `طبع أو صدّر كشفاً${e.label ? ": «" + e.label + "»" : ""}` },
+    print_denied: { ic: "lock", c: "bad", t: () => "حاول طباعة أو تصدير كشف — مُنع لعدم وجود إذن" },
+    print_request: { ic: "send", c: "warn", t: () => "أرسل طلب إذن الطباعة" },
+    away: { ic: "pause", c: "muted", t: () => "خرج من البرنامج مؤقتاً (صغّر الشاشة أو فتح تطبيقاً آخر)" },
+    back: { ic: "play", c: "muted", t: () => "رجع إلى البرنامج" },
+    open: { ic: "power", c: "view", t: () => "فتح البرنامج" }
   };
   const FILTERS = [["", "الكل"], ["view", "التنقل"], ["click", "النقرات"], ["search", "البحث والاختيارات"], ["bad", "المحاولات الممنوعة"], ["print", "الطباعة"], ["notice", "الرسائل"]];
   const inFilter = (e, f) => !f || (f === "bad" ? (e.type === "blocked" || e.type === "print_denied") : f === "search" ? (e.type === "search" || e.type === "input") : f === "print" ? e.type.startsWith("print") : f === "view" ? ["view", "modal", "open", "away", "back"].includes(e.type) : e.type === f);
@@ -169,7 +171,7 @@
       return `<button type="button" class="ut-person ${x.id === st.id ? "on" : ""}" data-ut-user="${x.id}"><span class="ut-av ${on ? "live" : ""}">${esc((x.fullName || x.username).trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""))}<i></i></span><span class="ut-pn"><b>${esc(x.fullName)}</b><small>${x.role === "manager" ? "مدير المخيم" : "حساب عرض"}${sm ? ` · ${sm.today} حركة اليوم` : ""}</small></span>${sm?.refused ? `<span class="ut-badge" title="محاولات ممنوعة اليوم">${sm.refused}</span>` : ""}</button>`;
     }).join("") || `<div class="ua-empty">لا يوجد مستخدمون.</div>`;
     let main;
-    if (!a) main = `<div class="ut-pick"><div class="ut-pick-ic">👁</div><b>اختر مستخدماً</b><p>تظهر قصة كل ما فعله بالتفصيل: الأقسام التي دخلها وكم بقي فيها، كل نقرة وبحث واختيار، الرسائل التي ظهرت له، وكل محاولة لفتح شيء غير مسموح له.</p></div>`;
+    if (!a) main = `<div class="ut-pick"><div class="ut-pick-ic">${svg("eye")}</div><b>اختر مستخدماً</b><p>تظهر قصة كل ما فعله بالتفصيل: الأقسام التي دخلها وكم بقي فيها، كل نقرة وبحث واختيار، الرسائل التي ظهرت له، وكل محاولة لفتح شيء غير مسموح له.</p></div>`;
     else {
       const an = analyse(st.items);
       const top = [...an.time.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6), max = top[0]?.[1] || 1;
@@ -177,10 +179,10 @@
       let html = "", day = "", lastView = "";
       for (const e of shown) {
         const d = fmtDay(e.at); if (d !== day) { day = d; lastView = ""; html += `<div class="ut-day"><span>${esc(d)}</span></div>`; }
-        const k = KIND[e.type] || { ic: "•", c: "muted", t: x => x.label };
+        const k = KIND[e.type] || { ic: "dot", c: "muted", t: x => x.label };
         const where = e.type !== "view" && e.view && viewName(e.view) !== lastView ? `<span class="ut-where">في ${esc(viewName(e.view))}</span>` : "";
         if (e.type === "view") lastView = e.label; else if (e.view) lastView = viewName(e.view);
-        html += `<div class="ut-ev ${k.c}"><time>${esc(fmtTime(e.at))}</time><span class="ut-ic">${k.ic}</span><div class="ut-tx"><p>${esc(k.t(e))}</p>${e.type !== "input" && e.detail ? `<small>${esc(e.detail)}</small>` : ""}${where}</div></div>`;
+        html += `<div class="ut-ev ${k.c}"><time>${esc(fmtTime(e.at))}</time><span class="ut-ic">${svg(k.ic)}</span><div class="ut-tx"><p>${esc(k.t(e))}</p>${e.type !== "input" && e.detail ? `<small>${esc(e.detail)}</small>` : ""}${where}</div></div>`;
       }
       main = `<div class="ut-head"><div class="ut-av big">${esc((a.fullName || "").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""))}</div><div><h3>${esc(a.fullName)}</h3><small dir="ltr">${esc(a.username)}</small> <span class="ua-role ${a.role === "manager" ? "mgr" : ""}">${a.role === "manager" ? "مدير المخيم" : "حساب عرض"}</span><p class="ut-now">${nowLine(a, st.items)}</p></div></div>
         <div class="ut-tiles"><div><b>${an.today}</b><span>حركة خلال ٢٤ ساعة</span></div><div><b>${dur(an.active)}</b><span>وقت التصفح الفعلي</span></div><div><b>${an.clicks}</b><span>نقرة</span></div><div><b>${an.searches}</b><span>عملية بحث</span></div><div class="${an.refused ? "bad" : ""}"><b>${an.refused}</b><span>محاولة ممنوعة</span></div></div>

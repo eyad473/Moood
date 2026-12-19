@@ -7,6 +7,8 @@
   const say = m => { try { toast(m); } catch (_) {} };
   const role = () => { try { return currentAccountRole(); } catch (_) { return "display"; } };
   const ONLINE_MS = 60000;
+  const ICONS = {"printer": "<path d=\"M6 9V2h12v7\"/><path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><rect x=\"6\" y=\"14\" width=\"12\" height=\"8\"/>", "lock": "<rect x=\"3\" y=\"11\" width=\"18\" height=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>", "dot": "<circle cx=\"12\" cy=\"12\" r=\"3\"/>"};
+  const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ICONS.dot}</svg>`;
   const VIEW_NAMES = { dashboard: "الرئيسية", familySearch: "البحث", families: "العائلات", records: "السجلات", sectors: "القواطع", campMap: "خريطة المخيم", distributions: "التوزيعات", areaDelegates: "مناديب المناطق", classified: "الكشوفات", campFund: "صندوق المخيم", familyIntake: "طلبات التسجيل", familyUpdates: "طلبات التحديث", supportInbox: "الدعم الفني", waBot: "واتساب الآلي", whatsapp: "واتساب العائلات", loginLog: "سجل دخول الأهالي", trash: "سلة المهملات", offlineChanges: "التعديلات بدون إنترنت", syncCenter: "السحابة", settings: "الإعدادات", usersAdmin: "المستخدمون", approvals: "طلبات مدير المخيم", myRequests: "طلباتي" };
   const PERM_GROUPS = [
     { title: "أقسام المنظومة", hint: "القسم المغلق يختفي من قائمة المستخدم فوراً، ويرجع لما تفتحه.", items: [
@@ -68,7 +70,7 @@
       </div>
       <div class="ua-status ${state[0]}"><span class="ua-dot"></span><b>${state[1]}</b><span>${where}</span></div>
       <div class="ua-meta"><span>آخر دخول: <b>${a.lastLoginAt ? esc(fmt(a.lastLoginAt)) : "لم يدخل بعد"}</b></span><span>${isMgr ? "كل الصلاحيات · بموافقتك" : `${openCount} صلاحية مفتوحة${scopeTxt}`}</span></div>
-      <button type="button" class="ua-print ${canPrint ? "on" : ""}" data-act="print" title="${canPrint ? "اضغط لإيقاف الطباعة فوراً" : "اضغط للسماح بالطباعة"}"><span class="ua-print-ic">🖨</span><b>${canPrint ? "الطباعة مسموحة" : "الطباعة ممنوعة"}</b><span class="ua-print-sw"><i></i></span></button>
+      <button type="button" class="ua-print ${canPrint ? "on" : ""}" data-act="print" title="${canPrint ? "اضغط لإيقاف الطباعة فوراً" : "اضغط للسماح بالطباعة"}"><span class="ua-print-ic">${svg("printer")}</span><b>${canPrint ? "الطباعة مسموحة" : "الطباعة ممنوعة"}</b><span class="ua-print-sw"><i></i></span></button>
       ${sessions ? `<ul class="ua-sessions">${sessions}</ul>` : ""}
       <div class="ua-actions">
         <button class="ua-btn primary" data-act="perms">${isMgr ? "الدور والصلاحيات" : "الصلاحيات"}</button>
@@ -380,12 +382,12 @@
     if (document.querySelector(".mo-np")) return;
     try { window.mooodTrail?.("print_denied"); } catch (_) {}
     const m = document.createElement("div"); m.className = "mo-np"; m.setAttribute("role", "alertdialog"); m.setAttribute("aria-modal", "true");
-    m.innerHTML = `<div class="mo-np-box"><div class="mo-np-top"><div class="mo-np-ic">🔒</div><h3>لا تملك صلاحية الطباعة</h3></div>
+    m.innerHTML = `<div class="mo-np-box"><div class="mo-np-top"><div class="mo-np-ic">${svg("lock")}</div><h3>لا تملك صلاحية الطباعة</h3></div>
       <div class="mo-np-body"><p>عذراً، لا تملك صلاحية طباعة الكشوفات أو تصديرها أو عرض نتائجها للطباعة.</p><p>هذه العملية تتطلب إذناً مسبقاً من إدارة المخيم.</p><div class="mo-np-st"></div></div>
       <div class="mo-np-foot"><button type="button" class="go" data-np="ask">طلب إذن الطباعة</button><button type="button" data-np="close">إغلاق</button></div></div>`;
     document.body.appendChild(m);
     const st = m.querySelector(".mo-np-st"), ask = m.querySelector('[data-np="ask"]');
-    const pending = t => { st.innerHTML = `<span class="mo-np-state">⏳ طلبك ${t ? "مُرسل منذ " + esc(new Date(t).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "short", timeStyle: "short" })) : "مُرسل"} — بانتظار موافقة الإدارة</span>`; ask.disabled = true; ask.textContent = "تم إرسال الطلب"; };
+    const pending = t => { st.innerHTML = `<span class="mo-np-state">${svg("clock")} طلبك ${t ? "مُرسل منذ " + esc(new Date(t).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "short", timeStyle: "short" })) : "مُرسل"} — بانتظار موافقة الإدارة</span>`; ask.disabled = true; ask.textContent = "تم إرسال الطلب"; };
     m.addEventListener("click", async e => {
       const b = e.target.closest("[data-np]");
       if (e.target === m || b?.dataset.np === "close") { m.remove(); return; }
