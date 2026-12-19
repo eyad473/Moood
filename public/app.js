@@ -227,6 +227,11 @@ function ensureFamilyHeadRecords(persist=true){
      if(changed) updated++;
      return;
    }
+   /* لا يُنشأ سجل رب أسرة جديد قبل التأكد أن بيانات هذا الجهاز مطابقة للسحابة (جهاز بنسخة قديمة كان ينشئ سجلاً مكرراً فارغاً)،
+      ولا إذا وُجد في الأسرة فرد برقم هوية الأسرة أو باسم رب الأسرة نفسه (ولو اختلفت المسافات). */
+   if(!window.__mooodDataFresh) return;
+   const fid=String(base["رقم هوية الأسرة"]??"").trim(),tight=v=>familyPrintRoleNorm(v).replace(/ /g,"");
+   if(rows.some(r=>(fid&&String(r["رقم هوية الفرد"]??"").trim()===fid)||tight(r["اسم الفرد"])===tight(head)||familyPrintRoleNorm(r["صلة القرابة"])==="رب الاسره")) return;
    const rec=emptyRecord();
    familyKeys.forEach(k=>{ if(filled(base[k])) rec[k]=base[k]; });
    rec["#"]=String(data.length+1);
@@ -352,12 +357,19 @@ function familyValidateId(value){return !value||/^\d{9}$/.test(familyNormalizedI
 function familyValidatePhone(value){return !value||/^0\d{8,9}$/.test(familyNormalizedId(value))}
 async function familyCopyValue(value){try{await navigator.clipboard.writeText(String(value||""));toast("تم نسخ البيانات")}catch(e){toast("تعذر النسخ على هذا المتصفح")}}
 function familyShowDetails(encodedName){let name;try{name=decodeURIComponent(encodedName)}catch(e){return}const rows=familyMap().get(name);if(!rows?.length){toast("تعذر العثور على سجل الأسرة");return}const r=rows[0],fields=[["اسم رب الأسرة",name],["هوية الأسرة",r["رقم هوية الأسرة"]],["الجوال",r["رقم الجوال"]],["الجوال البديل",r["رقم جوال بديل"]],["الإقامة",r["داخل/خارج المخيم"]],["نوع السكن",r["نوع السكن الحالي"]],["العنوان",r["العنوان"]],["ملاحظات الأسرة",r["ملاحظات الأسرة"]]];const body=document.getElementById("familyDetailBody");if(!body)return;body.replaceChildren();const grid=document.createElement("div");grid.className="family-detail-grid";fields.forEach(([label,value])=>{const item=document.createElement("div");item.className="family-detail-field";const caption=document.createElement("small");caption.textContent=label;const text=document.createElement("strong");text.textContent=String(value||"—");item.append(caption,text);if(value&&(label==="هوية الأسرة"||label.includes("جوال"))){const copy=document.createElement("button");copy.type="button";copy.className="btn";copy.textContent="نسخ";copy.onclick=()=>familyCopyValue(value);item.append(copy)}grid.append(item)});body.append(grid);const heading=document.createElement("h3");heading.textContent="أفراد الأسرة ("+rows.length+")";body.append(heading);const list=document.createElement("div");list.className="family-detail-members";rows.forEach(row=>{const item=document.createElement("div");item.className="family-detail-member";item.textContent=[row["اسم الفرد"],row["صلة القرابة"],row["رقم هوية الفرد"]].filter(Boolean).join(" · ");list.append(item)});body.append(list);document.getElementById("familyDetailModal").classList.add("show")}
+/* قائمة خيارات لا تُضيّع قيمة قديمة: تُطابق بعد حذف المسافات الزائدة، وإن كانت القيمة غير موجودة تُضاف كخيار كما هي. */
+function familySelectKeep(id,value){
+ const el=document.getElementById(id);if(!el)return;const v=String(value??"").trim();
+ if(!v){el.value="";return}
+ if(![...el.options].some(o=>o.value===v)){const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o)}
+ el.value=v;
+}
 function openFamilyModal(name=null){
  document.getElementById("familyForm").reset();document.getElementById("f_original").value=name||"";
  document.getElementById("familyModalTitle").textContent=name?"تعديل عائلة":"إضافة عائلة";
  if(name){
   const r=familyMap().get(name)?.[0];if(r){
-   setv("f_head",r["اسم رب الأسرة"]);setv("f_id",r["رقم هوية الأسرة"]);setv("f_phone",r["رقم الجوال"]);setv("f_alt",r["رقم جوال بديل"]);setv("f_inside",r["داخل/خارج المخيم"]);setv("f_complete",r["حالة اكتمال بيانات الأسرة"]);setv("f_gov",canonicalGovernorate(r["المحافظة الأصلية"]));setv("f_home",r["حالة المسكن الأصلي"]);setv("f_current",r["نوع السكن الحالي"]);setv("f_address",r["العنوان"]);setv("f_notes",r["ملاحظات الأسرة"]);
+   setv("f_head",r["اسم رب الأسرة"]);setv("f_id",r["رقم هوية الأسرة"]);setv("f_phone",r["رقم الجوال"]);setv("f_alt",r["رقم جوال بديل"]);setv("f_inside",r["داخل/خارج المخيم"]);setv("f_complete",r["حالة اكتمال بيانات الأسرة"]);setv("f_gov",canonicalGovernorate(r["المحافظة الأصلية"]));familySelectKeep("f_home",r["حالة المسكن الأصلي"]);familySelectKeep("f_current",r["نوع السكن الحالي"]);setv("f_address",r["العنوان"]);setv("f_notes",r["ملاحظات الأسرة"]);
   }
  }
  familyFormClearError("familyForm");document.getElementById("familyModal").classList.add("show");familyFormRemember("familyForm");
@@ -2974,6 +2986,9 @@ async function syncPrimaryReconcileOnce(){
 let __primaryPullSig="";
 async function syncPrimaryPullMissing(pulse,opts={}){
   if(!syncRole.isPrimary)return {added:0};
+  const r=await syncPrimaryPullMissingRun(pulse,opts);window.__mooodDataFresh=true;return r;
+}
+async function syncPrimaryPullMissingRun(pulse,opts={}){
   // D3: incoming cloud-only records may be merged while local edits remain queued.
   // Never overwrite existing rows or discard pending edits.
   const serverGen=Number(pulse?.authoritativeGeneration||0);

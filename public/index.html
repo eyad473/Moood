@@ -2261,8 +2261,8 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <div class="field"><label>داخل/خارج المخيم</label><select id="f_inside"><option value="">غير محدد</option><option>داخل المخيم</option><option>خارج المخيم</option></select></div>
 <div class="field"><label>حالة اكتمال البيانات</label><select id="f_complete"><option>مكتملة</option><option>جزئية</option><option>غير مكتملة</option></select></div>
 <div class="field"><label>المحافظة الأصلية</label><select id="f_gov"><option value="">اختر المحافظة</option><option value="محافظة شمال غزة">محافظة شمال غزة</option><option value="محافظة غزة">محافظة غزة</option><option value="محافظة الوسطى">محافظة الوسطى</option><option value="محافظة خانيونس">محافظة خانيونس</option><option value="محافظة رفح">محافظة رفح</option></select></div>
-<div class="field"><label>حالة المسكن الأصلي</label><input id="f_home"/></div>
-<div class="field"><label>نوع السكن الحالي</label><input id="f_current"/></div>
+<div class="field"><label>حالة المسكن الأصلي</label><select id="f_home"><option value="">اختر حالة المسكن</option><option value="هدم كلي">هدم كلي</option><option value="هدم جزئي">هدم جزئي</option><option value="ضرر كلي">ضرر كلي</option><option value="ضرر جزئي">ضرر جزئي</option><option value="سليم">سليم</option></select></div>
+<div class="field"><label>نوع السكن الحالي</label><select id="f_current"><option value="">اختر نوع السكن</option><option value="خيمة">خيمة</option><option value="منزل">منزل</option><option value="منزل مستأجر">منزل مستأجر</option><option value="منزل مستضيف">منزل مستضيف</option></select></div>
 <div class="field span3"><label>العنوان</label><input id="f_address"/></div>
 <div class="field span3"><label>ملاحظات الأسرة</label><textarea id="f_notes" rows="3"></textarea></div>
 </div>
@@ -2499,7 +2499,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=85"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=85"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=86"></script>
-<script src="./app.js?v=152"></script>
+<script src="./app.js?v=154"></script>
 <script src="./scripts/smart-match.js?v=3"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
