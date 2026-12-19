@@ -20,7 +20,7 @@ export async function approvalsSchema(env) {
 }
 
 /* POST routes a manager may call directly: they read, or only touch the caller's own session. */
-const PASS = new Set(["/auth/display-login", "/auth/logout", "/auth/presence", "/auth/print-request", "/sync/deleted-status", "/staff/distributions/lookup", "/staff/distributions/offline", "/api/ai/chat"]);
+const PASS = new Set(["/auth/display-login", "/auth/logout", "/auth/presence", "/auth/print-request", "/auth/trail", "/sync/deleted-status", "/staff/distributions/lookup", "/staff/distributions/offline", "/api/ai/chat"]);
 /* Routes a manager never runs, not even through an approval: they change the main account itself
    or the sync machinery. Everything else a manager does is held as a request. */
 const DENY = new Map([

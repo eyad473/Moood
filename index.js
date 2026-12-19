@@ -6,6 +6,7 @@ import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js"
 import { handleAiChat } from "./ai-assistant.js";
 import { areaDelegates } from "./area-delegates.js";
 import { extrasInit, ensureExtras, touchSession, forgetSessionPush, supportDevices, supportRevokeDevices, supportReply, recordStaffReply, threadsFor, pushKey, pushSubscribe, pushUnsubscribe, notifyFamilyOfUpdate, notifyAnnouncement } from "./support-extras.js";
+import { trailInit, trailRoute } from "./user-trail.js";
 import { approvalsInit, approvalsRoute, managerSessionIfAny, managerPasses, captureManagerRequest, managerSig, pendingApprovalsCount } from "./manager-approvals.js";
 import { waInit, waRoute, waSupportCreated, waSupportReply, waFundPayment, waFundVoided, waDistributions } from "./whatsapp-bot.js";
 
@@ -3467,6 +3468,7 @@ const mooodWorker = {
         if (mgr) return await captureManagerRequest(request, env, mgr, url.pathname);
       }
       if (url.pathname.startsWith("/admin/approvals") || url.pathname === "/manager/requests" || url.pathname === "/auth/print-request") { const ar = await approvalsRoute(request, env, url); if (ar) return ar; }
+      if (url.pathname === "/auth/trail" || url.pathname === "/admin/trail") { const tr = await trailRoute(request, env, url); if (tr) return tr; }
       if (url.pathname === "/auth/presence" && request.method === "POST") return await presence(request, env);
       if (url.pathname === "/auth/display-role" && request.method === "POST") return await setDisplayRole(request, env);
       if (url.pathname === "/update" && request.method === "GET")
@@ -3596,4 +3598,5 @@ const mooodWorker = {
   }
 };
 export default mooodWorker;
+trailInit({ json, now, displaySession, requireAuth });
 approvalsInit({ json, now, displaySession, requireAuth, logDisplayActivity, setMeta, getMeta, randomToken, makePasswordHash, normalizePermissions: normalizeDisplayPermissions, route: (req, env) => mooodWorker.fetch(req, env) });

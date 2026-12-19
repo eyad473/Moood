@@ -582,7 +582,7 @@ function askOfficialTitle(report,mode){
   toast=(...args)=>held.push(args);
   const finish=value=>{modal.classList.remove("show");modal.onclick=null;input.onkeydown=null;toast=realToast;
    if(value!==null)held.forEach(a=>realToast(...a));resolve(value)};
-  const ok=()=>{const t=input.value.replace(/\s+/g," ").trim();if(!t){input.focus();toast("اكتب عنوان الكشف");return}report.title=t;report.subtitle="";finish(t)};
+  const ok=()=>{const t=input.value.replace(/\s+/g," ").trim();if(!t){input.focus();toast("اكتب عنوان الكشف");return}report.title=t;report.subtitle="";try{window.mooodTrail?.("print",t,mode==="print"?"طباعة":"تصدير Excel")}catch(e){}finish(t)};
   modal.onclick=e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(act==="ok")ok();else if(act==="cancel"||e.target===modal)finish(null)};
   input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ok()}else if(e.key==="Escape")finish(null)};
   modal.classList.add("show");

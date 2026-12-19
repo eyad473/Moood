@@ -73,6 +73,7 @@
       <div class="ua-actions">
         <button class="ua-btn primary" data-act="perms">${isMgr ? "الدور والصلاحيات" : "الصلاحيات"}</button>
         <button class="ua-btn" data-act="activity">النشاط</button>
+        <button class="ua-btn trail" data-act="trail">تتبع مفصّل</button>
         <button class="ua-btn" data-act="role">${isMgr ? "إلغاء صفة المدير" : "تعيين مدير المخيم"}</button>
         <button class="ua-btn" data-act="revoke">إنهاء الجلسات</button>
         <button class="ua-btn" data-act="lock">${a.emergencyLocked ? "فك القفل" : "قفل طارئ"}</button>
@@ -93,6 +94,7 @@
       const sorted = [...users.list].sort((a, b) => (onlineSession(b, t) ? 1 : 0) - (onlineSession(a, t) ? 1 : 0) || (b.role === "manager") - (a.role === "manager") || Number(b.lastSeenAt || 0) - Number(a.lastSeenAt || 0));
       body.innerHTML = sorted.length ? `<div class="ua-grid">${sorted.map(userCard).join("")}</div>` : `<div class="ua-empty">لا يوجد مستخدمون بعد. أضف مستخدماً من «إضافة مستخدم».</div>`;
     } else if (users.tab === "activity") renderActivity(body);
+    else if (users.tab === "trail") window.mooodTrailPanel?.render(body, users.list, users.trailUser);
     else renderCreate(body);
   }
   async function renderUsers() {
@@ -101,7 +103,7 @@
       root.dataset.ready = "1";
       root.innerHTML = `<div class="ua-hero"><div><h2>المستخدمون والصلاحيات</h2><p>من متصل الآن، وماذا يرى كل شخص، وسجل كل دخول وخروج.</p></div><div class="ua-live"><span></span>مباشر</div></div>
         <div class="ua-stats"></div>
-        <div class="ua-tabs" role="tablist"><button data-tab="users" class="on">المستخدمون</button><button data-tab="activity">سجل النشاط</button><button data-tab="create">إضافة مستخدم</button></div>
+        <div class="ua-tabs" role="tablist"><button data-tab="users" class="on">المستخدمون</button><button data-tab="activity">سجل النشاط</button><button data-tab="trail">تتبع مفصّل</button><button data-tab="create">إضافة مستخدم</button></div>
         <div class="ua-body"><div class="ua-empty">جارٍ التحميل...</div></div>`;
       root.addEventListener("click", onUsersClick);
       root.addEventListener("change", e => { if (e.target.id === "uaFilterUser") { users.filterUser = e.target.value; renderActivity(root.querySelector(".ua-body"), true); } if (e.target.id === "uaFilterType") { users.filterType = e.target.value; renderActivity(root.querySelector(".ua-body"), false); } });
@@ -111,7 +113,7 @@
     users.timer = setInterval(async () => {
       if (document.hidden || !$("usersAdmin")?.classList.contains("active")) { if (!$("usersAdmin")?.classList.contains("active")) clearInterval(users.timer); return; }
       if (users.busy || document.querySelector(".ua-modal")) return;
-      try { await loadUsers(); if (users.tab === "users") renderUsersBody(); else if (users.tab === "activity") { await loadActivity(); paintActivity(); } } catch (_) {}
+      try { await loadUsers(); if (users.tab === "users") renderUsersBody(); else if (users.tab === "activity") { await loadActivity(); paintActivity(); } else if (users.tab === "trail") await window.mooodTrailPanel?.refresh(root.querySelector(".ua-body"), users.list); } catch (_) {}
     }, 5000);
   }
   function onUsersClick(e) {
@@ -123,6 +125,7 @@
     const act = b.dataset.act;
     if (act === "perms") return openPerms(a);
     if (act === "print") return togglePrint(a, b);
+    if (act === "trail") { users.tab = "trail"; users.trailUser = a.id; document.querySelectorAll("#usersAdminRoot .ua-tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "trail")); return renderUsersBody(); }
     if (act === "activity") { users.tab = "activity"; users.filterUser = String(a.id); document.querySelectorAll("#usersAdminRoot .ua-tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "activity")); return renderUsersBody(); }
     if (act === "role") return openRole(a);
     if (act === "revoke") return window.revokeDisplaySession(a.id);
@@ -222,6 +225,7 @@
     if (reload) { try { await loadActivity(); } catch (e) { const f = body.querySelector(".ua-feed"); if (f) f.innerHTML = `<div class="ua-empty err">${esc(e.message)}</div>`; return; } }
     paintActivity();
   }
+  window.mooodUsersList = () => users.list;
   window.renderDisplayAccounts = async function () { if ($("usersAdmin")?.classList.contains("active")) { await loadUsers(); renderUsersBody(); } };
   window.openDisplayAccountsManager = function () { if (role() !== "admin") { say("إدارة المستخدمين متاحة من الحساب الرئيسي فقط"); return; } try { showView("usersAdmin"); } catch (_) {} };
 
@@ -374,6 +378,7 @@
   /* ---------- No permission to print: a formal notice, and a request to the main account ---------- */
   window.mooodNoPrint = async function () {
     if (document.querySelector(".mo-np")) return;
+    try { window.mooodTrail?.("print_denied"); } catch (_) {}
     const m = document.createElement("div"); m.className = "mo-np"; m.setAttribute("role", "alertdialog"); m.setAttribute("aria-modal", "true");
     m.innerHTML = `<div class="mo-np-box"><div class="mo-np-top"><div class="mo-np-ic">🔒</div><h3>لا تملك صلاحية الطباعة</h3></div>
       <div class="mo-np-body"><p>عذراً، لا تملك صلاحية طباعة الكشوفات أو تصديرها أو عرض نتائجها للطباعة.</p><p>هذه العملية تتطلب إذناً مسبقاً من إدارة المخيم.</p><div class="mo-np-st"></div></div>
@@ -389,7 +394,7 @@
       try {
         const r = await api("/auth/print-request", { method: "POST", body: "{}" });
         if (r.canPrint) { m.remove(); say("لديك إذن الطباعة الآن، أعد المحاولة"); return; }
-        pending(r.requestedAt); say("تم إرسال طلب إذن الطباعة للإدارة");
+        pending(r.requestedAt); try { window.mooodTrail?.("print_request"); } catch (_) {} say("تم إرسال طلب إذن الطباعة للإدارة");
       } catch (err) { ask.disabled = false; ask.textContent = "طلب إذن الطباعة"; say(err.message || "تعذر إرسال الطلب، تحقق من الاتصال"); }
     });
     try { const r = await api("/auth/print-request", { method: "GET" }); if (r.pending) pending(r.requestedAt); } catch (_) {}
