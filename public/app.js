@@ -556,6 +556,7 @@ async function downloadXLSX(matrix,name,opts={}){
 /* Before every export or print the user writes the sheet title by hand.
    It is shown under "مخيم أبو عريبان" and used as the file name. */
 function askOfficialTitle(report,mode){
+ if(!mooodPrintGate())return Promise.resolve(null);
  const suggested=[report.title,report.subtitle].filter(Boolean).join(" — ");
  return new Promise(resolve=>{
   let modal=document.getElementById("officialTitleModal");
@@ -2283,7 +2284,7 @@ async function cancelIncorrectSeptember29Distributions(){
 }
 window.cancelIncorrectSeptember29Distributions=cancelIncorrectSeptember29Distributions;
 function renderDistributions(){const q=distNorm(document.getElementById("distQ")?.value).toLowerCase(),bt=document.getElementById("distBeneficiary")?.value||"",ty=document.getElementById("distType")?.value||"",from=document.getElementById("distFrom")?.value||"",to=document.getElementById("distTo")?.value||"";const types=[...new Set(distributions.map(x=>x.type).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));const sel=document.getElementById("distType");if(sel){const old=sel.value;sel.innerHTML='<option value="">الكل</option>'+types.map(x=>`<option>${esc(x)}</option>`).join("");sel.value=types.includes(old)?old:""}const arr=distributions.filter(x=>{const blob=[x.beneficiaryName,x.familyName,x.type,x.reference,x.notes].join(" ").toLowerCase();return(!q||blob.includes(q))&&(!bt||x.beneficiaryType===bt)&&(!ty||x.type===ty)&&(!from||x.date>=from)&&(!to||x.date<=to)}).sort((a,b)=>String(b.date).localeCompare(String(a.date)));const __recv=window.distCampaignIsReceived;let view=typeof __recv==="function"?arr.filter(__recv):arr;window.__distRowTotal=view.length;const __lim=Number(window.__distRowLimit)||0;if(__lim>0&&view.length>__lim)view=view.slice(0,__lim);document.getElementById("distTbody").innerHTML=view.length?view.map(x=>`<tr><td>${esc(x.date)}</td><td><b>${esc(x.beneficiaryName)}</b><div class="muted">${esc(x.beneficiaryType)}</div></td><td>${esc(x.familyName||"—")}</td><td>${esc(x.type)}</td><td>${esc(x.quantity)} ${esc(x.unit)}</td><td>${esc(x.reference||"—")}</td><td>${esc(x.distributedBy||"—")}</td><td><div class="dist-actions"><button class="pagebtn" onclick="openDistributionModal('${x.id}')">تعديل</button><button class="pagebtn" onclick="deleteDistribution('${x.id}')">حذف</button></div></td></tr>`).join(""):(arr.length?'<tr><td colspan="9"><div class="dist-empty">لا توجد سجلات استلام مؤكدة لعرضها</div></td></tr>':'<tr><td colspan="8"><div class="dist-empty">لا توجد توزيعات مطابقة</div></td></tr>');document.getElementById("distTotal").textContent=distributions.length;const ym=distToday().slice(0,7);document.getElementById("distMonth").textContent=distributions.filter(x=>String(x.date).startsWith(ym)).length;document.getElementById("distChildren").textContent=distributions.filter(x=>x.beneficiaryType==="طفل").length;document.getElementById("distFamilies").textContent=distributions.filter(x=>x.beneficiaryType==="عائلة").length;document.getElementById("distSyncState").textContent=navigator.onLine?"متصل — بانتظار المزامنة":"دون اتصال";renderDistributionCoverage()}
-function exportDistributionsCSV(){const rows=[["التاريخ","نوع المستفيد","اسم المستفيد","رقم هوية الفرد","رقم هوية الأسرة","رب الأسرة","نوع التوزيع","الكمية","الوحدة","المرجع","بواسطة","ملاحظات","تفاصيل المساعدة"],...distributions.map(x=>[x.date,x.beneficiaryType,x.beneficiaryName,x.personId,x.familyId,x.familyName,x.type,x.quantity,x.unit,x.reference,x.distributedBy,x.notes,x.details||""])];const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="توزيعات_مخيم_أبو_عريبان.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+function exportDistributionsCSV(){if(!mooodPrintGate())return;const rows=[["التاريخ","نوع المستفيد","اسم المستفيد","رقم هوية الفرد","رقم هوية الأسرة","رب الأسرة","نوع التوزيع","الكمية","الوحدة","المرجع","بواسطة","ملاحظات","تفاصيل المساعدة"],...distributions.map(x=>[x.date,x.beneficiaryType,x.beneficiaryName,x.personId,x.familyId,x.familyName,x.type,x.quantity,x.unit,x.reference,x.distributedBy,x.notes,x.details||""])];const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="توزيعات_مخيم_أبو_عريبان.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
 function distBuildChanges(){
   const old=new Map((Array.isArray(distShadow)?distShadow:[]).map(x=>[x.id,x]));
   const now=new Map((Array.isArray(distributions)?distributions:[]).map(x=>[x.id,x]));
@@ -2479,7 +2480,12 @@ const VIEW_PERMISSIONS={dashboard:'dashboard',familySearch:'search',families:'fa
 const VIEW_ROLES={approvals:['admin'],usersAdmin:['admin'],myRequests:['manager'],syncCenter:['admin','manager'],settings:['admin','manager'],offlineChanges:['admin','manager']};
 function currentAccountRole(){if(syncRole?.isManager)return 'manager';if(appReadOnly===true)return 'display';return 'admin'}
 function viewAllowed(v,role=currentAccountRole()){if(VIEW_ROLES[v])return VIEW_ROLES[v].includes(role);if(role!=='display')return true;const k=VIEW_PERMISSIONS[v];if(!k)return true;return (displayPermissions||{})[k]===true}
-function applyDisplayPermissions(){const role=currentAccountRole();document.body.dataset.accountRole=role;const views=new Set();document.querySelectorAll('[data-view],[data-drawer-view],[data-mobile-view]').forEach(el=>{if(el.classList.contains('view'))return;const v=el.dataset.view||el.dataset.drawerView||el.dataset.mobileView;if(!v)return;views.add(v);const ok=viewAllowed(v,role);el.style.display=ok?'':'none';el.toggleAttribute('data-perm-hidden',!ok)});document.querySelectorAll('[data-menu-action="campAnnouncements"]').forEach(el=>{el.style.display=role==='display'?'none':''});document.querySelectorAll('.nav-group,.drawer-group').forEach(g=>{const items=[...g.querySelectorAll('button')];const any=items.some(b=>b.style.display!=='none');g.style.display=any?'':'none'});const active=document.querySelector('.view.active');if(active&&!viewAllowed(active.id,role)){const first=['dashboard','familySearch','families','records','distributions','classified','sectors','campMap'].find(v=>viewAllowed(v,role));if(first){try{showView(first)}catch(e){}}}try{window.mooodRoleChanged?.(role)}catch(e){}}
+/* Printing and exporting statements: the main account always may; any other account only with
+   the main account's permission (it can ask for it, and the permission can be withdrawn at any time). */
+function mooodCanPrint(){try{if(currentAccountRole()==='admin')return true;return syncRole?.canPrint===true}catch(e){return false}}
+window.mooodCanPrint=mooodCanPrint;
+function mooodPrintGate(){if(mooodCanPrint())return true;try{window.mooodNoPrint?.()}catch(e){}return false}
+function applyDisplayPermissions(){document.body.classList.toggle('mo-noprint',!mooodCanPrint());const role=currentAccountRole();document.body.dataset.accountRole=role;const views=new Set();document.querySelectorAll('[data-view],[data-drawer-view],[data-mobile-view]').forEach(el=>{if(el.classList.contains('view'))return;const v=el.dataset.view||el.dataset.drawerView||el.dataset.mobileView;if(!v)return;views.add(v);const ok=viewAllowed(v,role);el.style.display=ok?'':'none';el.toggleAttribute('data-perm-hidden',!ok)});document.querySelectorAll('[data-menu-action="campAnnouncements"]').forEach(el=>{el.style.display=role==='display'?'none':''});document.querySelectorAll('.nav-group,.drawer-group').forEach(g=>{const items=[...g.querySelectorAll('button')];const any=items.some(b=>b.style.display!=='none');g.style.display=any?'':'none'});const active=document.querySelector('.view.active');if(active&&!viewAllowed(active.id,role)){const first=['dashboard','familySearch','families','records','distributions','classified','sectors','campMap'].find(v=>viewAllowed(v,role));if(first){try{showView(first)}catch(e){}}}try{window.mooodRoleChanged?.(role)}catch(e){}}
 async function displayLoginSubmit(e){
   e.preventDefault();
   const u=document.getElementById("displayLoginUsername")?.value.trim()||"";
@@ -2759,7 +2765,7 @@ async function fetchSyncRole(force=false,_retry=0){
     if(epoch!==authEpoch&&_retry<2)return await fetchSyncRole(true,_retry+1);
     if(!r.ok||body?.ok===false)throw Error(body?.error||"تعذر معرفة صلاحية الجهاز");
     if(!body.isPrimary && body.displayAuthRequired && !body.displayAuthenticated){displayShowLogin("تسجيل الدخول مطلوب للوصول إلى بيانات جهاز العرض.");throw Error("تسجيل الدخول مطلوب");}
-    syncRole={configured:!!body.configured,isPrimary:!!body.isPrimary,isAdmin:!!body.isAdmin,adminConfigured:!!body.adminConfigured,adminUsername:body.displayUsername||"",deviceId:body.deviceId||syncDeviceId(),primaryDeviceId:body.primaryDeviceId||"",authoritativeReady:!!body.authoritativeReady,authoritativeGeneration:Number(body.authoritativeGeneration||0),displayPermissions:body.displayPermissions||null,displaySessionExpiresAt:Number(body.displaySessionExpiresAt||0),isManager:!!body.isManager,accountRole:String(body.accountRole||"")};
+    syncRole={configured:!!body.configured,isPrimary:!!body.isPrimary,isAdmin:!!body.isAdmin,adminConfigured:!!body.adminConfigured,adminUsername:body.displayUsername||"",deviceId:body.deviceId||syncDeviceId(),primaryDeviceId:body.primaryDeviceId||"",authoritativeReady:!!body.authoritativeReady,authoritativeGeneration:Number(body.authoritativeGeneration||0),displayPermissions:body.displayPermissions||null,displaySessionExpiresAt:Number(body.displaySessionExpiresAt||0),isManager:!!body.isManager,accountRole:String(body.accountRole||""),canPrint:body.canPrint===true};
     if(body.displayPermissions){displayPermissions=body.displayPermissions;try{localStorage.setItem(DISPLAY_PERMS_CACHE_KEY,JSON.stringify(displayPermissions))}catch(e){}}
     try{localStorage.setItem(SYNC_ROLE_CACHE_KEY,JSON.stringify(syncRole))}catch(e){}
     syncRoleCheckedAt=nowTs;
@@ -2912,13 +2918,14 @@ async function syncPush({pendingRebuilt=false}={}){
 async function syncFetchAuthoritativeSnapshot(onProgress){
   /* V72: لقطة مُتحقق منها. لا تُقبل لقطة ناقصة: يُفحص العدد الفعلي من الخادم، ويُعاد المحاولة مرة، ثم يُرمى خطأ (لا اعتماد صامت). */
   for(let attempt=0;attempt<2;attempt++){
-    let after="", all=[], generation=0, loops=0, serverCount=null, exhausted=true;
+    let after="", all=[], generation=0, loops=0, serverCount=null, exhausted=true, subset=false;
     while(loops++<200){
       // Big pages mean fewer round trips; the server caps the size itself and says when more remain.
       const q=`/sync/authoritative?after=${encodeURIComponent(after)}&limit=1000`;
       const r=await syncFetch(q,{method:"GET"});
       generation=Number(r.generation||generation);
       if(r.actualRecordCount!==undefined)serverCount=Number(r.actualRecordCount);
+      if(r.subset)subset=true;
       all=all.concat(r.records||[]);
       try{onProgress?.(all.length,serverCount)}catch(_){}
       after=r.nextAfter||after;
@@ -2926,10 +2933,12 @@ async function syncFetchAuthoritativeSnapshot(onProgress){
     }
     const ids=new Set(all.map(x=>x.recordId));
     const complete=!exhausted && ids.size===all.length && (serverCount===null || serverCount===all.length);
-    if(complete)return {generation,records:all,serverCount};
+    if(complete)return {generation,records:all,serverCount,subset};
     if(attempt===1)throw Error(`لقطة السحابة غير مكتملة (${all.length} من ${serverCount===null?"؟":serverCount}) — لم يتم اعتمادها`);
   }
 }
+const DISPLAY_ADOPTED_PERMS_KEY="aboreiban_display_adopted_perms_v1";
+function mooodCloudCount(h){return currentAccountRole()==='display'?data.filter(r=>String(r.__syncId||"").startsWith("r-")).length:Number(h?.records||0)}
 async function syncAdoptAuthoritativeSnapshot(force=false){
   const currentGen=Number(localStorage.getItem(AUTH_GEN_KEY)||0);
   if(syncRole.isPrimary || syncLoadPending().length || syncBuildChanges().length){
@@ -2946,7 +2955,7 @@ async function syncAdoptAuthoritativeSnapshot(force=false){
   const oldIds=new Set(data.map(r=>r.__syncId).filter(Boolean));
   const newIds=new Set(snap.records.map(r=>r.recordId));
   if(overlay)for(const o of overlay)newIds.add(o.recordId);
-  const missing=[...oldIds].filter(id=>String(id).startsWith("r-")&&!newIds.has(id));
+  const missing=snap.subset?[]:[...oldIds].filter(id=>String(id).startsWith("r-")&&!newIds.has(id));
   if(missing.length){
     // Verify every omission against an actual server-side tombstone before accepting a smaller snapshot.
     const deleted=await syncFetch("/sync/deleted-status",{method:"POST",body:JSON.stringify({recordIds:missing})});
@@ -2974,6 +2983,7 @@ async function syncAdoptAuthoritativeSnapshot(force=false){
   // which stopped every display refresh before it was recorded (so the next check downloaded everything again).
   localStorage.setItem(SYNC_CURSOR_KEY,String(Number(window.__mooodHealth?.latestSeq||0)));
   syncCursor=Number(window.__mooodHealth?.latestSeq||0);
+  try{localStorage.setItem(DISPLAY_ADOPTED_PERMS_KEY,JSON.stringify(displayPermissions||null))}catch(e){}
   rebuildFilters();renderAll();
   return {changed:true,generation:snap.generation,count:data.length,managerSig};
 }
@@ -3304,8 +3314,11 @@ async function syncOnlineReconcile(reason="auto"){
     syncRole.authoritativeGeneration=Number(pulse.authoritativeGeneration||0);
     const incomingPerms=pulse.displayPermissions||displayPermissions;
     let permissionsChanged=false;
-    try{permissionsChanged=JSON.stringify(incomingPerms)!==localStorage.getItem(DISPLAY_PERMS_CACHE_KEY)}catch(e){}
+    // Compared with the permissions the families on this device were downloaded under (the role check also
+    // stores the latest permissions, so comparing with that copy missed changes that alter what is sent).
+    try{permissionsChanged=!syncRole.isManager&&JSON.stringify(incomingPerms)!==localStorage.getItem(DISPLAY_ADOPTED_PERMS_KEY)}catch(e){}
     syncRole.displayPermissions=incomingPerms;
+    if(typeof pulse.canPrint==='boolean'){const was=syncRole.canPrint;syncRole.canPrint=pulse.canPrint;if(typeof was==='boolean'&&was!==pulse.canPrint){try{window.mooodPrintChanged?.(pulse.canPrint)}catch(e){}}}
     displayPermissions=incomingPerms;
     try{localStorage.setItem(DISPLAY_PERMS_CACHE_KEY,JSON.stringify(displayPermissions))}catch(e){}
     applyDisplayPermissions();
@@ -3837,8 +3850,8 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
     try{
       let h=__syncHealthCache;
       if(!h || (Date.now()-__syncHealthAt)>30000 || showToast){h=await syncFetch("/health",{method:"GET"});__syncHealthCache=h;__syncHealthAt=Date.now();window.__mooodHealth=h;}
-      set("syncStatusValue","متصل ✓");set("syncStatusSub",new Date(h.time||Date.now()).toLocaleString('ar-EG-u-nu-latn'));set("syncCloudRecords",Number(h.records||0).toLocaleString('ar-EG-u-nu-latn'));set("syncCloudFamilies",familyMap().size.toLocaleString('ar-EG-u-nu-latn'));set("syncLatestSeq",Number(h.latestSeq||0).toLocaleString('ar-EG-u-nu-latn'));
-      const changes=syncBuildChanges().length;set("syncPending",String(changes));set("syncLastText",`آخر فحص: ${new Date().toLocaleTimeString('ar-EG-u-nu-latn')}`);set("dashCloudStatus","متصل ✓");set("dashCloudMeta",`${Number(h.records||0).toLocaleString('ar-EG-u-nu-latn')} سجل على السحابة`);
+      set("syncStatusValue","متصل ✓");set("syncStatusSub",new Date(h.time||Date.now()).toLocaleString('ar-EG-u-nu-latn'));set("syncCloudRecords",mooodCloudCount(h).toLocaleString('ar-EG-u-nu-latn'));set("syncCloudFamilies",familyMap().size.toLocaleString('ar-EG-u-nu-latn'));set("syncLatestSeq",Number(h.latestSeq||0).toLocaleString('ar-EG-u-nu-latn'));
+      const changes=syncBuildChanges().length;set("syncPending",String(changes));set("syncLastText",`آخر فحص: ${new Date().toLocaleTimeString('ar-EG-u-nu-latn')}`);set("dashCloudStatus","متصل ✓");set("dashCloudMeta",`${mooodCloudCount(h).toLocaleString('ar-EG-u-nu-latn')} سجل على السحابة`);
       if(showToast)toast("السحابة متصلة والبيانات متاحة");return h;
     }catch(e){set("syncStatusValue","غير متصل");set("syncStatusSub","سيتم الاحتفاظ بالبيانات محلياً");set("syncCloudRecords","—");set("syncCloudFamilies",familyMap().size.toLocaleString('ar-EG-u-nu-latn'));set("syncLatestSeq","—");set("syncPending",String(syncBuildChanges().length));set("dashCloudStatus","غير متصل");set("dashCloudMeta","البيانات المحلية محفوظة");if(showToast)toast("تعذر الاتصال بالسحابة حالياً");return null;}
   };

@@ -17,6 +17,7 @@
     { title: "البيانات الحساسة", hint: "إذا أُغلقت لا تصل هذه البيانات إلى جهاز المستخدم أصلاً.", items: [["ids", "أرقام الهوية"], ["phones", "أرقام الجوال"], ["health", "الحالات الصحية"], ["notes", "الملاحظات"]] },
     { title: "كاشف التوزيعات", hint: "تطبيق الكشف الميداني عن التوزيعات.", items: [["kashef", "السماح بالدخول إلى كاشف التوزيعات"], ["lookupInside", "عرض عائلات داخل المخيم"], ["lookupOutside", "عرض عائلات خارج المخيم"], ["lookupContributions", "عرض وتسجيل المساهمات الشهرية"]] }
   ];
+  const RESIDENCE = [["all", "كل العائلات", "يرى عائلات داخل المخيم وخارجه"], ["inside", "داخل المخيم فقط", "لا تصله أي عائلة من خارج المخيم"], ["outside", "خارج المخيم فقط", "لا تصله أي عائلة من داخل المخيم"]];
   const PRESETS = {
     full: k => k !== "lookupAllResidences",
     basic: k => ["dashboard", "search", "families", "people", "sectors", "campMap", "reports", "kashef", "lookupInside"].includes(k),
@@ -56,7 +57,9 @@
       return `<li class="${live ? "live" : ""}"><span class="ua-app ${s.app === "kashef" ? "k" : ""}">${esc(s.appName)}</span><span>${esc(s.device)}</span><span class="ua-muted">${live ? (VIEW_NAMES[s.view] ? "في " + esc(VIEW_NAMES[s.view]) : "نشط") : esc(ago(s.lastSeenAt, t))}</span></li>`;
     }).join("");
     const isMgr = a.role === "manager";
-    const openCount = Object.entries(a.permissions || {}).filter(([k, v]) => v && k !== "lookupAllResidences").length;
+    const openCount = Object.entries(a.permissions || {}).filter(([k, v]) => v === true && k !== "lookupAllResidences" && k !== "print").length;
+    const canPrint = a.permissions?.print === true, scope = a.permissions?.residenceScope || "all";
+    const scopeTxt = isMgr || scope === "all" ? "" : ` · العائلات: ${scope === "inside" ? "داخل المخيم فقط" : "خارج المخيم فقط"}`;
     return `<article class="ua-card ${state[0]}" data-id="${a.id}">
       <div class="ua-top">
         <div class="ua-avatar ${state[0]}">${esc(initials(a.fullName))}<i></i></div>
@@ -64,7 +67,8 @@
         <span class="ua-role ${isMgr ? "mgr" : ""}">${isMgr ? "مدير المخيم" : "حساب عرض"}</span>
       </div>
       <div class="ua-status ${state[0]}"><span class="ua-dot"></span><b>${state[1]}</b><span>${where}</span></div>
-      <div class="ua-meta"><span>آخر دخول: <b>${a.lastLoginAt ? esc(fmt(a.lastLoginAt)) : "لم يدخل بعد"}</b></span><span>${isMgr ? "كل الصلاحيات · بموافقتك" : `${openCount} صلاحية مفتوحة`}</span></div>
+      <div class="ua-meta"><span>آخر دخول: <b>${a.lastLoginAt ? esc(fmt(a.lastLoginAt)) : "لم يدخل بعد"}</b></span><span>${isMgr ? "كل الصلاحيات · بموافقتك" : `${openCount} صلاحية مفتوحة${scopeTxt}`}</span></div>
+      <button type="button" class="ua-print ${canPrint ? "on" : ""}" data-act="print" title="${canPrint ? "اضغط لإيقاف الطباعة فوراً" : "اضغط للسماح بالطباعة"}"><span class="ua-print-ic">🖨</span><b>${canPrint ? "الطباعة مسموحة" : "الطباعة ممنوعة"}</b><span class="ua-print-sw"><i></i></span></button>
       ${sessions ? `<ul class="ua-sessions">${sessions}</ul>` : ""}
       <div class="ua-actions">
         <button class="ua-btn primary" data-act="perms">${isMgr ? "الدور والصلاحيات" : "الصلاحيات"}</button>
@@ -118,6 +122,7 @@
     if (!a) return;
     const act = b.dataset.act;
     if (act === "perms") return openPerms(a);
+    if (act === "print") return togglePrint(a, b);
     if (act === "activity") { users.tab = "activity"; users.filterUser = String(a.id); document.querySelectorAll("#usersAdminRoot .ua-tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "activity")); return renderUsersBody(); }
     if (act === "role") return openRole(a);
     if (act === "revoke") return window.revokeDisplaySession(a.id);
@@ -137,17 +142,31 @@
     const groups = PERM_GROUPS.map(g => `<section class="ua-pgroup"><header><b>${g.title}</b><small>${g.hint}</small></header>${g.items.map(([k, l]) => `<label class="ua-switch"><span>${l}</span><input type="checkbox" data-perm="${k}" ${sel[k] ? "checked" : ""}><i></i></label>`).join("")}</section>`).join("");
     const m = modal(`<header class="ua-sheet-head"><div><b>صلاحيات ${esc(a.fullName)}</b><small>حساب عرض · يطّلع فقط ولا يعدّل</small></div><button class="ua-x" data-close aria-label="إغلاق">×</button></header>
       <div class="ua-presets"><span>اختيار سريع:</span><button data-preset="full">كل شيء</button><button data-preset="basic">أساسي</button><button data-preset="none">لا شيء</button></div>
-      <div class="ua-sheet-body">${groups}</div>
+      <div class="ua-sheet-body">
+        <section class="ua-pgroup"><header><b>العائلات التي تظهر له</b><small>يطبَّق على كل الأقسام والكشوفات والطباعة. لا يظهر للمستخدم أي تنبيه بذلك، يرى عائلاته فقط.</small></header>
+          <div class="ua-scope">${RESIDENCE.map(([v, l, h]) => `<label class="ua-scope-opt"><input type="radio" name="uaScope" value="${v}" ${(sel.residenceScope || "all") === v ? "checked" : ""}><span><b>${l}</b><small>${h}</small></span></label>`).join("")}</div></section>
+        <section class="ua-pgroup"><header><b>الطباعة والتصدير</b><small>بدونها لا يقدر يطبع أي كشف أو ينزّله Excel، ويظهر له زر يطلب منك الإذن. تقدر توقفها بأي وقت.</small></header>
+          <label class="ua-switch"><span>السماح بطباعة الكشوفات وتصديرها</span><input type="checkbox" data-perm="print" data-keep ${sel.print ? "checked" : ""}><i></i></label></section>
+        ${groups}</div>
       <footer class="ua-sheet-foot"><button class="ua-btn" data-close>إلغاء</button><button class="ua-btn primary" data-save>حفظ الصلاحيات</button></footer>`);
     m.addEventListener("click", async e => {
       const p = e.target.closest("[data-preset]");
-      if (p) { const f = PRESETS[p.dataset.preset]; m.querySelectorAll("[data-perm]").forEach(x => x.checked = f(x.dataset.perm)); return; }
+      if (p) { const f = PRESETS[p.dataset.preset]; m.querySelectorAll("[data-perm]:not([data-keep])").forEach(x => x.checked = f(x.dataset.perm)); return; }
       if (!e.target.closest("[data-save]")) return;
-      const permissions = { ...(a.permissions || {}) }; m.querySelectorAll("[data-perm]").forEach(x => permissions[x.dataset.perm] = x.checked);
+      const permissions = { ...(a.permissions || {}) }; m.querySelectorAll("[data-perm]").forEach(x => permissions[x.dataset.perm] = x.checked); permissions.residenceScope = m.querySelector('[name="uaScope"]:checked')?.value || "all";
       const btn = e.target.closest("[data-save]"); btn.disabled = true; btn.textContent = "جارٍ الحفظ...";
       try { await api("/auth/display-permissions", { method: "POST", body: JSON.stringify({ id: a.id, permissions }) }); m.remove(); say("تم حفظ الصلاحيات — تظهر على جهازه خلال ثوانٍ"); await renderUsers(); }
       catch (err) { btn.disabled = false; btn.textContent = "حفظ الصلاحيات"; say(err.message || "تعذر حفظ الصلاحيات"); }
     });
+  }
+  async function togglePrint(a, btn) {
+    const next = a.permissions?.print !== true;
+    btn.disabled = true;
+    try {
+      await api("/auth/display-permissions", { method: "POST", body: JSON.stringify({ id: a.id, permissions: { ...(a.permissions || {}), print: next } }) });
+      say(next ? `تم السماح لـ ${a.fullName} بطباعة الكشوفات` : `تم إيقاف الطباعة عن ${a.fullName} فوراً`);
+      await renderUsers();
+    } catch (err) { btn.disabled = false; say(err.message || "تعذر تغيير إذن الطباعة"); }
   }
   function openRole(a) {
     const isMgr = a.role === "manager";
@@ -220,20 +239,22 @@
   }
   function apprCard(x) {
     const k = kindOf(x.title);
-    const st = x.status === "approved" ? `<span class="ua-chip ok">تمت الموافقة</span>` : x.status === "rejected" ? `<span class="ua-chip no">مرفوض</span>` : x.status === "withdrawn" ? `<span class="ua-chip">سحبه المدير</span>` : "";
+    const st = x.status === "approved" ? `<span class="ua-chip ok">تمت الموافقة</span>` : x.status === "rejected" ? `<span class="ua-chip no">مرفوض</span>` : x.status === "withdrawn" ? `<span class="ua-chip">سُحب الطلب</span>` : "";
     const err = x.result && x.result.error ? `<div class="ua-warn">آخر محاولة تنفيذ لم تنجح: ${esc(x.result.error)}</div>` : "";
     return `<article class="ua-req ${k}" data-rid="${x.id}"><div class="ua-req-ico"></div><div class="ua-req-main">
       <div class="ua-req-top"><b>${esc(x.title || "طلب")}</b>${st}<time>${esc(ago(x.updatedAt))}</time></div>
       <p>${esc(x.summary || "")}</p><small class="ua-muted">من ${esc(x.fullName || x.username)}${x.decidedAt ? ` · قرار ${esc(x.decidedBy || "")} ${esc(ago(x.decidedAt))}` : ""}</small>${err}
-      <details><summary>التفاصيل</summary>${fieldsTable(x.details) || '<div class="ua-muted">لا توجد تفاصيل إضافية.</div>'}</details>
-      ${x.status === "pending" ? `<div class="ua-actions"><button class="ua-btn ok" data-dec="approve">قبول وتنفيذ</button><button class="ua-btn danger" data-dec="reject">رفض وإرجاع</button></div>` : ""}
+      ${x.kind === "print_access" ? "" : `<details><summary>التفاصيل</summary>${fieldsTable(x.details) || '<div class="ua-muted">لا توجد تفاصيل إضافية.</div>'}</details>`}
+      ${x.status === "pending" ? (x.kind === "print_access"
+        ? `<div class="ua-actions"><button class="ua-btn ok" data-dec="approve">السماح بالطباعة</button><button class="ua-btn danger" data-dec="reject">رفض</button></div><small class="ua-muted">تقدر توقف الطباعة عنه بأي وقت من «المستخدمون».</small>`
+        : `<div class="ua-actions"><button class="ua-btn ok" data-dec="approve">قبول وتنفيذ</button><button class="ua-btn danger" data-dec="reject">رفض وإرجاع</button></div>`) : ""}
     </div></article>`;
   }
   async function renderApprovals() {
     const root = $("approvalsRoot"); if (!root) return;
     if (!root.dataset.ready) {
       root.dataset.ready = "1";
-      root.innerHTML = `<div class="ua-hero mgr"><div><h2>طلبات مدير المخيم</h2><p>كل ما يضيفه أو يعدّله أو يحذفه مدير المخيم ينتظر قرارك هنا. القبول ينفّذه عند الجميع، والرفض يرجعه لأصله.</p></div><div class="ua-live"><span></span>مباشر</div></div>
+      root.innerHTML = `<div class="ua-hero mgr"><div><h2>الطلبات بانتظار قرارك</h2><p>كل ما يفعله مدير المخيم، وطلبات إذن الطباعة من المستخدمين، تنتظر قرارك هنا. القبول ينفّذه عند الجميع، والرفض يرجعه لأصله.</p></div><div class="ua-live"><span></span>مباشر</div></div>
         <div class="ua-tabs"><button data-atab="pending" class="on">بانتظار القرار <i data-approvals-badge></i></button><button data-atab="done">تم البت فيها</button><span class="ua-grow"></span><button class="ua-btn ok" data-all hidden>قبول الكل</button></div>
         <div class="ua-reqs"><div class="ua-empty">جارٍ التحميل...</div></div>`;
       root.addEventListener("click", onApprClick);
@@ -350,4 +371,31 @@
   startPresence();
   // The first ping waits until the user is signed in.
   const waitLogin = setInterval(() => { let t = ""; try { t = authSessionToken(); } catch (_) {} if (t && document.getElementById("displayLoginOverlay")?.hidden !== false) { clearInterval(waitLogin); ping(); } }, 1500);
+  /* ---------- No permission to print: a formal notice, and a request to the main account ---------- */
+  window.mooodNoPrint = async function () {
+    if (document.querySelector(".mo-np")) return;
+    const m = document.createElement("div"); m.className = "mo-np"; m.setAttribute("role", "alertdialog"); m.setAttribute("aria-modal", "true");
+    m.innerHTML = `<div class="mo-np-box"><div class="mo-np-top"><div class="mo-np-ic">🔒</div><h3>لا تملك صلاحية الطباعة</h3></div>
+      <div class="mo-np-body"><p>عذراً، لا تملك صلاحية طباعة الكشوفات أو تصديرها أو عرض نتائجها للطباعة.</p><p>هذه العملية تتطلب إذناً مسبقاً من إدارة المخيم.</p><div class="mo-np-st"></div></div>
+      <div class="mo-np-foot"><button type="button" class="go" data-np="ask">طلب إذن الطباعة</button><button type="button" data-np="close">إغلاق</button></div></div>`;
+    document.body.appendChild(m);
+    const st = m.querySelector(".mo-np-st"), ask = m.querySelector('[data-np="ask"]');
+    const pending = t => { st.innerHTML = `<span class="mo-np-state">⏳ طلبك ${t ? "مُرسل منذ " + esc(new Date(t).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "short", timeStyle: "short" })) : "مُرسل"} — بانتظار موافقة الإدارة</span>`; ask.disabled = true; ask.textContent = "تم إرسال الطلب"; };
+    m.addEventListener("click", async e => {
+      const b = e.target.closest("[data-np]");
+      if (e.target === m || b?.dataset.np === "close") { m.remove(); return; }
+      if (b?.dataset.np !== "ask") return;
+      ask.disabled = true; ask.textContent = "جارٍ الإرسال...";
+      try {
+        const r = await api("/auth/print-request", { method: "POST", body: "{}" });
+        if (r.canPrint) { m.remove(); say("لديك إذن الطباعة الآن، أعد المحاولة"); return; }
+        pending(r.requestedAt); say("تم إرسال طلب إذن الطباعة للإدارة");
+      } catch (err) { ask.disabled = false; ask.textContent = "طلب إذن الطباعة"; say(err.message || "تعذر إرسال الطلب، تحقق من الاتصال"); }
+    });
+    try { const r = await api("/auth/print-request", { method: "GET" }); if (r.pending) pending(r.requestedAt); } catch (_) {}
+  };
+  window.mooodPrintChanged = function (allowed) {
+    document.querySelector(".mo-np")?.remove();
+    say(allowed ? "تمت الموافقة على طلبك: يمكنك الآن طباعة الكشوفات" : "تم إيقاف صلاحية الطباعة لحسابك من الإدارة");
+  };
 })();

@@ -20,20 +20,18 @@ export async function approvalsSchema(env) {
 }
 
 /* POST routes a manager may call directly: they read, or only touch the caller's own session. */
-const PASS = new Set(["/auth/display-login", "/auth/logout", "/auth/presence", "/sync/deleted-status", "/staff/distributions/lookup", "/staff/distributions/offline", "/api/ai/chat"]);
+const PASS = new Set(["/auth/display-login", "/auth/logout", "/auth/presence", "/auth/print-request", "/sync/deleted-status", "/staff/distributions/lookup", "/staff/distributions/offline", "/api/ai/chat"]);
 /* Routes a manager never runs, not even through an approval: they change the main account itself
-   or carry a password in the request (a password is never stored in the approval queue). */
+   or the sync machinery. Everything else a manager does is held as a request. */
 const DENY = new Map([
   ["/auth/admin-setup", "إنشاء الحساب الرئيسي متاح من الحساب الرئيسي فقط"],
   ["/auth/admin-password", "تغيير كلمة مرور الحساب الرئيسي متاح من الحساب الرئيسي فقط"],
-  ["/auth/display-role", "تعيين أدوار الحسابات متاح من الحساب الرئيسي فقط"],
   ["/sync/claim-primary", "غير متاح لمدير المخيم"],
   ["/sync/bootstrap", "غير متاح لمدير المخيم"],
   ["/sync/primary-reconcile", "غير متاح لمدير المخيم"],
-  ["/sync/admin/refresh-authoritative-meta", "غير متاح لمدير المخيم"],
-  ["/auth/display-accounts", "إنشاء الحسابات وكلمات المرور يتم من الحساب الرئيسي فقط"]
+  ["/sync/admin/refresh-authoritative-meta", "غير متاح لمدير المخيم"]
 ]);
-export function managerPasses(path) { return PASS.has(path) || path.startsWith("/api/employment-survey/"); }
+export function managerPasses(path) { return PASS.has(path); }
 
 const LABELS = [
   ["/announcements/admin", "إعلان للمخيم"],
@@ -50,7 +48,10 @@ const LABELS = [
   ["/sync/admin/trash/purge", "حذف نهائي من سلة المهملات"],
   ["/sync/admin/trash/restore", "استعادة من سلة المهملات"],
   ["/sync/admin/recovery/", "استعادة بيانات"],
+  ["/auth/display-accounts", "إنشاء حساب مستخدم جديد"],
   ["/auth/display-account", "تعديل حالة حساب"],
+  ["/auth/display-role", "تغيير دور حساب"],
+  ["/api/employment-survey/", "إجراء على استبيان التشغيل"],
   ["/auth/display-permissions", "تغيير صلاحيات حساب"],
   ["/auth/display-emergency-lock", "قفل/فتح حساب طارئ"],
   ["/auth/display-revoke-session", "إنهاء جلسة حساب"],
@@ -175,13 +176,53 @@ export async function captureManagerRequest(request, env, sess, path) {
     if (groups.size) await logDisplayActivity(env, sess.accountId, sess.username, "طلب موافقة", [...groups.values()].length === 1 ? "طلب واحد بانتظار موافقة الإدارة" : `${groups.size} طلبات بانتظار موافقة الإدارة`, deviceId);
     return json({ ok: true, pendingApproval: true, accepted, conflicts: [], skipped, message: "التعديلات بانتظار موافقة الإدارة" });
   }
-  const title = labelFor(path);
+  let title = labelFor(path);
   let summary = title;
   const hint = s(body?.title || body?.name || body?.fullName || body?.familyName || body?.subject || "", 120);
   if (hint) summary += " — " + hint;
+  if (path === "/auth/display-accounts" || path === "/auth/display-account" || path === "/auth/display-role" || path === "/auth/display-permissions" || path === "/auth/display-emergency-lock" || path === "/auth/display-revoke-session") {
+    const held = await holdAccountRequest(env, path, body);
+    if (held.error) return json({ ok: false, error: held.error }, 400);
+    body = held.body; raw = JSON.stringify(body); title = held.title; summary = held.summary;
+  }
   const res = await env.DB.prepare(`INSERT INTO manager_requests(account_id,username,full_name,device_id,method,path,body_json,kind,title,summary,details_json,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'action',?,?,?,'pending',?,?)`).bind(sess.accountId, sess.username, sess.fullName, deviceId, request.method, path + (new URL(request.url).search || ""), raw, title, summary, JSON.stringify({ body: redactBody(body) }), t, t).run();
   await logDisplayActivity(env, sess.accountId, sess.username, "طلب موافقة", summary, deviceId);
   return json({ ok: false, pendingApproval: true, code: "PENDING_APPROVAL", approvalId: Number(res.meta?.last_row_id || 0), error: `تم إرسال طلبك للإدارة للموافقة: ${title}` }, 202);
+}
+/* Account requests: a password is hashed here, before it is stored, so the queue never holds it. */
+async function holdAccountRequest(env, path, body) {
+  const b = { ...(body || {}) };
+  const acct = b.id ? await env.DB.prepare(`SELECT id,full_name,username,role FROM display_accounts WHERE id=?`).bind(Number(b.id)).first() : null;
+  const who = acct ? `«${s(acct.full_name, 80) || acct.username}» (${acct.username})` : "";
+  if (b.id && (!acct || acct.role === "admin")) return { error: "الحساب غير موجود" };
+  let title = labelFor(path), summary = title;
+  if (path === "/auth/display-accounts") {
+    const fullName = s(b.fullName, 200), username = s(b.username, 120).toLowerCase(), password = String(b.password || "");
+    if (fullName.length < 3 || username.length < 3 || password.length < 6) return { error: "أدخل الاسم الرباعي واسم مستخدم من 3 أحرف على الأقل وكلمة مرور من 6 أحرف على الأقل" };
+    if (!/^[a-zA-Z0-9._-]+$/.test(username)) return { error: "اسم المستخدم يجب أن يحتوي على أحرف إنجليزية وأرقام و . _ - فقط" };
+    if (await env.DB.prepare(`SELECT id FROM display_accounts WHERE username=? LIMIT 1`).bind(username).first()) return { error: "اسم المستخدم مستخدم بالفعل" };
+    title = "إنشاء حساب مستخدم جديد"; summary = `إنشاء حساب «${fullName}» باسم المستخدم ${username}`;
+    b.fullName = fullName; b.username = username;
+  } else if (path === "/auth/display-account") {
+    const enabled = b.enabled === true;
+    title = b.password ? "تغيير كلمة مرور حساب" : enabled ? "تفعيل حساب" : "إيقاف حساب";
+    summary = `${title}: ${who}`;
+    if (b.password && String(b.password).length < 6) return { error: "كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل" };
+  } else if (path === "/auth/display-role") {
+    title = "تغيير دور حساب"; summary = `${b.role === "manager" ? "تعيين" : "إلغاء تعيين"} ${who} ${b.role === "manager" ? "مديراً للمخيم" : "من إدارة المخيم"}`;
+  } else if (path === "/auth/display-permissions") {
+    title = "تغيير صلاحيات حساب"; summary = `${title}: ${who}`;
+  } else if (path === "/auth/display-emergency-lock") {
+    title = b.locked === true ? "قفل حساب" : "فتح قفل حساب"; summary = `${title}: ${who}`;
+  } else if (path === "/auth/display-revoke-session") {
+    title = "إنهاء جلسة حساب"; summary = `${title}: ${who}`;
+  }
+  if (b.password) {
+    const salt = D.randomToken();
+    b.passwordSalt = salt; b.passwordHash = await D.makePasswordHash(salt, String(b.password));
+    delete b.password;
+  }
+  return { body: b, title, summary };
 }
 function redactBody(b) {
   if (!b || typeof b !== "object") return b;
@@ -228,6 +269,25 @@ export async function approvalsRoute(request, env, url) {
     for (const id of ids) results.push(await decideOne(request, env, g, id, decision, body.force === true, s(body.note, 300)));
     return json({ ok: results.every(x => x.ok), results });
   }
+  if (p === "/auth/print-request") {
+    // Any account other than the main one asks the main account for permission to print statements.
+    const a = D.requireAuth(request, env); if (!a.ok) return json({ ok: false, error: a.error }, 401);
+    const sess = await D.displaySession(request, env);
+    if (!sess.ok) return json({ ok: false, error: sess.error, code: sess.code }, 401);
+    await approvalsSchema(env);
+    const allowed = sess.role === "admin" || sess.permissions?.print === true;
+    const pend = await env.DB.prepare(`SELECT id,created_at FROM manager_requests WHERE account_id=? AND kind='print_access' AND status='pending' ORDER BY id DESC LIMIT 1`).bind(sess.accountId).first();
+    if (request.method === "GET") return json({ ok: true, canPrint: allowed, pending: !!pend, requestedAt: pend ? Number(pend.created_at) : null });
+    if (request.method !== "POST") return json({ ok: false, error: "طريقة غير مدعومة" }, 405);
+    if (allowed) return json({ ok: true, canPrint: true, pending: false });
+    if (pend) return json({ ok: true, canPrint: false, pending: true, already: true, requestedAt: Number(pend.created_at) });
+    let body = {}; try { body = await request.json(); } catch {}
+    const note = s(body?.note, 300), t = D.now(), deviceId = s(request.headers.get("X-Device-Id"), 120);
+    const summary = `طلب إذن طباعة الكشوفات من ${sess.fullName || sess.username} (${sess.username})${note ? " — " + note : ""}`;
+    await env.DB.prepare(`INSERT INTO manager_requests(account_id,username,full_name,device_id,method,path,body_json,kind,title,summary,details_json,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'print_access',?,?,?,'pending',?,?)`).bind(sess.accountId, sess.username, sess.fullName, deviceId, "POST", p, "{}", "طلب إذن الطباعة", summary, JSON.stringify({ note, role: sess.role }), t, t).run();
+    await D.logDisplayActivity(env, sess.accountId, sess.username, "طلب إذن الطباعة", note || "بانتظار موافقة الإدارة", deviceId);
+    return json({ ok: true, canPrint: false, pending: true, requestedAt: t });
+  }
   if (p === "/manager/requests" && request.method === "GET") {
     const a = D.requireAuth(request, env); if (!a.ok) return json({ ok: false, error: a.error }, 401);
     const sess = await D.displaySession(request, env);
@@ -269,6 +329,17 @@ async function decideOne(request, env, g, id, decision, force, note) {
     if (r.kind === "dist") await reEmit(env, r.record_id, id);
     await logDisplayActivity(env, g.sess.accountId, who, "رفض طلب مدير المخيم", s(r.summary, 300), g.deviceId);
     return { id, ok: true, status: "rejected" };
+  }
+  if (r.kind === "print_access") {
+    // Approving turns the account's print permission on; the main account can turn it off again at any time.
+    const acct = await env.DB.prepare(`SELECT id,username,permissions_json FROM display_accounts WHERE id=? AND role!='admin'`).bind(Number(r.account_id)).first();
+    if (!acct) return { id, ok: false, error: "الحساب غير موجود" };
+    let perms = {}; try { perms = JSON.parse(acct.permissions_json || "{}") || {}; } catch {}
+    perms = { ...D.normalizePermissions(perms), print: true };
+    await env.DB.prepare(`UPDATE display_accounts SET permissions_json=?,updated_at=? WHERE id=?`).bind(JSON.stringify(perms), t, Number(acct.id)).run();
+    await env.DB.prepare(`UPDATE manager_requests SET status='approved',decided_at=?,decided_by=?,decision_note=?,result_json=?,updated_at=? WHERE id=?`).bind(t, who, note, JSON.stringify({ ok: true }), t, id).run();
+    await logDisplayActivity(env, Number(acct.id), acct.username, "منح إذن الطباعة", "تمت الموافقة من الحساب الرئيسي", g.deviceId);
+    return { id, ok: true, status: "approved" };
   }
   let reqBody = r.body_json || "";
   if (r.kind !== "action" && force) {

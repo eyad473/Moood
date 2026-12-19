@@ -123,3 +123,32 @@ html[data-theme="dark"] .ua-app{background:#0c2a3d;color:#bae6fd}html[data-theme
 html[data-theme="dark"] .ua-btn.danger{background:#3a1018;border-color:#6b1d2b;color:#fecdd3}
 html[data-theme="dark"] .ua-chip{background:#1f2a3a;color:#cbd5e1}
 @media(prefers-reduced-motion:reduce){.ua-live span,.ua-status.on .ua-dot{animation:none}.ua-modal,.ua-sheet{animation:none}}
+/* Print permission on the user card, and the residence chooser */
+.ua-print{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font:inherit;font-size:13px;cursor:pointer;text-align:start}
+.ua-print b{flex:1}.ua-print-ic{font-size:16px}
+.ua-print-sw{position:relative;width:38px;height:22px;border-radius:999px;background:#fca5a5;flex:none}
+.ua-print-sw i{position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:right .2s}
+.ua-print.on{border-color:#a7f3d0;background:#ecfdf5;color:#065f46}.ua-print.on .ua-print-sw{background:#10b981}.ua-print.on .ua-print-sw i{right:19px}
+.ua-print:disabled{opacity:.6;cursor:wait}
+.ua-scope{display:grid;gap:8px;padding-top:6px}
+.ua-scope-opt{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--ua-line);border-radius:12px;cursor:pointer}
+.ua-scope-opt input{margin-top:3px;accent-color:var(--ua-p)}
+.ua-scope-opt span{display:grid;gap:2px}.ua-scope-opt small{color:var(--ua-muted);font-size:12px}
+.ua-scope-opt:has(input:checked){border-color:var(--ua-p);background:color-mix(in srgb,var(--ua-p) 7%,transparent)}
+html[data-theme="dark"] .ua-print{background:#3a1018;border-color:#6b1d2b;color:#fecdd3}
+html[data-theme="dark"] .ua-print.on{background:#06281e;border-color:#065f46;color:#a7f3d0}
+/* No print permission: a formal notice */
+.mo-np{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,15,35,.55);backdrop-filter:blur(3px);animation:moNpIn .18s ease-out}
+@keyframes moNpIn{from{opacity:0}to{opacity:1}}
+.mo-np-box{width:100%;max-width:440px;background:var(--card,#fff);color:var(--text,#172033);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden;text-align:center;font-family:inherit}
+.mo-np-top{padding:22px 20px 14px;background:linear-gradient(135deg,#7f1d1d,#b91c1c);color:#fff}
+.mo-np-ic{width:58px;height:58px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);font-size:26px}
+.mo-np-top h3{margin:0;font-size:18px;font-weight:800;color:#fff}
+.mo-np-body{padding:16px 22px 6px;font-size:14px;line-height:1.9}
+.mo-np-body p{margin:0 0 8px}.mo-np-state{display:inline-block;margin-top:4px;padding:6px 12px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12.5px;font-weight:700}
+.mo-np-foot{display:flex;gap:8px;justify-content:center;padding:14px 20px 20px;flex-wrap:wrap}
+.mo-np-foot button{min-width:120px;padding:10px 16px;border-radius:12px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.mo-np-foot .go{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.mo-np-foot button:disabled{opacity:.6;cursor:default}
+html[data-theme="dark"] .mo-np-state{background:#3a2a0b;color:#fde68a}
+/* Printing the page from the browser itself is blocked too */
+@media print{body.mo-noprint>*{display:none!important}body.mo-noprint:after{content:"عذراً، لا تملك صلاحية طباعة هذه الصفحة. يلزم إذن من إدارة المخيم.";display:block;padding:40px;text-align:center;font-size:18px}}

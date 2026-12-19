@@ -343,6 +343,7 @@ async function runAdmin() {
   const tools = element("div");
   tools.className = "report-tools";
   const exportButton = button("تنزيل Excel للطباعة",async () => {
+    if (typeof window.mooodCanPrint === "function" && !window.mooodCanPrint()) { window.mooodNoPrint?.(); return; }
     exportButton.disabled = true;
     exportButton.textContent = "جارٍ تجهيز Excel…";
     try {
