@@ -6,6 +6,7 @@ import { palpayIngest, palpayInbox, palpayCandidates } from "./palpay-intake.js"
 import { handleAiChat } from "./ai-assistant.js";
 import { areaDelegates } from "./area-delegates.js";
 import { extrasInit, ensureExtras, touchSession, forgetSessionPush, supportDevices, supportRevokeDevices, supportReply, recordStaffReply, threadsFor, pushKey, pushSubscribe, pushUnsubscribe, notifyFamilyOfUpdate, notifyAnnouncement } from "./support-extras.js";
+import { approvalsInit, approvalsRoute, managerSessionIfAny, managerPasses, captureManagerRequest, managerSig, pendingApprovalsCount } from "./manager-approvals.js";
 import { waInit, waRoute, waSupportCreated, waSupportReply, waFundPayment, waFundVoided, waDistributions } from "./whatsapp-bot.js";
 
 const JSON_HEADERS = {
@@ -85,10 +86,10 @@ function bearerToken(request) {
   const auth = request.headers.get("Authorization") || "";
   return auth.startsWith("Bearer ") ? auth.slice(7) : "";
 }
-async function createSession(env, accountId, token, deviceId, isAdmin = false) {
+async function createSession(env, accountId, token, deviceId, isAdmin = false, meta = {}) {
   const t = now(), ms = isAdmin ? ADMIN_SESSION_MS : SESSION_MS;
   await env.DB.prepare(`DELETE FROM auth_sessions WHERE expires_at<?`).bind(t).run();
-  await env.DB.prepare(`INSERT INTO auth_sessions(token_hash,account_id,device_id,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)`).bind(await hashText(token), accountId, cleanString(deviceId, 120), t, t + ms, t).run();
+  await env.DB.prepare(`INSERT INTO auth_sessions(token_hash,account_id,device_id,created_at,expires_at,last_seen_at,app,user_agent,state) VALUES(?,?,?,?,?,?,?,?,'active')`).bind(await hashText(token), accountId, cleanString(deviceId, 120), t, t + ms, t, cleanString(meta.app || "camp", 20), cleanString(meta.ua || "", 300)).run();
   await env.DB.prepare(`DELETE FROM auth_sessions WHERE account_id=? AND token_hash NOT IN (SELECT token_hash FROM auth_sessions WHERE account_id=? ORDER BY created_at DESC LIMIT ?)`).bind(accountId, accountId, MAX_SESSIONS_PER_ACCOUNT).run();
   return t + ms;
 }
@@ -159,14 +160,24 @@ async function ensureAuthSchema(env){
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_display_activity_account ON display_activity(account_id,created_at DESC)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_display_activity_created ON display_activity(created_at DESC)`)
   ]);
+  {const sc=await env.DB.prepare(`PRAGMA table_info(auth_sessions)`).all();const have=new Set((sc.results||[]).map(x=>x.name));
+   for(const [n,sql] of [["app","ALTER TABLE auth_sessions ADD COLUMN app TEXT"],["user_agent","ALTER TABLE auth_sessions ADD COLUMN user_agent TEXT"],["view","ALTER TABLE auth_sessions ADD COLUMN view TEXT"],["state","ALTER TABLE auth_sessions ADD COLUMN state TEXT"]]){if(!have.has(n)){try{await env.DB.prepare(sql).run()}catch(e){}}}}
   displayAuthSchemaReady=true;
 }
-const DEFAULT_DISPLAY_PERMISSIONS={dashboard:true,families:true,people:true,search:true,reports:true,distributions:true,ids:false,phones:false,health:false,notes:false,lookupAllResidences:false,lookupInside:true,lookupOutside:false,lookupContributions:false};
-function normalizeDisplayPermissions(x){let p={...DEFAULT_DISPLAY_PERMISSIONS};if(x&&typeof x==='object'){for(const k of Object.keys(p))p[k]=x[k]===true}if(x&&typeof x==='object'&&Object.prototype.hasOwnProperty.call(x,'lookupAllResidences')&&!Object.prototype.hasOwnProperty.call(x,'lookupOutside')){p.lookupInside=true;p.lookupOutside=x.lookupAllResidences===true;}return p}
+const DEFAULT_DISPLAY_PERMISSIONS={dashboard:true,families:true,people:true,search:true,reports:true,distributions:true,sectors:true,campMap:true,areaDelegates:true,kashef:true,campFund:false,familyIntake:false,familyUpdates:false,supportInbox:false,waBot:false,whatsappFamilies:false,loginLog:false,trash:false,ids:false,phones:false,health:false,notes:false,lookupAllResidences:false,lookupInside:true,lookupOutside:false,lookupContributions:false};
+/* Sections added later: an account saved before they existed keeps what it could already see
+   (the map, sectors and area delegates came with "families", the distribution lookup app with "distributions"). */
+const PERMISSION_INHERIT={sectors:'families',campMap:'families',areaDelegates:'families',kashef:'distributions'};
+const ALL_PERMISSIONS=Object.fromEntries(Object.keys(DEFAULT_DISPLAY_PERMISSIONS).map(k=>[k,k!=='lookupAllResidences']));
+function normalizeDisplayPermissions(x){let p={...DEFAULT_DISPLAY_PERMISSIONS};if(x&&typeof x==='object'){for(const k of Object.keys(p)){if(Object.prototype.hasOwnProperty.call(x,k))p[k]=x[k]===true;else if(PERMISSION_INHERIT[k])p[k]=x[PERMISSION_INHERIT[k]]===true;else p[k]=false}}if(x&&typeof x==='object'&&Object.prototype.hasOwnProperty.call(x,'lookupAllResidences')&&!Object.prototype.hasOwnProperty.call(x,'lookupOutside')){p.lookupInside=true;p.lookupOutside=x.lookupAllResidences===true;}return p}
 function parseDisplayPermissions(v){try{return normalizeDisplayPermissions(JSON.parse(v||'{}'))}catch{return {...DEFAULT_DISPLAY_PERMISSIONS}}}
+const APP_NAMES={camp:"منظومة المخيم",kashef:"كاشف التوزيعات"};
+function sessionApp(request,env,body){const o=request.headers.get("Origin")||"";if(env.STAFF_LOOKUP_ORIGIN&&o===env.STAFF_LOOKUP_ORIGIN)return "kashef";const b=String(body?.app||"");return APP_NAMES[b]?b:"camp"}
+function deviceLabel(ua){ua=String(ua||"");const os=/iPhone|iPad/.test(ua)?"آيفون":/Android/.test(ua)?"أندرويد":/Windows/.test(ua)?"ويندوز":/Mac OS/.test(ua)?"ماك":/Linux/.test(ua)?"لينكس":"جهاز";const br=/Edg\//.test(ua)?"Edge":/SamsungBrowser/.test(ua)?"Samsung":/Firefox\//.test(ua)?"Firefox":/Chrome\//.test(ua)?"Chrome":/Safari\//.test(ua)?"Safari":"";return br?`${os} · ${br}`:os}
 async function logDisplayActivity(env,accountId,username,action,details='',deviceId=''){try{await env.DB.prepare(`INSERT INTO display_activity(account_id,username,action,details,device_id,created_at) VALUES(?,?,?,?,?,?)`).bind(accountId||null,cleanString(username,120),cleanString(action,120),cleanString(details,500),cleanString(deviceId,120),now()).run()}catch(e){}}
 function redactDisplayData(data,permissions){const p=normalizeDisplayPermissions(permissions);if(!data||typeof data!=='object')return data;const o={...data};const keys=Object.keys(o);for(const k of keys){const n=String(k);if(!p.ids && /(^|\s)(رقم هوية|رقم الهوية|الهوية|id)(\s|$)/i.test(n))delete o[k];if(!p.phones && /جوال|هاتف|هاتف|phone|mobile/i.test(n))delete o[k];if(!p.health && /مرض|إصابة|إعاقة|حامل|مرضعة|يتيم|صحي|health|injur|disab/i.test(n))delete o[k];if(!p.notes && /ملاحظات|note/i.test(n))delete o[k]}return o}
 async function displaySession(request,env){
+  const memo=sessionMemo.get(request);if(memo)return memo;
   await ensureAuthSchema(env);
   const token=bearerToken(request);
   if(!token)return {ok:false,error:"تسجيل الدخول مطلوب",code:"DISPLAY_AUTH_REQUIRED"};
@@ -177,23 +188,27 @@ async function displaySession(request,env){
     row=await env.DB.prepare(`SELECT id,full_name,username,role,enabled,emergency_locked,permissions_json,session_expires_at,last_seen_at AS seen_at,0 AS via_session FROM display_accounts WHERE session_hash=? LIMIT 1`).bind(sh).first();
   }
   if(!row)return {ok:false,error:"جلسة الدخول غير صالحة",code:"DISPLAY_AUTH_REQUIRED"};
-  const isAdmin=String(row.role||"")==="admin";
+  const isAdmin=String(row.role||"")==="admin",isManager=String(row.role||"")==="manager";
   if(Number(row.enabled)!==1)return {ok:false,error:"تم إيقاف الحساب",code:"DISPLAY_DISABLED"};
   if(!isAdmin&&Number(row.emergency_locked)===1)return {ok:false,error:"تم قفل جهاز العرض مؤقتاً من الجهاز الرئيسي",code:"DISPLAY_EMERGENCY_LOCK"};
   if(Number(row.session_expires_at||0)<now())return {ok:false,error:"انتهت جلسة الدخول، سجّل الدخول من جديد",code:"DISPLAY_AUTH_REQUIRED"};
-  if(!row.seen_at || now()-Number(row.seen_at)>30000){
+  if(!row.seen_at || now()-Number(row.seen_at)>15000){
     const t=now();
     await env.DB.prepare(`UPDATE display_accounts SET last_seen_at=? WHERE id=?`).bind(t,Number(row.id)).run();
     if(Number(row.via_session)===1)await env.DB.prepare(`UPDATE auth_sessions SET last_seen_at=?,expires_at=? WHERE token_hash=?`).bind(t,t+(isAdmin?ADMIN_SESSION_MS:SESSION_MS),sh).run();
   }
-  return {ok:true,accountId:Number(row.id),fullName:cleanString(row.full_name,200),username:cleanString(row.username,120),role:isAdmin?"admin":"display",permissions:parseDisplayPermissions(row.permissions_json),expiresAt:Number(row.session_expires_at||0)}
+  const out={ok:true,accountId:Number(row.id),fullName:cleanString(row.full_name,200),username:cleanString(row.username,120),role:isAdmin?"admin":isManager?"manager":"display",permissions:isManager?{...ALL_PERMISSIONS}:parseDisplayPermissions(row.permissions_json),expiresAt:Number(row.session_expires_at||0),tokenHash:sh};
+  sessionMemo.set(request,out);
+  return out;
 }
+const sessionMemo=new WeakMap();
 async function requireDisplayOrPrimary(request,env){
   const a=requireAuth(request,env);if(!a.ok)return a;
   if(await adminConfigured(env)){
     const d=await displaySession(request,env);
     if(!d.ok)return {ok:false,error:d.error,code:d.code||"AUTH"};
     if(d.role==="admin")return {ok:true,deviceId:a.deviceId,primaryDeviceId:a.deviceId,role:"primary",admin:true,accountId:d.accountId,username:d.username};
+    if(d.role==="manager")return {...d,deviceId:a.deviceId,role:"manager",manager:true};
     return {...d,role:"display"};
   }
   const p=await requirePrimaryDevice(request,env);if(p.ok)return {...p,role:"primary"};
@@ -218,13 +233,17 @@ async function displayLogin(request,env){
     const lockUntil=attempts>=5?now()+60000:null;
     await env.DB.prepare(`UPDATE display_accounts SET failed_attempts=?,locked_until=?,updated_at=? WHERE id=?`).bind(lockUntil?0:attempts,lockUntil,now(),Number(row.id)).run();
     if(lockUntil)return json({ok:false,error:"تم إيقاف محاولات الدخول مؤقتًا — حاول بعد 60 ثانية",code:"LOGIN_LOCKED",retryAfter:60},429);
+    await logDisplayActivity(env,Number(row.id),cleanString(row.username,120),"محاولة دخول فاشلة",`${APP_NAMES[sessionApp(request,env,body)]||""} · كلمة مرور خاطئة`,request.headers.get("X-Device-Id")||"");
     return json({ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة",code:"BAD_LOGIN",attemptsRemaining:Math.max(0,5-attempts)},401);
   }
   const token=randomToken();
-  const expires=await createSession(env,Number(row.id),token,request.headers.get("X-Device-Id")||String(body.deviceId||""),rowIsAdmin);
+  const app=sessionApp(request,env,body),ua=cleanString(request.headers.get("User-Agent")||"",300);
+  if(app==="kashef"&&!rowIsAdmin&&String(row.role||"")!=="manager"&&parseDisplayPermissions(row.permissions_json).kashef!==true){await logDisplayActivity(env,Number(row.id),cleanString(row.username,120),"منع دخول","كاشف التوزيعات غير مسموح لهذا الحساب",request.headers.get("X-Device-Id")||"");return json({ok:false,error:"هذا الحساب غير مسموح له باستخدام كاشف التوزيعات",code:"DISPLAY_PERMISSION_DENIED"},403)}
+  const expires=await createSession(env,Number(row.id),token,request.headers.get("X-Device-Id")||String(body.deviceId||""),rowIsAdmin,{app,ua});
   await env.DB.prepare(`UPDATE display_accounts SET last_login_at=?,last_seen_at=?,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?`).bind(now(),now(),now(),Number(row.id)).run();
-  await logDisplayActivity(env,Number(row.id),cleanString(row.username,120),"تسجيل دخول","تم تسجيل الدخول بنجاح",request.headers.get("X-Device-Id")||"");
-  return json({ok:true,token,expiresAt:expires,role:rowIsAdmin?"admin":"display",isAdmin:rowIsAdmin,displayName:cleanString(row.full_name,200),username:cleanString(row.username,120),permissions:parseDisplayPermissions(row.permissions_json)});
+  await logDisplayActivity(env,Number(row.id),cleanString(row.username,120),"تسجيل دخول",`${APP_NAMES[app]||app} · ${deviceLabel(ua)}`,request.headers.get("X-Device-Id")||"");
+  const roleName=rowIsAdmin?"admin":String(row.role||"")==="manager"?"manager":"display";
+  return json({ok:true,token,expiresAt:expires,role:roleName,isAdmin:rowIsAdmin,isManager:roleName==="manager",displayName:cleanString(row.full_name,200),username:cleanString(row.username,120),permissions:roleName==="manager"?{...ALL_PERMISSIONS}:parseDisplayPermissions(row.permissions_json)});
 }
 
 async function adminSetup(request,env){
@@ -266,18 +285,20 @@ async function adminChangePassword(request,env){
 async function authLogout(request,env){
   await ensureAuthSchema(env);
   const token=bearerToken(request);
-  if(token){const sh=await hashText(token);await env.DB.prepare(`DELETE FROM auth_sessions WHERE token_hash=?`).bind(sh).run();await env.DB.prepare(`UPDATE display_accounts SET session_hash=NULL,session_expires_at=NULL WHERE session_hash=?`).bind(sh).run()}
+  if(token){const sh=await hashText(token);try{const who=await env.DB.prepare(`SELECT a.id,a.username,s.app FROM auth_sessions s JOIN display_accounts a ON a.id=s.account_id WHERE s.token_hash=?`).bind(sh).first();if(who)await logDisplayActivity(env,Number(who.id),who.username,"تسجيل خروج",APP_NAMES[who.app]||"",request.headers.get("X-Device-Id")||"")}catch(_){}await env.DB.prepare(`DELETE FROM auth_sessions WHERE token_hash=?`).bind(sh).run();await env.DB.prepare(`UPDATE display_accounts SET session_hash=NULL,session_expires_at=NULL WHERE session_hash=?`).bind(sh).run()}
   return json({ok:true});
 }
-async function displayValidate(request,env){const d=await displaySession(request,env);if(!d.ok)return json({ok:false,error:d.error,code:d.code},d.code==="DISPLAY_DISABLED"?403:401);return json({ok:true,role:d.role,isAdmin:d.role==="admin",displayName:d.fullName,username:d.username,permissions:d.permissions,expiresAt:d.expiresAt})}
-async function listDisplayAccounts(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);const rows=await env.DB.prepare(`SELECT id,full_name,username,enabled,emergency_locked,permissions_json,created_at,updated_at,last_login_at,last_seen_at,session_expires_at FROM display_accounts WHERE role!='admin' ORDER BY id DESC`).all();return json({ok:true,accounts:(rows.results||[]).map(r=>({id:Number(r.id),fullName:r.full_name,username:r.username,enabled:Number(r.enabled)===1,emergencyLocked:Number(r.emergency_locked)===1,permissions:parseDisplayPermissions(r.permissions_json),sessionExpiresAt:r.session_expires_at?Number(r.session_expires_at):null,createdAt:Number(r.created_at),updatedAt:Number(r.updated_at),lastLoginAt:r.last_login_at?Number(r.last_login_at):null,lastSeenAt:r.last_seen_at?Number(r.last_seen_at):null}))})}
+async function displayValidate(request,env){const d=await displaySession(request,env);if(!d.ok)return json({ok:false,error:d.error,code:d.code},d.code==="DISPLAY_DISABLED"?403:401);return json({ok:true,role:d.role,isAdmin:d.role==="admin",isManager:d.role==="manager",displayName:d.fullName,username:d.username,permissions:d.permissions,expiresAt:d.expiresAt})}
+async function listDisplayAccounts(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);const rows=await env.DB.prepare(`SELECT id,full_name,username,role,enabled,emergency_locked,permissions_json,created_at,updated_at,last_login_at,last_seen_at,session_expires_at FROM display_accounts WHERE role!='admin' ORDER BY id DESC`).all();const t=now();const ss=await env.DB.prepare(`SELECT account_id,device_id,app,view,state,user_agent,created_at,last_seen_at,expires_at FROM auth_sessions WHERE expires_at>? ORDER BY last_seen_at DESC LIMIT 300`).bind(t).all();const byAcc=new Map();for(const x of ss.results||[]){const k=Number(x.account_id);if(!byAcc.has(k))byAcc.set(k,[]);byAcc.get(k).push({deviceId:cleanString(x.device_id,120),app:x.app||"camp",appName:APP_NAMES[x.app||"camp"]||x.app,view:x.view||"",state:x.state||"active",device:deviceLabel(x.user_agent),createdAt:Number(x.created_at),lastSeenAt:x.last_seen_at?Number(x.last_seen_at):null})}return json({ok:true,serverTime:t,accounts:(rows.results||[]).map(r=>({id:Number(r.id),fullName:r.full_name,username:r.username,role:r.role==="manager"?"manager":"display",enabled:Number(r.enabled)===1,emergencyLocked:Number(r.emergency_locked)===1,permissions:r.role==="manager"?{...ALL_PERMISSIONS}:parseDisplayPermissions(r.permissions_json),sessionExpiresAt:r.session_expires_at?Number(r.session_expires_at):null,createdAt:Number(r.created_at),updatedAt:Number(r.updated_at),lastLoginAt:r.last_login_at?Number(r.last_login_at):null,lastSeenAt:r.last_seen_at?Number(r.last_seen_at):null,sessions:(byAcc.get(Number(r.id))||[]).slice(0,8)}))})}
+async function setDisplayRole(request,env){const a=requireAuth(request,env);if(!a.ok)return json({ok:false,error:a.error},401);const sess=await displaySession(request,env);if(!sess.ok||sess.role!=="admin")return json({ok:false,error:"تعيين الأدوار متاح من الحساب الرئيسي فقط",code:"ADMIN_ONLY"},403);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0),roleName=body.role==="manager"?"manager":"display";const row=await env.DB.prepare(`SELECT id,username,role FROM display_accounts WHERE id=? AND role!='admin'`).bind(id).first();if(!row)return json({ok:false,error:"الحساب غير موجود"},404);await env.DB.prepare(`UPDATE display_accounts SET role=?,updated_at=? WHERE id=?`).bind(roleName,now(),id).run();await logDisplayActivity(env,id,row.username,roleName==="manager"?"تعيين مدير المخيم":"إلغاء صفة مدير المخيم",roleName==="manager"?"صلاحيات كاملة مع موافقة الإدارة على كل تعديل":"أصبح حساب عرض",a.deviceId);return json({ok:true,role:roleName})}
+async function presence(request,env){const a=requireAuth(request,env);if(!a.ok)return json({ok:false,error:a.error},401);const sess=await displaySession(request,env);if(!sess.ok)return json({ok:false,error:sess.error,code:sess.code},401);let body={};try{body=await request.json()}catch{}const t=now(),app=APP_NAMES[body.app]?body.app:"camp",state=body.state==="away"?"away":"active",view=cleanString(body.view,40);await env.DB.prepare(`UPDATE auth_sessions SET last_seen_at=?,app=?,view=?,state=? WHERE token_hash=?`).bind(t,app,view,state,sess.tokenHash).run();await env.DB.prepare(`UPDATE display_accounts SET last_seen_at=? WHERE id=?`).bind(t,sess.accountId).run();if(body.event==="open")await logDisplayActivity(env,sess.accountId,sess.username,"فتح التطبيق",`${APP_NAMES[app]} · ${deviceLabel(request.headers.get("User-Agent"))}`,a.deviceId);if(body.event==="close")await logDisplayActivity(env,sess.accountId,sess.username,"إغلاق التطبيق",APP_NAMES[app],a.deviceId);return json({ok:true,serverTime:t})}
 async function createDisplayAccount(request,env){const requestId=cleanString(request.headers.get("X-Request-Id")||crypto.randomUUID(),80);try{const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH",requestId},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح",requestId},400)}const fullName=cleanString(body.fullName,200),username=cleanString(body.username,120).toLowerCase(),password=String(body.password||"");if(fullName.length<3||username.length<3||password.length<6)return json({ok:false,error:"أدخل الاسم الرباعي واسم مستخدم من 3 أحرف على الأقل وكلمة مرور من 6 أحرف على الأقل",requestId},400);if(!/^[a-zA-Z0-9._-]+$/.test(username))return json({ok:false,error:"اسم المستخدم يجب أن يحتوي على أحرف إنجليزية وأرقام و . _ - فقط",requestId},400);const exists=await env.DB.prepare(`SELECT id,full_name,username FROM display_accounts WHERE username=? LIMIT 1`).bind(username).first();if(exists)return json({ok:false,error:"اسم المستخدم مستخدم بالفعل",code:"USERNAME_EXISTS",requestId,accountId:Number(exists.id)},409);const salt=randomToken(),ph=await makePasswordHash(salt,password),t=now();const res=await env.DB.prepare(`INSERT INTO display_accounts(full_name,username,password_salt,password_hash,enabled,created_at,updated_at) VALUES(?,?,?,?,1,?,?)`).bind(fullName,username,salt,ph,t,t).run();const id=Number(res.meta?.last_row_id||0);if(!id)throw new Error("تم تنفيذ الحفظ دون إرجاع رقم الحساب");try{await env.DB.prepare(`UPDATE display_accounts SET permissions_json=?,emergency_locked=0 WHERE id=?`).bind(JSON.stringify(DEFAULT_DISPLAY_PERMISSIONS),id).run()}catch(e){throw new Error(`تم إنشاء الحساب لكن تعذر حفظ إعداداته الإضافية: ${e?.message||e}`)}await logDisplayActivity(env,id,username,"إنشاء حساب جهاز عرض","تم إنشاء الحساب من الجهاز الرئيسي",request.headers.get("X-Device-Id")||"");return json({ok:true,id,fullName,username,requestId})}catch(e){return json({ok:false,error:`تعذر إنشاء حساب جهاز العرض: ${e?.message||e}`,code:"DISPLAY_ACCOUNT_CREATE_FAILED",requestId},500)}}
 async function revokeDisplaySession(request,env){await ensureAuthSchema(env);const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0);if(!id)return json({ok:false,error:"معرّف الحساب مفقود"},400);const r=await env.DB.prepare(`UPDATE display_accounts SET session_hash=NULL,session_expires_at=NULL,updated_at=? WHERE id=? AND role!='admin'`).bind(now(),id).run();if(!r.meta?.changes)return json({ok:false,error:"حساب جهاز العرض غير موجود"},404);await env.DB.prepare(`DELETE FROM auth_sessions WHERE account_id=?`).bind(id).run();await logDisplayActivity(env,id,"","إنهاء جلسة عن بُعد","",request.headers.get("X-Device-Id")||"");return json({ok:true})}
 async function setDisplayAccount(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0);if(!id)return json({ok:false,error:"معرّف الحساب مفقود"},400);const exists=await env.DB.prepare(`SELECT id FROM display_accounts WHERE id=? AND role!='admin'`).bind(id).first();if(!exists)return json({ok:false,error:"حساب جهاز العرض غير موجود"},404);const enabled=body.enabled===true,password=String(body.password||"");if(password){if(password.length<6)return json({ok:false,error:"كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل"},400);const salt=randomToken(),ph=await makePasswordHash(salt,password);await env.DB.prepare(`DELETE FROM auth_sessions WHERE account_id=?`).bind(id).run();await env.DB.prepare(`UPDATE display_accounts SET enabled=?,password_salt=?,password_hash=?,session_hash=NULL,session_expires_at=NULL,updated_at=? WHERE id=?`).bind(enabled?1:0,salt,ph,now(),id).run()}else{if(enabled)await env.DB.prepare(`UPDATE display_accounts SET enabled=1,updated_at=? WHERE id=?`).bind(now(),id).run();else{await env.DB.prepare(`UPDATE display_accounts SET enabled=0,session_hash=NULL,session_expires_at=NULL,updated_at=? WHERE id=?`).bind(now(),id).run();await env.DB.prepare(`DELETE FROM auth_sessions WHERE account_id=?`).bind(id).run()}}await logDisplayActivity(env,id,"","تحديث الحساب",password?"تغيير كلمة المرور":"تغيير حالة الحساب",request.headers.get("X-Device-Id")||"");return json({ok:true})}
 
 async function setDisplayPermissions(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0);const row=await env.DB.prepare(`SELECT id,username FROM display_accounts WHERE id=? AND role!='admin'`).bind(id).first();if(!row)return json({ok:false,error:"حساب جهاز العرض غير موجود"},404);const perms=normalizeDisplayPermissions(body.permissions);await env.DB.prepare(`UPDATE display_accounts SET permissions_json=?,updated_at=? WHERE id=?`).bind(JSON.stringify(perms),now(),id).run();await logDisplayActivity(env,id,row.username,"تغيير الصلاحيات",JSON.stringify(perms),request.headers.get("X-Device-Id")||"");return json({ok:true,permissions:perms})}
 async function setDisplayEmergencyLock(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);let body;try{body=await request.json()}catch{return json({ok:false,error:"JSON غير صالح"},400)}const id=Number(body.id||0),locked=body.locked===true;const row=await env.DB.prepare(`SELECT id,username FROM display_accounts WHERE id=? AND role!='admin'`).bind(id).first();if(!row)return json({ok:false,error:"حساب جهاز العرض غير موجود"},404);await env.DB.prepare(`UPDATE display_accounts SET emergency_locked=?,session_hash=CASE WHEN ?=1 THEN NULL ELSE session_hash END,session_expires_at=CASE WHEN ?=1 THEN NULL ELSE session_expires_at END,updated_at=? WHERE id=?`).bind(locked?1:0,locked?1:0,locked?1:0,now(),id).run();await logDisplayActivity(env,id,row.username,locked?"قفل طوارئ":"إلغاء قفل الطوارئ",locked?"تم إيقاف الوصول فوراً":"تم السماح بالدخول",request.headers.get("X-Device-Id")||"");return json({ok:true,locked})}
-async function listDisplayActivity(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);const url=new URL(request.url),id=Number(url.searchParams.get("accountId")||0),limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||30)));const q=id?env.DB.prepare(`SELECT id,account_id,username,action,details,device_id,created_at FROM display_activity WHERE account_id=? ORDER BY id DESC LIMIT ?`).bind(id,limit):env.DB.prepare(`SELECT id,account_id,username,action,details,device_id,created_at FROM display_activity ORDER BY id DESC LIMIT ?`).bind(limit);const r=await q.all();return json({ok:true,items:(r.results||[]).map(x=>({id:Number(x.id),accountId:x.account_id?Number(x.account_id):null,username:x.username,action:x.action,details:x.details,deviceId:x.device_id,createdAt:Number(x.created_at)}))})}
+async function listDisplayActivity(request,env){const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||"AUTH"},auth.code==="READ_ONLY"?403:401);await ensureAuthSchema(env);const url=new URL(request.url),id=Number(url.searchParams.get("accountId")||0),limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||30)));const cols=`v.id,v.account_id,v.username,v.action,v.details,v.device_id,v.created_at,a.full_name,a.role`;const q=id?env.DB.prepare(`SELECT ${cols} FROM display_activity v LEFT JOIN display_accounts a ON a.id=v.account_id WHERE v.account_id=? ORDER BY v.id DESC LIMIT ?`).bind(id,limit):env.DB.prepare(`SELECT ${cols} FROM display_activity v LEFT JOIN display_accounts a ON a.id=v.account_id ORDER BY v.id DESC LIMIT ?`).bind(limit);const r=await q.all();return json({ok:true,items:(r.results||[]).map(x=>({id:Number(x.id),accountId:x.account_id?Number(x.account_id):null,username:x.username,fullName:x.full_name||"",accountRole:x.role||"",action:x.action,details:x.details,deviceId:x.device_id,createdAt:Number(x.created_at)}))})}
 /* D1 quota: schema setup runs once per worker instance, not before every query. */
 const __schemaOnce=new Map();
 function once(key,fn){let p=__schemaOnce.get(key);if(!p){p=Promise.resolve().then(fn).catch(e=>{__schemaOnce.delete(key);throw e});__schemaOnce.set(key,p)}return p}
@@ -373,6 +394,10 @@ async function requirePrimaryDevice(request, env) {
   if (await adminConfigured(env)) {
     const s = await displaySession(request, env);
     if (s.ok && s.role === "admin") return { ok: true, deviceId: auth.deviceId, primaryDeviceId: auth.deviceId, admin: true, accountId: s.accountId, username: s.username };
+    // Camp manager: reads like the main account; its writes are held for approval before they get here.
+    if (s.ok && s.role === "manager" && request.method === "GET") return { ok: true, deviceId: auth.deviceId, primaryDeviceId: auth.deviceId, manager: true, readOnly: true, accountId: s.accountId, username: s.username };
+    // A display account may read a section the main account opened to it.
+    if (s.ok && request.method === "GET") { const need = sectionForPath(new URL(request.url).pathname); if (need && s.permissions?.[need] === true) return { ok: true, deviceId: auth.deviceId, display: true, readOnly: true, accountId: s.accountId, username: s.username }; }
     if (s.ok) return { ok: false, error: "هذا الحساب للعرض فقط؛ التعديل مسموح من الحساب الرئيسي فقط", code: "READ_ONLY" };
     return { ok: false, error: s.error || "تسجيل الدخول مطلوب", code: s.code || "AUTH" };
   }
@@ -383,6 +408,18 @@ async function requirePrimaryDevice(request, env) {
   return { ok: true, deviceId: auth.deviceId, primaryDeviceId: primary };
 }
 
+function sectionForPath(p) {
+  if (p === "/admin/area-delegates") return "areaDelegates";
+  if (p === "/admin/family-intake") return "familyIntake";
+  if (p === "/admin/family-updates") return "familyUpdates";
+  if (p === "/support/list" || p === "/support/attachment" || p === "/support/events") return "supportInbox";
+  if (p === "/support/whatsapp/admin") return "whatsappFamilies";
+  if (p === "/support/logins") return "loginLog";
+  if (p === "/sync/admin/trash") return "trash";
+  if (p.startsWith("/wa/admin") || p.startsWith("/wa-bot/")) return "waBot";
+  if (p === "/announcements/admin") return "dashboard";
+  return "";
+}
 async function resolveRoleState(request, env, auth) {
   const adminOn = await adminConfigured(env);
   const display = await displaySession(request, env);
@@ -397,8 +434,8 @@ async function role(request, env) {
   const ready=(await getMeta(env,"authoritative_snapshot_at"))!==""; const count=Number(await getMeta(env,"authoritative_record_count")||0); const generation=Number(await getMeta(env,"authoritative_generation")||0);
   const base={ok:true,deviceId:auth.deviceId,primaryDeviceId:primary||null,isPrimary,isAdmin:adminOn&&isPrimary,adminConfigured:adminOn,configured:adminOn||!!primary,authoritativeReady:ready,authoritativeRecordCount:count,authoritativeGeneration:generation};
   if(!isPrimary && !display.ok) return json({...base,displayAuthenticated:false,displayAuthRequired:true},200);
-  const isDisp=display.ok&&display.role!=="admin";
-  return json({...base,displayAuthenticated:!!display.ok,displayAuthRequired:false,displayName:display.ok?display.fullName:"",displayUsername:display.ok?display.username:"",displayPermissions:isDisp?display.permissions:null,displaySessionExpiresAt:display.ok?display.expiresAt:null});
+  const isDisp=display.ok&&display.role==="display",isMgr=display.ok&&display.role==="manager";
+  return json({...base,isManager:isMgr,accountRole:display.ok?display.role:"",displayAuthenticated:!!display.ok,displayAuthRequired:false,displayName:display.ok?display.fullName:"",displayUsername:display.ok?display.username:"",displayPermissions:isDisp?display.permissions:null,displaySessionExpiresAt:display.ok?display.expiresAt:null});
 }
 
 async function syncPulse(request, env) {
@@ -406,11 +443,13 @@ async function syncPulse(request, env) {
   if (!auth.ok) return json({ok:false,error:auth.error,code:"AUTH"},401);
   const { display, isPrimary } = await resolveRoleState(request, env, auth);
   if (!isPrimary && !display.ok) return json({ok:false,error:display.error,code:display.code||"DISPLAY_AUTH_REQUIRED",displayAuthRequired:true}, display.code === "DISPLAY_DISABLED" || display.code === "DISPLAY_EMERGENCY_LOCK" ? 403 : 401);
-  const isDisp = display.ok && display.role !== "admin";
+  const isDisp = display.ok && display.role === "display", isMgr = display.ok && display.role === "manager";
+  let managerState = null, approvalsPending = null;
+  try { if (isMgr) managerState = await managerSig(env, display.accountId); else if (isPrimary && display.ok && display.role === "admin") approvalsPending = await pendingApprovalsCount(env); } catch (_) {}
   const ready = (await getMeta(env,"authoritative_snapshot_at")) !== "";
   const generation = Number(await getMeta(env,"authoritative_generation") || 0);
   const count = await activeAuthoritativeCount(env);
-  return json({ok:true,isPrimary,authoritativeReady:ready,authoritativeGeneration:generation,authoritativeRecordCount:count,actualRecordCount:count,safeReconcile:true,displayAuthenticated:!!display.ok,displayPermissions:isDisp?display.permissions:null,displaySessionExpiresAt:display.ok?display.expiresAt:null,serverTime:now()});
+  return json({ok:true,isPrimary,authoritativeReady:ready,authoritativeGeneration:generation,authoritativeRecordCount:count,actualRecordCount:count,safeReconcile:true,displayAuthenticated:!!display.ok,displayPermissions:isDisp?display.permissions:null,displaySessionExpiresAt:display.ok?display.expiresAt:null,isManager:isMgr,managerState,approvalsPending,serverTime:now()});
 }
 
 async function claimPrimary(request, env) {
@@ -1167,7 +1206,8 @@ async function trashRestore(request, env) {
 async function adminNotificationCounts(request, env) {
   const auth = await requirePrimaryDevice(request, env);
   if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code || "AUTH" }, 403);
-  const out = { ok:true, familyUpdates:null, familyIntake:null };
+  const out = { ok:true, familyUpdates:null, familyIntake:null, approvals:null };
+  try { out.approvals = await pendingApprovalsCount(env); } catch { out.approvals = 0; }
   try {
     const r = await env.DB.prepare("SELECT COUNT(*) AS c FROM family_update_requests WHERE status IN ('new','reviewing')").first();
     out.familyUpdates = Number(r?.c || 0);
@@ -2009,7 +2049,8 @@ async function supportUpdate(request, env) {
 async function fundAdmin(request, env) {
   await ensureAuthSchema(env);
   const session = await displaySession(request, env);
-  if (!session.ok || session.role !== "admin") return {error: json({ok:false,error:"يلزم تسجيل الدخول بحساب المدير لإدارة الصندوق"},403)};
+  const reader = session.ok && request.method === "GET" && (session.role === "manager" || session.permissions?.campFund === true);
+  if (!session.ok || (session.role !== "admin" && !reader)) return {error: json({ok:false,error:"يلزم تسجيل الدخول بحساب المدير لإدارة الصندوق"},403)};
   return {session};
 }
 // Schema initialization is idempotent and cached per Worker isolate / D1 binding.
@@ -2530,7 +2571,8 @@ async function staffDistributionLookup(request,env,offline=false){
  if(origin&&origin!==allowed)return respond({ok:false,error:'المصدر غير مصرح'},403);
  const auth=await displaySession(request,env);
  if(!auth.ok)return respond({ok:false,code:auth.code,error:auth.error},401);
- const p=auth.role==='admin'?{distributions:true,search:true,ids:true,notes:true,phones:true}:auth.permissions||{};
+ const p=auth.role==='admin'?{distributions:true,search:true,ids:true,notes:true,phones:true,kashef:true}:auth.permissions||{};
+ if(p.kashef===false)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED',error:'هذا الحساب غير مسموح له باستخدام كاشف التوزيعات'},403);
  if(!p.distributions)return respond({ok:false,code:'DISPLAY_PERMISSION_DENIED',error:'لا تملك صلاحية الاطلاع على التوزيعات'},403);
  const t=now(),minute=t-60000;
  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM display_activity WHERE account_id=? AND action='dist_lookup' AND created_at>?").bind(auth.accountId,minute).first();
@@ -3337,7 +3379,7 @@ async function familyUpdateAdmin(request,env) {
 }
 
 
-export default {
+const mooodWorker = {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
       return new Response(null, {
@@ -3352,6 +3394,14 @@ export default {
 
     const url = new URL(request.url);
     try {
+      // Camp manager: every write waits for the main account's approval (reads pass straight through).
+      if (request.method !== "GET" && !managerPasses(url.pathname)) {
+        const mgr = await managerSessionIfAny(request, env);
+        if (mgr) return await captureManagerRequest(request, env, mgr, url.pathname);
+      }
+      if (url.pathname.startsWith("/admin/approvals") || url.pathname === "/manager/requests") { const ar = await approvalsRoute(request, env, url); if (ar) return ar; }
+      if (url.pathname === "/auth/presence" && request.method === "POST") return await presence(request, env);
+      if (url.pathname === "/auth/display-role" && request.method === "POST") return await setDisplayRole(request, env);
       if (url.pathname === "/update" && request.method === "GET")
         return env.ASSETS.fetch(new Request(new URL("/update.html", request.url), request));
       if (url.pathname === "/family-updates/verify" && request.method === "POST")
@@ -3478,3 +3528,5 @@ export default {
     }
   }
 };
+export default mooodWorker;
+approvalsInit({ json, now, displaySession, requireAuth, logDisplayActivity, setMeta, getMeta, route: (req, env) => mooodWorker.fetch(req, env) });

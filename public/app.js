@@ -138,7 +138,7 @@ function showView(id){
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
   campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,waBot:renderWaBot,trash:renderTrash,areaDelegates:renderAreaDelegates,familySearch:()=>document.getElementById("familySearchInput")?.focus()
- }[id];
+ }[id]||window.mooodViewRenders?.[id];
  if(render){
   // Let the navigation state paint before building the section.
   viewRenderFrame=requestAnimationFrame(()=>{
@@ -2411,6 +2411,7 @@ function syncDeletionProtectedIds(){
 const AUTH_SNAPSHOT_CACHE_KEY="aboreiban_authoritative_snapshot_cache_v52_2";
 const SYNC_ROLE_CACHE_KEY="aboreiban_sync_role_cache_v52_2";
 let appReadOnly=true;
+const MANAGER_SIG_KEY="aboreiban_manager_sig_v1";
 
 function displayAuthLock(){document.body.classList.add("display-auth-locked");}
 function displayAuthUnlock(){document.body.classList.remove("display-auth-locked");}
@@ -2472,7 +2473,13 @@ function initDisplayLoginFocusGuard(){
   });
 }
 function displayHideLogin(){const ov=document.getElementById("displayLoginOverlay");if(ov)ov.hidden=true;displayAuthUnlock()}
-function applyDisplayPermissions(){if(appReadOnly!==true)return;const p=displayPermissions||{};const map={families:['families','familySearch','areaDelegates'],people:['people','records'],search:['search','familySearch'],reports:['reports','classified'],distributions:['distributions','distributions']};const tabs=[...document.querySelectorAll('.tab[data-view]')];for(const t of tabs){const v=t.dataset.view;let allowed=true;if(v==='dashboard')allowed=p.dashboard!==false;else if(v==='families')allowed=p.families!==false;else if(v==='sectors')allowed=p.families!==false;else if(v==='familySearch')allowed=p.search!==false&&p.families!==false;else if(v==='records')allowed=p.people!==false;else if(v==='classified')allowed=p.reports!==false;else if(v==='distributions')allowed=p.distributions!==false;else if(v==='areaDelegates')allowed=p.families!==false;else if(v==='syncCenter'||v==='settings')allowed=false;t.style.display=allowed?'':'none'}for(const [perm,views] of Object.entries(map)){if(p[perm]===false){for(const v of views){document.querySelectorAll(`[data-view="${v}"]`).forEach(el=>el.style.display='none')}}}document.querySelectorAll('[data-mobile-view="sectors"]').forEach(el=>el.style.display=p.families===false?'none':'');if(p.dashboard===false){try{showView('familySearch')}catch(e){}}} 
+/* Which permission opens each section. A display account sees only what the main account opened to it;
+   the change shows at once on its next check (about every 7 seconds), and comes back when re-opened. */
+const VIEW_PERMISSIONS={dashboard:'dashboard',familySearch:'search',families:'families',records:'people',sectors:'sectors',campMap:'campMap',distributions:'distributions',areaDelegates:'areaDelegates',classified:'reports',campFund:'campFund',familyIntake:'familyIntake',familyUpdates:'familyUpdates',supportInbox:'supportInbox',waBot:'waBot',whatsapp:'whatsappFamilies',loginLog:'loginLog',trash:'trash'};
+const VIEW_ROLES={approvals:['admin'],usersAdmin:['admin'],myRequests:['manager'],syncCenter:['admin','manager'],settings:['admin','manager'],offlineChanges:['admin','manager']};
+function currentAccountRole(){if(syncRole?.isManager)return 'manager';if(appReadOnly===true)return 'display';return 'admin'}
+function viewAllowed(v,role=currentAccountRole()){if(VIEW_ROLES[v])return VIEW_ROLES[v].includes(role);if(role!=='display')return true;const k=VIEW_PERMISSIONS[v];if(!k)return true;return (displayPermissions||{})[k]===true}
+function applyDisplayPermissions(){const role=currentAccountRole();document.body.dataset.accountRole=role;const views=new Set();document.querySelectorAll('[data-view],[data-drawer-view],[data-mobile-view]').forEach(el=>{if(el.classList.contains('view'))return;const v=el.dataset.view||el.dataset.drawerView||el.dataset.mobileView;if(!v)return;views.add(v);const ok=viewAllowed(v,role);el.style.display=ok?'':'none';el.toggleAttribute('data-perm-hidden',!ok)});document.querySelectorAll('[data-menu-action="campAnnouncements"]').forEach(el=>{el.style.display=role==='display'?'none':''});document.querySelectorAll('.nav-group,.drawer-group').forEach(g=>{const items=[...g.querySelectorAll('button')];const any=items.some(b=>b.style.display!=='none');g.style.display=any?'':'none'});const active=document.querySelector('.view.active');if(active&&!viewAllowed(active.id,role)){const first=['dashboard','familySearch','families','records','distributions','classified','sectors','campMap'].find(v=>viewAllowed(v,role));if(first){try{showView(first)}catch(e){}}}try{window.mooodRoleChanged?.(role)}catch(e){}}
 async function displayLoginSubmit(e){
   e.preventDefault();
   const u=document.getElementById("displayLoginUsername")?.value.trim()||"";
@@ -2486,10 +2493,10 @@ async function displayLoginSubmit(e){
     displaySessionSave({token:b.token,expiresAt:b.expiresAt,displayName:b.displayName,username:b.username,role:b.role||"display",permissions:b.permissions||displayPermissions});
     displayPermissions=b.permissions||displayPermissions;
     document.getElementById("displayLoginPassword").value="";
-    const okLayer=loginSuccessShow(b.displayName||b.username||u,b.role==="admin");
+    const okLayer=loginSuccessShow(b.displayName||b.username||u,b.role==="manager"?"manager":b.role==="admin");
     try{const cl=document.getElementById("mobileDrawerClose");if(cl&&document.getElementById("mobileDrawerBackdrop")?.classList.contains("open"))cl.click();document.getElementById("mobileDrawerBackdrop")?.classList.remove("open")}catch(_){}
     await fetchSyncRole(true);
-    loginSuccessRole(okLayer,(b.role==="admin")||!!(syncRole&&syncRole.isAdmin));
+    loginSuccessRole(okLayer,(syncRole&&syncRole.isManager)||b.role==="manager"?"manager":(b.role==="admin")||!!(syncRole&&syncRole.isAdmin));
     displayHideLogin();
     try{window.scrollTo(0,0)}catch(_){}
     await startProtectedApp();
@@ -2511,8 +2518,9 @@ async function displayAuthLogout(){
   try{if(tok)await fetch(SYNC_API_URL+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+tok,"X-Device-Id":syncDeviceId()},cache:"no-store"})}catch(_e){}
   displaySessionSave(null);
   try{localStorage.removeItem(SYNC_ROLE_CACHE_KEY)}catch(_e){}
-  syncRole={...syncRole,isPrimary:false,isAdmin:false};
-  appReadOnly=true;document.body.classList.add("app-read-only");
+  syncRole={...syncRole,isPrimary:false,isAdmin:false,isManager:false};
+  appReadOnly=true;document.body.classList.add("app-read-only");document.body.classList.remove("app-manager");
+  try{localStorage.removeItem(MANAGER_SIG_KEY)}catch(_e){}
   try{updateAdminAccountUI()}catch(_e){}
   displayShowLogin("تم تسجيل الخروج");
 }
@@ -2751,14 +2759,16 @@ async function fetchSyncRole(force=false,_retry=0){
     if(epoch!==authEpoch&&_retry<2)return await fetchSyncRole(true,_retry+1);
     if(!r.ok||body?.ok===false)throw Error(body?.error||"تعذر معرفة صلاحية الجهاز");
     if(!body.isPrimary && body.displayAuthRequired && !body.displayAuthenticated){displayShowLogin("تسجيل الدخول مطلوب للوصول إلى بيانات جهاز العرض.");throw Error("تسجيل الدخول مطلوب");}
-    syncRole={configured:!!body.configured,isPrimary:!!body.isPrimary,isAdmin:!!body.isAdmin,adminConfigured:!!body.adminConfigured,adminUsername:body.displayUsername||"",deviceId:body.deviceId||syncDeviceId(),primaryDeviceId:body.primaryDeviceId||"",authoritativeReady:!!body.authoritativeReady,authoritativeGeneration:Number(body.authoritativeGeneration||0),displayPermissions:body.displayPermissions||null,displaySessionExpiresAt:Number(body.displaySessionExpiresAt||0)};
+    syncRole={configured:!!body.configured,isPrimary:!!body.isPrimary,isAdmin:!!body.isAdmin,adminConfigured:!!body.adminConfigured,adminUsername:body.displayUsername||"",deviceId:body.deviceId||syncDeviceId(),primaryDeviceId:body.primaryDeviceId||"",authoritativeReady:!!body.authoritativeReady,authoritativeGeneration:Number(body.authoritativeGeneration||0),displayPermissions:body.displayPermissions||null,displaySessionExpiresAt:Number(body.displaySessionExpiresAt||0),isManager:!!body.isManager,accountRole:String(body.accountRole||"")};
     if(body.displayPermissions){displayPermissions=body.displayPermissions;try{localStorage.setItem(DISPLAY_PERMS_CACHE_KEY,JSON.stringify(displayPermissions))}catch(e){}}
     try{localStorage.setItem(SYNC_ROLE_CACHE_KEY,JSON.stringify(syncRole))}catch(e){}
     syncRoleCheckedAt=nowTs;
-    appReadOnly=!syncRole.isPrimary;
+    appReadOnly=!(syncRole.isPrimary||syncRole.isManager);
+    document.body.classList.toggle("app-manager",!!syncRole.isManager);
+    try{applyDisplayPermissions()}catch(_e){}
     document.body.classList.toggle("app-read-only",appReadOnly);
     const t=document.getElementById("syncRoleText"),b=document.getElementById("claimPrimaryBtn");
-    if(t)t.textContent=syncRole.isAdmin?"أنت مسجّل دخول بالحساب الرئيسي — كل الصلاحيات متاحة لك من أي جهاز أو كمبيوتر.":syncRole.isPrimary?"هذا هو الجهاز الرئيسي — التعديل والإضافة والحذف والمزامنة مسموحة.":syncRole.configured?"هذا الجهاز للعرض فقط — يستقبل تحديثات الجهاز الرئيسي ولا يسمح بتعديل بيانات المخيم.":"لم يتم تعيين جهاز رئيسي بعد. لا تقم بتعيين هذا الجهاز إلا إذا كان هو الجهاز الرئيسي الفعلي.";
+    if(t)t.textContent=syncRole.isManager?"أنت مسجّل دخول كمدير المخيم — تقدر تعدّل وتضيف وتحذف، وكل تعديل يُرسل للإدارة للموافقة قبل اعتماده.":syncRole.isAdmin?"أنت مسجّل دخول بالحساب الرئيسي — كل الصلاحيات متاحة لك من أي جهاز أو كمبيوتر.":syncRole.isPrimary?"هذا هو الجهاز الرئيسي — التعديل والإضافة والحذف والمزامنة مسموحة.":syncRole.configured?"هذا الجهاز للعرض فقط — يستقبل تحديثات الجهاز الرئيسي ولا يسمح بتعديل بيانات المخيم.":"لم يتم تعيين جهاز رئيسي بعد. لا تقم بتعيين هذا الجهاز إلا إذا كان هو الجهاز الرئيسي الفعلي.";
     if(b){b.hidden=syncRole.isPrimary||syncRole.configured;b.textContent=syncRole.configured?"الجهاز الرئيسي محدد":"تعيين هذا الجهاز كجهاز رئيسي";}
     try{updateAdminAccountUI()}catch(_e){}
     return syncRole;
@@ -2768,7 +2778,7 @@ async function fetchSyncRole(force=false,_retry=0){
       const cached=JSON.parse(localStorage.getItem(SYNC_ROLE_CACHE_KEY)||"null");
       if(cached&&cached.configured){
         syncRole=cached;
-        appReadOnly=!cached.isPrimary;
+        appReadOnly=!(cached.isPrimary||cached.isManager);
         document.body.classList.toggle("app-read-only",appReadOnly);
         return syncRole;
       }
@@ -2927,22 +2937,29 @@ async function syncAdoptAuthoritativeSnapshot(force=false){
   }
   const snap=await syncFetchAuthoritativeSnapshot();
   if(!force && snap.generation<=currentGen)return {changed:false,generation:snap.generation,count:data.length};
+  // Camp manager: lay its requests still waiting for approval over the server copy, so its own
+  // additions, edits and deletions keep showing until the main account decides.
+  let overlay=null,managerSig=null;
+  if(syncRole.isManager){const m=await syncFetch("/manager/requests",{method:"GET"});overlay=m.overlay||[];managerSig=m.sig||"";try{window.mooodManagerRequests?.(m)}catch(_){}}
   // B1: A valid HTTP response may still represent a bad authoritative generation.
   // Never silently replace a substantially larger local snapshot with a smaller one.
   const oldIds=new Set(data.map(r=>r.__syncId).filter(Boolean));
   const newIds=new Set(snap.records.map(r=>r.recordId));
+  if(overlay)for(const o of overlay)newIds.add(o.recordId);
   const missing=[...oldIds].filter(id=>String(id).startsWith("r-")&&!newIds.has(id));
   if(missing.length){
     // Verify every omission against an actual server-side tombstone before accepting a smaller snapshot.
     const deleted=await syncFetch("/sync/deleted-status",{method:"POST",body:JSON.stringify({recordIds:missing})});
     const confirmed=new Set(deleted.deletedIds||[]);
     const unexplained=missing.filter(id=>!confirmed.has(id));
-    if(unexplained.length){
+    // A manager's addition that was not approved never reached the server: it may go.
+    if(unexplained.length&&!(overlay&&unexplained.length<=30)){
       console.error("B1: authoritative snapshot omits live family records",unexplained.length);
       throw Error(`حماية البيانات: نسخة السحابة لا تحتوي ${unexplained.length} سجل أسرة دون حذف موثق؛ تم إيقاف الاستبدال`);
     }
   }
-  const next=snap.records.map((x,i)=>{const r=structuredClone(x.data||{});r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);r["#"]=String(i+1);return r;});
+  let next=snap.records.map((x,i)=>{const r=structuredClone(x.data||{});r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);r["#"]=String(i+1);return r;});
+  if(overlay&&overlay.length){const at=new Map(next.map((r,i)=>[r.__syncId,i]));const drop=new Set();for(const o of overlay){const i=at.get(o.recordId);if(o.operation==="delete"){if(i!==undefined)drop.add(o.recordId)}else if(o.data){const r=structuredClone(o.data);r.__syncId=o.recordId;r.__syncVersion=i!==undefined?next[i].__syncVersion:0;if(i!==undefined)next[i]=r;else{at.set(o.recordId,next.length);next.push(r)}}}if(drop.size)next=next.filter(r=>!drop.has(r.__syncId));next.forEach((r,i)=>r["#"]=String(i+1));}
   // Persist the complete authoritative snapshot BEFORE replacing the live UI data.
   // This is the offline source of truth for display devices.
   const cache={generation:Number(snap.generation||0),records:structuredClone(next),savedAt:Date.now()};
@@ -2953,10 +2970,12 @@ async function syncAdoptAuthoritativeSnapshot(force=false){
   syncSaveShadow(data);
   syncSavePending([]);
   localStorage.setItem(AUTH_GEN_KEY,String(snap.generation));
-  localStorage.setItem(SYNC_CURSOR_KEY,String(Number(__syncHealthCache?.latestSeq||0)));
-  syncCursor=Number(__syncHealthCache?.latestSeq||0);
+  // The health answer is kept on window: the old name lives inside another block and could not be read here,
+  // which stopped every display refresh before it was recorded (so the next check downloaded everything again).
+  localStorage.setItem(SYNC_CURSOR_KEY,String(Number(window.__mooodHealth?.latestSeq||0)));
+  syncCursor=Number(window.__mooodHealth?.latestSeq||0);
   rebuildFilters();renderAll();
-  return {changed:true,generation:snap.generation,count:data.length};
+  return {changed:true,generation:snap.generation,count:data.length,managerSig};
 }
 function syncLoadOfflineAuthoritativeCache(){
   try{
@@ -3207,6 +3226,7 @@ async function syncOnlineReconcile(reason="auto"){
     if(syncRole.isPrimary){
       let pulseP=null;
       try{pulseP=await syncFetch("/sync/pulse",{method:"GET"});}catch(e){pulseP=null;}
+      try{if(pulseP&&pulseP.approvalsPending!=null)window.mooodApprovalsBadge?.(Number(pulseP.approvalsPending)||0)}catch(_){}
       /* لا يُرسل أي تقرير مقارنة إلا لعامل آمن (safeReconcile) — حماية من تشغيل تطبيق جديد مع Worker قديم */
       if(pulseP?.safeReconcile===true)await syncPrimaryReconcileOnce();
       syncLoadShadow();syncRebuildPending();
@@ -3218,7 +3238,7 @@ async function syncOnlineReconcile(reason="auto"){
       syncSaveVersions();
       if(pushed && pushed.total>0 && pushed.remaining===0){
         try{
-          const h=await syncFetch("/health",{method:"GET"});__syncHealthCache=h;__syncHealthAt=Date.now();
+          const h=await syncFetch("/health",{method:"GET"});window.__mooodHealth=h;
           /* لا نعلّم تعديلاً أُضيف أثناء الرفع كأنه مرفوع، ولا نتجاوز تغييرات أجهزة أخرى (يُفحص رقم النسخ في الجلب). */
           if(!syncLoadPending().length&&!syncBuildChanges().length)syncSaveShadow(data);
         }catch(e){console.warn("D3 health refresh failed",e);}
@@ -3253,6 +3273,12 @@ async function syncOnlineReconcile(reason="auto"){
       syncInitialized=true;
       return;
     }
+    // Camp manager: its edits go up as requests for approval (the server holds them), then the device
+    // follows the server copy with its own held requests laid over it.
+    if(syncRole.isManager){
+      try{syncLoadShadow();syncRebuildPending();await syncPush({pendingRebuilt:true});}
+      catch(e){console.warn("manager upload held locally",e);}
+    }
     // Secondary/display: never push. A lightweight pulse checks the authoritative generation
     // every cycle so display devices can follow the primary device without repeatedly reading
     // the full role payload. Full data is downloaded only when the generation changes.
@@ -3286,9 +3312,12 @@ async function syncOnlineReconcile(reason="auto"){
     const seen=Number(localStorage.getItem(AUTH_GEN_KEY)||0);
     const serverGen=Number(pulse.authoritativeGeneration||0);
     if(!pulse.authoritativeReady){return;}
-    if(!syncInitialized || serverGen!==seen || permissionsChanged){
+    let managerChanged=false;
+    if(syncRole.isManager){const sig=String(pulse.managerState||"");managerChanged=sig!==localStorage.getItem(MANAGER_SIG_KEY);if(syncLoadPending().length||syncBuildChanges().length){syncInitialized=true;return;}}
+    if(!syncInitialized || serverGen!==seen || permissionsChanged || managerChanged){
       const snap=await syncAdoptAuthoritativeSnapshot(true);
-      if(snap.changed){
+      if(syncRole.isManager&&snap.managerSig!=null)localStorage.setItem(MANAGER_SIG_KEY,String(pulse.managerState||snap.managerSig||""));
+      if(snap.changed&&!syncRole.isManager){
         const lastNotice=Number(localStorage.getItem(AUTH_NOTICE_GEN_KEY)||0);
         if(snap.generation!==lastNotice){
           localStorage.setItem(AUTH_NOTICE_GEN_KEY,String(snap.generation));
@@ -3807,7 +3836,7 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
     const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
     try{
       let h=__syncHealthCache;
-      if(!h || (Date.now()-__syncHealthAt)>30000 || showToast){h=await syncFetch("/health",{method:"GET"});__syncHealthCache=h;__syncHealthAt=Date.now();}
+      if(!h || (Date.now()-__syncHealthAt)>30000 || showToast){h=await syncFetch("/health",{method:"GET"});__syncHealthCache=h;__syncHealthAt=Date.now();window.__mooodHealth=h;}
       set("syncStatusValue","متصل ✓");set("syncStatusSub",new Date(h.time||Date.now()).toLocaleString('ar-EG-u-nu-latn'));set("syncCloudRecords",Number(h.records||0).toLocaleString('ar-EG-u-nu-latn'));set("syncCloudFamilies",familyMap().size.toLocaleString('ar-EG-u-nu-latn'));set("syncLatestSeq",Number(h.latestSeq||0).toLocaleString('ar-EG-u-nu-latn'));
       const changes=syncBuildChanges().length;set("syncPending",String(changes));set("syncLastText",`آخر فحص: ${new Date().toLocaleTimeString('ar-EG-u-nu-latn')}`);set("dashCloudStatus","متصل ✓");set("dashCloudMeta",`${Number(h.records||0).toLocaleString('ar-EG-u-nu-latn')} سجل على السحابة`);
       if(showToast)toast("السحابة متصلة والبيانات متاحة");return h;
@@ -4270,14 +4299,14 @@ function loginSuccessShow(name,isAdmin){
     const el=document.createElement("div");el.id="moLoginOk";el.setAttribute("role","status");el.setAttribute("aria-live","polite");
     el.innerHTML='<div class="ok-wrap"><div class="ok-ring"><svg viewBox="0 0 112 112" aria-hidden="true"><circle class="bg" cx="56" cy="56" r="48"/><circle class="c" cx="56" cy="56" r="48"/><path class="k" d="M36 57l13 13 27-28"/></svg></div><div class="t1">تم تسجيل الدخول بنجاح</div><div class="t2"></div><div class="t3"><i></i><span></span></div><div class="bar"><b></b></div><div class="t4">جارٍ تجهيز البيانات...</div></div>';
     el.querySelector(".t2").textContent="أهلاً "+String(name||"").trim();
-    const r=el.querySelector(".t3");r.classList.toggle("admin",!!isAdmin);r.querySelector("span").textContent=isAdmin?"الحساب الرئيسي · إدارة كاملة":"حساب عرض · اطّلاع فقط";
+    const r=el.querySelector(".t3");r.classList.toggle("admin",!!isAdmin);r.querySelector("span").textContent=isAdmin==="manager"?"مدير المخيم · التعديل بموافقة الإدارة":isAdmin?"الحساب الرئيسي · إدارة كاملة":"حساب عرض · اطّلاع فقط";
     document.body.appendChild(el);
     el.dataset.start=String(Date.now());
     return el;
   }catch(_){return null}
 }
 function loginSuccessRole(el,isAdmin){
-  try{if(!el)return;const r=el.querySelector(".t3");r.classList.toggle("admin",!!isAdmin);r.querySelector("span").textContent=isAdmin?"الحساب الرئيسي · إدارة كاملة":"حساب عرض · اطّلاع فقط"}catch(_){}
+  try{if(!el)return;const r=el.querySelector(".t3");r.classList.toggle("admin",!!isAdmin);r.querySelector("span").textContent=isAdmin==="manager"?"مدير المخيم · التعديل بموافقة الإدارة":isAdmin?"الحساب الرئيسي · إدارة كاملة":"حساب عرض · اطّلاع فقط"}catch(_){}
 }
 function loginSuccessDone(el,now){
   if(!el||!el.isConnected||el.dataset.closing)return;
