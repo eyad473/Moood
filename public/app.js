@@ -3058,6 +3058,20 @@ async function syncPrimaryReconcileOnce(){
 }
 /* V72: الجهاز الرئيسي يسحب السجلات النشطة الموجودة في الخادم وغير الموجودة محلياً (إضافة فقط، لا استبدال ولا حذف). */
 let __primaryPullSig="";
+/* Repair, on the main account's device: a record kept here without a field the server copy has
+   (a trimmed copy left from a display account on this device) gets that field back from the server.
+   Only missing fields are filled, in the data and in its last-sent copy alike, so nothing is sent. */
+const LOCAL_FILL_KEY="aboreiban_local_fill_v1";
+async function syncPrimaryFillTrimmed(){
+  if(!syncRole.isPrimary||localStorage.getItem(LOCAL_FILL_KEY))return 0;
+  const snap=await syncFetchAuthoritativeSnapshot();
+  const srv=new Map(snap.records.map(x=>[x.recordId,x.data||{}]));
+  const fill=r=>{const d=srv.get(r?.__syncId);if(!d)return 0;let n=0;for(const [k,v] of Object.entries(d)){if(k==="#"||k.startsWith("__"))continue;if(!Object.prototype.hasOwnProperty.call(r,k)&&v!==null&&v!==undefined&&String(v).trim()!==""){r[k]=v;n++}}return n};
+  let fixed=0;for(const r of data)if(fill(r))fixed++;
+  if(fixed){const sh=structuredClone(syncShadow||[]);for(const r of sh)fill(r);syncShadow=sh;localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(sh));localStorage.setItem(STORAGE_KEY,JSON.stringify(data));rebuildFilters();renderAll();toast(`تم إكمال ${fixed} سجل كانت ناقصة على هذا الجهاز من النسخة الكاملة على السحابة`)}
+  localStorage.setItem(LOCAL_FILL_KEY,String(Date.now()));
+  return fixed;
+}
 async function syncPrimaryPullMissing(pulse,opts={}){
   if(!syncRole.isPrimary)return {added:0};
   const r=await syncPrimaryPullMissingRun(pulse,opts);window.__mooodDataFresh=true;return r;
@@ -3294,6 +3308,7 @@ async function syncOnlineReconcile(reason="auto"){
       let pullResult=null,pullError=null;
       if(pulseP?.ok){
         try{
+          try{await syncPrimaryFillTrimmed()}catch(e){console.warn("local fill",e)}
           pullResult=await syncPrimaryPullMissing(pulseP);
           if(pullResult.added>0)toast(`تم جلب ${pullResult.added} سجل جديد من السحابة`);
           else if(pullResult.updated>0)toast(`تم تحديث ${pullResult.updated} سجل بأحدث نسخة من السحابة`);
