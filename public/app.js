@@ -2486,9 +2486,12 @@ async function displayLoginSubmit(e){
     displaySessionSave({token:b.token,expiresAt:b.expiresAt,displayName:b.displayName,username:b.username,role:b.role||"display",permissions:b.permissions||displayPermissions});
     displayPermissions=b.permissions||displayPermissions;
     document.getElementById("displayLoginPassword").value="";
+    const okLayer=loginSuccessShow(b.displayName||b.username||u,b.role==="admin");
+    try{const cl=document.getElementById("mobileDrawerClose");if(cl&&document.getElementById("mobileDrawerBackdrop")?.classList.contains("open"))cl.click();document.getElementById("mobileDrawerBackdrop")?.classList.remove("open")}catch(_){}
     await fetchSyncRole(true);
-    const okLayer=loginSuccessShow(b.displayName||b.username||u,(b.role==="admin")||!!(syncRole&&syncRole.isAdmin));
+    loginSuccessRole(okLayer,(b.role==="admin")||!!(syncRole&&syncRole.isAdmin));
     displayHideLogin();
+    try{window.scrollTo(0,0)}catch(_){}
     await startProtectedApp();
     applyDisplayPermissions();
     loginSuccessDone(okLayer);
@@ -4273,13 +4276,19 @@ function loginSuccessShow(name,isAdmin){
     return el;
   }catch(_){return null}
 }
+function loginSuccessRole(el,isAdmin){
+  try{if(!el)return;const r=el.querySelector(".t3");r.classList.toggle("admin",!!isAdmin);r.querySelector("span").textContent=isAdmin?"الحساب الرئيسي · إدارة كاملة":"حساب عرض · اطّلاع فقط"}catch(_){}
+}
 function loginSuccessDone(el,now){
-  if(!el||!el.isConnected)return;
-  const wait=now?0:Math.max(0,1700-(Date.now()-Number(el.dataset.start||0)));
-  setTimeout(()=>{el.classList.add("out");setTimeout(()=>el.remove(),480)},wait);
+  if(!el||!el.isConnected||el.dataset.closing)return;
+  el.dataset.closing="1";
+  // Stay long enough to be read (about 3 seconds in all), even when the app opens faster.
+  const wait=now?0:Math.max(0,3000-(Date.now()-Number(el.dataset.start||0)));
+  setTimeout(()=>{const t=el.querySelector(".t4");if(t&&!now)t.textContent="تم تجهيز البيانات";el.classList.add("ready")},Math.max(0,wait-700));
+  setTimeout(()=>{el.classList.add("out");setTimeout(()=>el.remove(),650)},wait);
 }
 // Safety: never leave the success layer on screen.
-setInterval(()=>{const el=document.getElementById("moLoginOk");if(el&&Date.now()-Number(el.dataset.start||0)>9000)loginSuccessDone(el,true)},3000);
+setInterval(()=>{const el=document.getElementById("moLoginOk");if(el&&Date.now()-Number(el.dataset.start||0)>12000){delete el.dataset.closing;loginSuccessDone(el,true)}},3000);
 function loginUiError(message){
   const er=document.getElementById("displayLoginError"); if(!er)return;
   er.textContent=message||""; er.classList.toggle("show",!!message);

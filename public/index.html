@@ -490,7 +490,8 @@ html body #toast,html body #toast.show{pointer-events:none!important}
 </style>
 <style id="mo-login-ok">
 #moLoginOk{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 80% at 50% 0%,#12336b 0%,#0a1c3d 45%,#050f22 100%);color:#fff;text-align:center;font-family:inherit;animation:moOkIn .28s ease both}
-#moLoginOk.out{animation:moOkOut .45s ease forwards}
+#moLoginOk.out{animation:moOkOut .6s ease forwards}
+#moLoginOk.ready .bar b{width:100%;animation:none;transform:none;transition:width .5s ease}#moLoginOk .t4{transition:color .3s}#moLoginOk.ready .t4{color:#a7f3d0}
 #moLoginOk .ok-wrap{display:grid;justify-items:center;gap:6px;max-width:360px}
 #moLoginOk .ok-ring{position:relative;width:112px;height:112px;margin-bottom:12px}
 #moLoginOk .ok-ring:before{content:"";position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,rgba(34,197,94,.35),transparent 65%);animation:moOkGlow 1.6s ease-out .35s both}
@@ -749,7 +750,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 
 .display-login-overlay{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;background:#07111f}
 .display-login-overlay:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 15% 20%,rgba(37,99,235,.18),transparent 34%),radial-gradient(circle at 85% 80%,rgba(14,165,233,.11),transparent 32%),linear-gradient(135deg,#07111f 0%,#0b1627 52%,#07101c 100%);pointer-events:none}
-.display-login-overlay[hidden]{display:none}.display-auth-locked{overflow:hidden!important}.display-auth-locked> :not(#displayLoginOverlay):not(#abu-startup){display:none!important}
+.display-login-overlay[hidden]{display:none}.display-auth-locked{overflow:hidden!important}.display-auth-locked> :not(#displayLoginOverlay):not(#abu-startup):not(#moLoginOk){display:none!important}
 .display-login-shell{position:relative;z-index:1;width:min(440px,100%);margin:auto}
 .display-login-box{position:relative;width:100%;box-sizing:border-box;padding:30px;border:1px solid rgba(255,255,255,.10);border-radius:28px;background:rgba(255,255,255,.97);box-shadow:0 30px 90px rgba(0,0,0,.42);text-align:right;direction:rtl;animation:displayLoginIn .38s cubic-bezier(.2,.8,.2,1)}
 .display-login-brand{display:flex;align-items:center;gap:13px;margin-bottom:18px}.display-login-mark{width:56px;height:56px;flex:0 0 56px;border-radius:17px;background:linear-gradient(145deg,#172b46,#0d1a2c);color:#fff;display:grid;place-items:center;box-shadow:0 12px 25px rgba(15,23,42,.18)}.display-login-mark svg{width:28px;height:28px}
@@ -2564,7 +2565,7 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=85"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=85"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=86"></script>
-<script src="./app.js?v=155"></script>
+<script src="./app.js?v=156"></script>
 <script src="./scripts/smart-match.js?v=3"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
