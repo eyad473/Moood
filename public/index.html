@@ -79,6 +79,28 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 @media(max-height:620px){.su-tip{display:none}.su-logo,.su-tilt,.su-ring{width:120px;height:120px}.abu-startup-logo{width:86px;height:86px;border-radius:22px}}
 @media(prefers-reduced-motion:reduce){#abu-startup *,#abu-startup{animation:none!important;transition:none!important}}
 </style>
+<style id="mo-entry-splash">
+/* هوية موحّدة لشاشة البداية وشاشة الدخول: كحلي هادئ، شعار المخيم، شريط تقدّم واحد */
+#abu-startup{background:radial-gradient(110% 70% at 50% 0%,#123462 0%,#0a1f3f 46%,#06142b 100%)!important}
+#abu-startup .su-bg i{opacity:.22!important}
+#abu-startup .su-bg i:nth-child(1){background:#1e5fd8!important}
+#abu-startup .su-bg i:nth-child(2){background:#0d9488!important;opacity:.16!important}
+#abu-startup .su-bg i:nth-child(3){display:none!important}
+#abu-startup .su-bg b{background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px)!important;background-size:28px 28px!important}
+#abu-startup .su-ring,#abu-startup .su-orbit,#abu-startup .su-steps,#abu-startup #su-pct,#abu-startup .su-tip{display:none!important}
+#abu-startup .su-logo,#abu-startup .su-tilt{width:128px!important;height:128px!important;transform:none!important}
+#abu-startup .su-logo{margin-bottom:20px!important}
+#abu-startup .su-glow{width:150px!important;height:150px!important;border-radius:50%!important;background:radial-gradient(circle,rgba(56,189,248,.28),transparent 70%)!important}
+#abu-startup .abu-startup-logo{width:108px!important;height:108px!important;border-radius:30px!important;box-shadow:0 22px 50px rgba(0,0,0,.45),0 0 0 6px rgba(255,255,255,.06)!important}
+#abu-startup .abu-startup-title{font-size:1.75rem!important;font-weight:800!important}
+#abu-startup .su-sub{color:#9fb4d4!important}
+#abu-startup .su-meter{max-width:240px!important;margin-top:30px!important}
+#abu-startup .su-meter-head{justify-content:center!important;margin-bottom:12px!important}
+#abu-startup #abu-startup-state{text-align:center!important;color:#c9d6ea!important;font-weight:500!important;font-size:.85rem}
+#abu-startup .abu-startup-progress{height:4px!important;background:rgba(255,255,255,.1)!important;box-shadow:none!important}
+#abu-startup .abu-startup-progress span{background:linear-gradient(270deg,#4ade80,#38bdf8)!important;box-shadow:0 0 12px rgba(56,189,248,.45)!important}
+#abu-startup .su-foot{color:#6f84a6!important}
+</style>
 <link href="./manifest.webmanifest" rel="manifest"/>
 <meta content="yes" name="apple-mobile-web-app-capable"/>
 <meta content="black-translucent" name="apple-mobile-web-app-status-bar-style"/>
@@ -718,6 +740,26 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 @media(max-width:520px){.display-login-overlay{padding:12px}.display-login-box{padding:23px 19px;border-radius:22px}.display-login-box h1{font-size:20px}.display-login-mark{width:50px;height:50px;flex-basis:50px}.display-login-input-wrap input{height:48px}}
 @media(orientation:landscape) and (max-height:560px){.display-login-overlay{align-items:flex-start}.display-login-shell{padding:10px 0}.display-login-box{padding:18px 22px}.display-login-brand{margin-bottom:10px}.display-login-box .login-subtitle{margin-bottom:12px}.display-login-form{gap:9px}.display-login-status{margin-top:9px}.display-login-rights{margin-top:9px}}
 @media(prefers-reduced-motion:reduce){.display-login-box,.display-login-error,.display-login-welcome{animation:none}.display-login-spinner{animation-duration:1.4s}}
+/* شاشة الدخول بنفس هوية شاشة البداية */
+#displayLoginOverlay{background:radial-gradient(110% 70% at 50% 0%,#123462 0%,#0a1f3f 46%,#06142b 100%)}
+#displayLoginOverlay:before{background:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px) 0 0/28px 28px!important;opacity:1;-webkit-mask-image:radial-gradient(75% 55% at 50% 30%,#000,transparent);mask-image:radial-gradient(75% 55% at 50% 30%,#000,transparent)}
+#displayLoginOverlay .display-login-shell{width:min(420px,100%)}
+#displayLoginOverlay .mo-entry-brand{display:grid;justify-items:center;text-align:center;gap:4px;margin:0 0 22px;color:#fff}
+#displayLoginOverlay .mo-entry-brand img{width:84px;height:84px;border-radius:24px;background:#fff;object-fit:cover;box-shadow:0 18px 40px rgba(0,0,0,.4),0 0 0 6px rgba(255,255,255,.06);margin-bottom:10px}
+#displayLoginOverlay .mo-entry-brand b{font-size:24px;font-weight:800;line-height:1.35}
+#displayLoginOverlay .mo-entry-brand small{font-size:13.5px;color:#9fb4d4}
+#displayLoginOverlay .display-login-box{padding:26px 24px 22px;border-radius:24px;background:#fff;box-shadow:0 30px 80px rgba(2,8,23,.55)}
+#displayLoginOverlay .display-login-box h1{font-size:20px;font-weight:800;margin:0 0 4px;text-align:center}
+#displayLoginOverlay .display-login-box .login-subtitle{text-align:center;margin:0 0 20px;font-size:13px}
+#displayLoginOverlay .display-login-field label{font-size:13px}
+#displayLoginOverlay .display-login-input-wrap input{height:52px;font-size:15px;border-radius:14px}
+#displayLoginOverlay .display-login-input-wrap input:focus{border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.14);background:#fff}
+#displayLoginOverlay .display-login-submit{height:52px;font-size:15.5px;background:linear-gradient(135deg,#1d4ed8,#1e3a8a);box-shadow:0 12px 26px -10px rgba(29,78,216,.8)}
+#displayLoginOverlay .display-login-status{font-size:12px;margin-top:14px}
+#displayLoginOverlay .mo-entry-hint{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#f1f5f9;color:#475569;font-size:12px;line-height:1.8;text-align:center}
+#displayLoginOverlay .display-login-rights{margin-top:18px;text-align:center;color:#7d90ad;font-size:12px}#displayLoginOverlay .display-login-rights b{color:#c9d6ea}
+@media(max-width:520px){#displayLoginOverlay .mo-entry-brand img{width:76px;height:76px}#displayLoginOverlay .mo-entry-brand b{font-size:22px}#displayLoginOverlay .display-login-box{padding:22px 18px 18px}}
+
 .display-accounts-list{display:grid;gap:9px;margin-top:10px}.display-account-row{border:1px solid var(--line);border-radius:13px;padding:11px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.display-account-row.disabled{opacity:.65;background:#f8fafc}.display-account-main b{display:block}.display-account-main small{color:var(--muted)}.display-account-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.display-account-actions .btn{font-size:11px;padding:7px 9px}.display-welcome{position:fixed;z-index:99998;left:50%;top:50%;transform:translate(-50%,-50%);background:#111827;color:#fff;padding:24px 30px;border-radius:20px;text-align:center;box-shadow:0 25px 80px #0006;min-width:min(360px,calc(100vw - 40px));animation:displayWelcomeIn .35s ease}.display-welcome b{font-size:21px;display:block;margin-top:5px}.display-welcome small{display:block;color:#cbd5e1;margin-top:8px}@keyframes displayWelcomeIn{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 
 .dist-workflow-pill{display:inline-block;padding:5px 8px;border-radius:999px;font-size:10px;font-weight:800;line-height:1.6;white-space:normal}.dist-workflow-pill.done{background:#dcfce7;color:#166534}.dist-workflow-pill.legacy{background:#f1f5f9;color:#475569}.dist-workflow-date{display:block;color:#64748b;font-size:10px;margin-top:4px}
@@ -2376,16 +2418,10 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 </div>
 <div class="display-login-overlay" id="displayLoginOverlay" hidden>
   <div class="display-login-shell">
+    <div class="mo-entry-brand"><img src="./assets/camp-logo.webp" width="84" height="84" alt="شعار مخيم أبو عريبان"><b>مخيم أبو عريبان</b><small>إدارة شؤون المخيم والأسر</small></div>
     <div class="display-login-box" role="dialog" aria-labelledby="displayLoginTitle" aria-describedby="displayLoginDescription">
-      <div class="display-login-brand">
-        <div class="display-login-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <rect x="3.5" y="4.5" width="17" height="12" rx="2.5"></rect><path d="M8 20h8M12 16.5V20"></path><path d="M17.2 8.5a2.6 2.6 0 0 0-2.7-1.9 2.7 2.7 0 0 0-2.7 2.7c0 1.8 1.5 2.3 2.7 2.8.9.4 1.6.8 1.6 1.7 0 1-.8 1.8-1.8 1.8a2.5 2.5 0 0 1-2.4-1.7"></path>
-          </svg>
-        </div>
-        <div><div class="display-login-kicker">SECURE DISPLAY ACCESS</div><h1 id="displayLoginTitle">تسجيل الدخول</h1></div>
-      </div>
-      <p class="login-subtitle" id="displayLoginDescription">إدارة مخيم أبو عريبان<br>الحساب الرئيسي: تحكم كامل من أي جهاز (يُحفظ الدخول على الجهاز). حساب العرض: اطّلاع فقط.</p>
+      <h1 id="displayLoginTitle">تسجيل الدخول</h1>
+      <p class="login-subtitle" id="displayLoginDescription">أدخل اسم المستخدم وكلمة المرور للمتابعة</p>
       <form id="displayLoginForm" class="display-login-form" novalidate>
         <div class="display-login-field"><label for="displayLoginUsername">اسم المستخدم</label><div class="display-login-input-wrap">
           <span class="display-login-input-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"></circle><path d="M5.5 19c.8-3 3-4.7 6.5-4.7s5.7 1.7 6.5 4.7"></path></svg></span>
@@ -2402,8 +2438,9 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
         <div class="display-login-error" id="displayLoginError" role="alert" aria-live="polite"></div>
       </form>
       <div class="display-login-status" id="displayLoginStatus" aria-live="polite"><span class="display-login-status-dot"></span><span class="display-login-status-text">جارٍ فحص الاتصال...</span></div>
-      <div class="display-login-rights">تطوير: <b>أبو عمر البيك</b></div>
+      <p class="mo-entry-hint">الحساب الرئيسي للإدارة الكاملة من أي جهاز، وحساب العرض للاطّلاع فقط.</p>
     </div>
+    <div class="display-login-rights">تطوير: <b>أبو عمر البيك</b></div>
   </div>
 </div></div>
 <div class="lock-overlay" id="lockOverlay">
