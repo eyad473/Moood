@@ -2487,13 +2487,17 @@ async function displayLoginSubmit(e){
     displayPermissions=b.permissions||displayPermissions;
     document.getElementById("displayLoginPassword").value="";
     await fetchSyncRole(true);
+    const okLayer=loginSuccessShow(b.displayName||b.username||u,(b.role==="admin")||!!(syncRole&&syncRole.isAdmin));
     displayHideLogin();
     await startProtectedApp();
     applyDisplayPermissions();
+    loginSuccessDone(okLayer);
     try{await syncOnlineReconcile("manual")}catch(syncErr){toast("تم تسجيل الدخول، وتعذر تحديث البيانات الآن — سيتم استخدام آخر بيانات محفوظة")}
   }catch(e){
     document.getElementById("displayLoginPassword").value="";
+    loginSuccessDone(document.getElementById("moLoginOk"),true);
     loginUiError(translateLoginError(e));
+    try{const bx=document.querySelector("#displayLoginOverlay .display-login-box");if(bx){bx.classList.remove("mo-shake");void bx.offsetWidth;bx.classList.add("mo-shake");setTimeout(()=>bx.classList.remove("mo-shake"),500)}}catch(_){}
     document.getElementById("displayLoginPassword")?.focus();
   }finally{loginUiLoading(false)}
 }
@@ -4257,6 +4261,25 @@ function startProtectedApp(){
   })();
   return protectedAppReady;
 }
+function loginSuccessShow(name,isAdmin){
+  try{
+    document.getElementById("moLoginOk")?.remove();
+    const el=document.createElement("div");el.id="moLoginOk";el.setAttribute("role","status");el.setAttribute("aria-live","polite");
+    el.innerHTML='<div class="ok-wrap"><div class="ok-ring"><svg viewBox="0 0 112 112" aria-hidden="true"><circle class="bg" cx="56" cy="56" r="48"/><circle class="c" cx="56" cy="56" r="48"/><path class="k" d="M36 57l13 13 27-28"/></svg></div><div class="t1">تم تسجيل الدخول بنجاح</div><div class="t2"></div><div class="t3"><i></i><span></span></div><div class="bar"><b></b></div><div class="t4">جارٍ تجهيز البيانات...</div></div>';
+    el.querySelector(".t2").textContent="أهلاً "+String(name||"").trim();
+    const r=el.querySelector(".t3");r.classList.toggle("admin",!!isAdmin);r.querySelector("span").textContent=isAdmin?"الحساب الرئيسي · إدارة كاملة":"حساب عرض · اطّلاع فقط";
+    document.body.appendChild(el);
+    el.dataset.start=String(Date.now());
+    return el;
+  }catch(_){return null}
+}
+function loginSuccessDone(el,now){
+  if(!el||!el.isConnected)return;
+  const wait=now?0:Math.max(0,1700-(Date.now()-Number(el.dataset.start||0)));
+  setTimeout(()=>{el.classList.add("out");setTimeout(()=>el.remove(),480)},wait);
+}
+// Safety: never leave the success layer on screen.
+setInterval(()=>{const el=document.getElementById("moLoginOk");if(el&&Date.now()-Number(el.dataset.start||0)>9000)loginSuccessDone(el,true)},3000);
 function loginUiError(message){
   const er=document.getElementById("displayLoginError"); if(!er)return;
   er.textContent=message||""; er.classList.toggle("show",!!message);
