@@ -992,6 +992,16 @@ function familyHeadRecord(r){
   if(marked)return marked;
   if(sameName.length===1)return sameName[0];
   // لا نستخدم أول ابن أو أي سجل عشوائي لحقول رب الأسرة.
+  return headFallback(family,r?.["اسم رب الأسرة"]);
+}
+/* طباعة فقط: عند اختلاف كتابة اسم رب الأسرة بين الحقلين (مسافة أو حرف)، نعتمد السجل الوحيد
+   الموسوم «رب الأسرة» أو المطابق بعد حذف المسافات، ولا نخمّن إذا تعدد المرشحون. */
+function headFallback(people,familyName){
+  const list=people||[],tight=v=>familyPrintRoleNorm(v).replace(/ /g,"");
+  const loose=list.filter(x=>tight(x["اسم الفرد"])===tight(familyName));
+  if(loose.length===1)return loose[0];
+  const marked=list.filter(x=>familyPrintRoleNorm(x["صلة القرابة"])==="رب الاسره");
+  if(marked.length===1)return marked[0];
   return null;
 }
 
@@ -1402,8 +1412,7 @@ function verifiedPrintHead(people, familyName){
   const marked=candidates.find(p=>familyPrintRoleNorm(p["صلة القرابة"])==="رب الاسره");
   if(marked)return marked;
   if(candidates.length===1)return candidates[0];
-  // لا ننسب بيانات طفل لرب الأسرة اعتماداً على صلة القرابة وحدها.
-  return null;
+  return headFallback(people,familyName);
 }
 function personValue(p,key){
   if(!p)return "";
@@ -1415,6 +1424,7 @@ function personValue(p,key){
     orphan:"يتيم/منفصل عن ذويه؟", pregnant:"حامل؟", lactating:"مرضعة؟",
     notes:"ملاحظات الفرد"
   };
+  if(key==="age"){const a=ageOf(p);if(a!=null&&a!=="")return a}
   return p[map[key]] ?? "";
 }
 function familyPrintValue(row,people,key){
@@ -1467,7 +1477,7 @@ function familyPrintValue(row,people,key){
   if(key==="أرقام هويات أفراد الأسرة")
     return people.map(p=>p["رقم هوية الفرد"]).filter(Boolean).join(" | ");
   if(key==="أعمار أفراد الأسرة")
-    return people.map(p=>p["العمر التقريبي"]).filter(Boolean).join(" | ");
+    return people.map(p=>{const a=ageOf(p);return a!=null&&a!==""?a:p["العمر التقريبي"]}).filter(v=>v!=null&&v!=="").join(" | ");
   if(key==="صلات القرابة")
     return people.map(p=>p["صلة القرابة"]).filter(Boolean).join(" | ");
   if(key==="الحالات الصحية للأفراد")
@@ -2848,7 +2858,8 @@ async function syncPush({pendingRebuilt=false}={}){
       conflicts.push(...(r.conflicts||[]).filter(x=>!healed.has(x.recordId)));
       if(okIds.size||healed.size){
         pending=pending.filter(c=>!okIds.has(c.opId));
-        syncSavePending(pending);
+        /* القائمة الدائمة قد تحتوي تعديلات أُضيفت أثناء الرفع: نحذف منها المقبول فقط، ولا نستبدلها بنسخة قديمة. */
+        syncSavePending(syncLoadPending().filter(c=>!okIds.has(c.opId)));
       }
     }
     if(healed.size&&pending.some(c=>healed.has(c.recordId)))continue;
@@ -2859,9 +2870,9 @@ async function syncPush({pendingRebuilt=false}={}){
   }
   // Never rebuild the queue from an old shadow after accepted operations: that used to
   // recreate already-accepted changes and leave the main device showing false pending edits.
-  if(!pending.length){
+  /* لا نعتبر البيانات كلها مرفوعة إلا إذا لم يبقَ فعلاً أي فرق محلي (تعديل أثناء الرفع يبقى في القائمة). */
+  if(!pending.length&&!syncLoadPending().length&&!syncBuildChanges().length){
     syncSaveShadow(data);
-    syncSavePending([]);
     await syncFlushPending();
   }
   syncSaveVersions();
@@ -2970,9 +2981,20 @@ async function syncPrimaryPullMissing(pulse,opts={}){
   const local=data.filter(r=>String(r.__syncId||"").startsWith("r-")).length;
   const seen=Number(localStorage.getItem(AUTH_GEN_KEY)||0);
   const sig=serverGen+":"+serverCount+":"+local;
-  if(!opts.force){
+  const strandedCheck=!localStorage.getItem(SYNC_STRANDED_CHECK_KEY);
+  if(!opts.force&&!strandedCheck){
     if(serverGen===seen && !(serverCount>local))return {added:0,skipped:"nochange",serverGen,seen,serverCount,local};
     if(sig===__primaryPullSig)return {added:0,skipped:"samesig",serverCount,local};
+    /* فحص خفيف بأرقام النسخ فقط: نُنزّل السجلات كاملة فقط إذا كان عند هذا الجهاز سجل أقدم من السحابة أو ناقص. */
+    try{
+      const v=await syncFetch("/sync/versions",{method:"GET"});
+      if(v?.ok&&Array.isArray(v.versions)){
+        const lv=new Map(data.map(r=>[r.__syncId,Number(r.__syncVersion||0)]));
+        const gone=syncReadIdSet(SYNC_DEDUP_REMOVED_KEY),removed=syncDeletionProtectedIds();
+        const need=v.versions.some(([id,ver])=>lv.has(id)?Number(ver)>lv.get(id):!(gone.has(id)||removed.has(id)));
+        if(!need){__primaryPullSig=sig;localStorage.setItem(AUTH_GEN_KEY,String(Number(v.generation||serverGen)));return {added:0,skipped:"uptodate",serverGen,serverCount,local}}
+      }
+    }catch(e){/* خادم أقدم بلا هذا الفحص: نكمل بالطريقة الكاملة */}
   }
   const snap=await syncFetchAuthoritativeSnapshot(opts.onProgress);
   const have=new Set(data.map(r=>r.__syncId).filter(Boolean));
@@ -2990,7 +3012,53 @@ async function syncPrimaryPullMissing(pulse,opts={}){
     r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);
     data.push(r);have.add(x.recordId);acceptedCloudRows.push(structuredClone(r));added++;
   }
+  /* تحديث السجلات الموجودة التي صار لها نسخة أحدث في السحابة (من جهاز آخر أو من بوابة الأهالي).
+     لا يُلمس أي سجل فيه تعديل محلي لم يُرفع بعد: يبقى كما هو ويمر بمعالجة التعارض المعتادة. */
+  let updated=0,held=0;
+  {
+    const pend=new Set(syncLoadPending().map(c=>c.recordId));
+    const shadowIdx=new Map(syncShadow.map((r,i)=>[r.__syncId,i]));
+    const idx=new Map(data.map((r,i)=>[r.__syncId,i]));
+    const fresh=new Set(acceptedCloudRows.map(r=>r.__syncId));
+    for(const x of snap.records){
+      if(!x.recordId||fresh.has(x.recordId))continue;
+      const i=idx.get(x.recordId);if(i===undefined)continue;
+      const cur=data[i],sv=Number(x.version||0);
+      if(!(sv>Number(cur.__syncVersion||0)))continue;
+      if(!x.data||typeof x.data!=="object"||!Object.keys(x.data).length)continue;
+      const si=shadowIdx.get(x.recordId),base=si===undefined?null:syncShadow[si];
+      if(pend.has(x.recordId)||(base&&!syncSameRow(base,cur))){held++;continue}
+      const row=structuredClone(x.data);row.__syncId=x.recordId;row.__syncVersion=sv;row["#"]=cur["#"];
+      data[i]=row;
+      if(si===undefined){syncShadow.push(structuredClone(row));shadowIdx.set(x.recordId,syncShadow.length-1)}else syncShadow[si]=structuredClone(row);
+      updated++;
+    }
+    if(held)console.warn("Pull: newer cloud copies held back because of local unsent edits",held);
+    /* فحص لمرة واحدة: تعديل محلي بنفس رقم نسخة السحابة لكنه يختلف عنها = تعديل عُلّم خطأً كأنه مرفوع
+       (خلل سابق عند التعديل أثناء الرفع). نعيده لقائمة الرفع بجعل نسخة المقارنة هي نسخة السحابة. */
+    if(strandedCheck&&!opts.force){
+      let stranded=0;
+      for(const x of snap.records){
+        const i=idx.get(x.recordId);if(i===undefined||fresh.has(x.recordId)||pend.has(x.recordId))continue;
+        const cur=data[i],sv=Number(x.version||0);
+        if(!(sv>0)||Number(cur.__syncVersion||0)!==sv||!x.data)continue;
+        const server={...structuredClone(x.data),__syncId:x.recordId,__syncVersion:sv};
+        if(syncSameRow(server,cur))continue;
+        const si=shadowIdx.get(x.recordId);
+        if(si===undefined){syncShadow.push(server);shadowIdx.set(x.recordId,syncShadow.length-1)}else syncShadow[si]=server;
+        stranded++;
+      }
+      if(stranded){localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));syncRebuildPending();console.warn("Stranded local edits re-queued",stranded);toast(`تم العثور على ${stranded} تعديل محلي لم يُرفع سابقاً — سيُرفع الآن`)}
+      localStorage.setItem(SYNC_STRANDED_CHECK_KEY,String(Date.now()));
+    }
+  }
   __primaryPullSig=opts.force?serverGen+":"+snap.serverCount+":"+(local+added):sig;
+  if(updated>0&&!added){
+    renumber();
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+    localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));
+    rebuildFilters();renderAll();
+  }
   if(added>0){
     renumber();
     localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
@@ -3006,10 +3074,11 @@ async function syncPrimaryPullMissing(pulse,opts={}){
     rebuildFilters();renderAll();
   }
   localStorage.setItem(AUTH_GEN_KEY,String(snap.generation));
-  return {added,skippedDup,serverCount:snap.serverCount,local,serverGen};
+  return {added,updated,held,skippedDup,serverCount:snap.serverCount,local,serverGen};
 }
 /* تطبيق تعديلات طلبات الأسر المعتمدة على الجهاز الرئيسي (مزامنته العادية تضيف فقط ولا تحدّث).
    لا يُستبدل سجل فيه تعديل محلي غير مرفوع إلا بموافقة صريحة (overwrite). */
+const SYNC_STRANDED_CHECK_KEY="aboreiban_stranded_check_v1";
 const FAMILY_UPDATE_GEN_KEY="aboreiban_family_update_gen_v1";
 async function familyUpdatesMerge(requestId="",overwrite=false){
   const r=await syncFetch("/admin/family-updates?action=applied"+(requestId?"&id="+encodeURIComponent(requestId):""),{method:"GET"});
@@ -3112,8 +3181,8 @@ async function syncOnlineReconcile(reason="auto"){
       if(pushed && pushed.total>0 && pushed.remaining===0){
         try{
           const h=await syncFetch("/health",{method:"GET"});__syncHealthCache=h;__syncHealthAt=Date.now();
-          syncSaveShadow(data);syncSavePending([]);
-          localStorage.setItem(AUTH_GEN_KEY,String(Number(h.authoritativeGeneration||localStorage.getItem(AUTH_GEN_KEY)||0)));
+          /* لا نعلّم تعديلاً أُضيف أثناء الرفع كأنه مرفوع، ولا نتجاوز تغييرات أجهزة أخرى (يُفحص رقم النسخ في الجلب). */
+          if(!syncLoadPending().length&&!syncBuildChanges().length)syncSaveShadow(data);
         }catch(e){console.warn("D3 health refresh failed",e);}
       }
       let pullResult=null,pullError=null;
@@ -3121,6 +3190,7 @@ async function syncOnlineReconcile(reason="auto"){
         try{
           pullResult=await syncPrimaryPullMissing(pulseP);
           if(pullResult.added>0)toast(`تم جلب ${pullResult.added} سجل جديد من السحابة`);
+          else if(pullResult.updated>0)toast(`تم تحديث ${pullResult.updated} سجل بأحدث نسخة من السحابة`);
         }catch(e){pullError=e;console.warn("D3 safe pull-missing failed",e);}
       }
       const updateGen=String(pulseP?.authoritativeGeneration||"");

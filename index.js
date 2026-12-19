@@ -1210,6 +1210,16 @@ async function authoritativeSnapshot(request, env) {
   return json({ok:true,generation,records:rows,nextAfter,hasMore:rows.length===limit,recordCount:actualRecordCount,actualRecordCount,metaRecordCount:Number(await getMeta(env,"authoritative_record_count")||0)});
 }
 
+/* أرقام نسخ سجلات الأسر فقط (بدون أي بيانات شخصية): يقارن بها الجهاز الرئيسي نسخته المحلية،
+   فيعرف إن كان سجل عنده أقدم من السحابة دون تنزيل كل السجلات. قراءة فقط. */
+async function recordVersions(request, env) {
+  const auth = await requirePrimaryDevice(request, env);
+  if (!auth.ok) return json({ ok:false, error:auth.error, code:auth.code||"AUTH" }, auth.code === "READ_ONLY" ? 403 : 401);
+  const generation = Number(await getMeta(env,"authoritative_generation") || 0);
+  const all = (await cachedActiveRows(env, 'r')).rows;
+  return json({ ok:true, generation, versions: all.map(r => [String(r.record_id), Number(r.version)]) });
+}
+
 async function bootstrap(request, env) {
   const auth = await requirePrimaryDevice(request, env);
   if (!auth.ok) return json({ ok: false, error: auth.error, code: auth.code || "AUTH" }, auth.code === "READ_ONLY" ? 403 : 409);
@@ -3455,6 +3465,7 @@ export default {
       if (url.pathname === "/sync/primary-reconcile" && request.method === "POST") return await primaryReconcile(request, env);
       if (url.pathname === "/sync/admin/refresh-authoritative-meta" && request.method === "POST") return await refreshAuthoritativeMeta(request, env);
       if (url.pathname === "/sync/authoritative" && request.method === "GET") return await authoritativeSnapshot(request, env);
+      if (url.pathname === "/sync/versions" && request.method === "GET") return await recordVersions(request, env);
       if (url.pathname === "/sync/bootstrap" && request.method === "POST") return await bootstrap(request, env);
       if (env.ASSETS) return await env.ASSETS.fetch(request);
       return json({ ok: false, error: "واجهة التطبيق غير مفعلة: اربط Static Assets" }, 404);
