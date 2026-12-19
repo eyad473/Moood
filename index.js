@@ -743,6 +743,15 @@ async function push(request, env) {
     // means a distinct distribution; existing opId/version conflict checks remain.
     const nextVersion = current ? Number(current.version) + 1 : 1;
     const createdAt = now();
+    // A family record may only lose a filled field by having it cleared on purpose (set to empty).
+    // A copy sent without a field at all (a trimmed copy from a device that never held it, such as one
+    // whose ID numbers or phones were hidden) keeps the server's value for that field.
+    if (operation === "upsert" && recordId.startsWith("r-") && current && Number(current.deleted) === 0 && data && typeof data === "object") {
+      let prevData = null; try { prevData = JSON.parse(current.data_json || "null"); } catch { prevData = null; }
+      if (prevData && typeof prevData === "object") for (const [k, v] of Object.entries(prevData)) {
+        if (!Object.prototype.hasOwnProperty.call(data, k) && v !== null && v !== undefined && String(v).trim() !== "") data[k] = v;
+      }
+    }
     const dataJson = operation === "delete" ? null : JSON.stringify(data);
 
     statements.push(

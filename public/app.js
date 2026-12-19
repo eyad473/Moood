@@ -2486,6 +2486,31 @@ function mooodCanPrint(){try{if(currentAccountRole()==='admin')return true;retur
 window.mooodCanPrint=mooodCanPrint;
 function mooodPrintGate(){if(mooodCanPrint())return true;try{window.mooodNoPrint?.()}catch(e){}return false}
 function applyDisplayPermissions(){document.body.classList.toggle('mo-noprint',!mooodCanPrint());const role=currentAccountRole();document.body.dataset.accountRole=role;const views=new Set();document.querySelectorAll('[data-view],[data-drawer-view],[data-mobile-view]').forEach(el=>{if(el.classList.contains('view'))return;const v=el.dataset.view||el.dataset.drawerView||el.dataset.mobileView;if(!v)return;views.add(v);const ok=viewAllowed(v,role);el.style.display=ok?'':'none';el.toggleAttribute('data-perm-hidden',!ok)});document.querySelectorAll('[data-menu-action="campAnnouncements"]').forEach(el=>{el.style.display=role==='display'?'none':''});document.querySelectorAll('.nav-group,.drawer-group').forEach(g=>{const items=[...g.querySelectorAll('button')];const any=items.some(b=>b.style.display!=='none');g.style.display=any?'':'none'});const active=document.querySelector('.view.active');if(active&&!viewAllowed(active.id,role)){const first=['dashboard','familySearch','families','records','distributions','classified','sectors','campMap'].find(v=>viewAllowed(v,role));if(first){try{showView(first)}catch(e){}}}try{window.mooodRoleChanged?.(role)}catch(e){}}
+/* Whose families this device keeps. A display account or the camp manager keeps a partial or trimmed
+   copy (its residence scope, fields hidden from it, its held requests). When it signs out, or another
+   account signs in, that copy is removed from the device, and the next account starts from the
+   server's full copy: a partial copy never becomes the main account's data. */
+const DATA_OWNER_KEY="aboreiban_data_owner_v1";
+function dataOwnerOf(role,username){return (role==="admin"?"admin":role==="manager"?"manager":"display")+":"+String(username||"").toLowerCase()}
+function localCopyPartial(owner){
+  if(owner)return !owner.startsWith("admin:");
+  // devices from before this check: a display or manager copy is recognised by its stored server copy
+  let edits=0;try{edits=syncLoadPending().length+syncBuildChanges().length}catch(e){edits=1}
+  return !!localStorage.getItem(AUTH_SNAPSHOT_CACHE_KEY)&&!edits;
+}
+async function wipeLocalFamilyCopy(){
+  data=[];
+  try{localStorage.setItem(STORAGE_KEY,"[]")}catch(e){}
+  try{syncSaveShadow([])}catch(e){}
+  try{syncSavePending([])}catch(e){}
+  for(const k of [AUTH_GEN_KEY,AUTH_SNAPSHOT_CACHE_KEY,SYNC_CURSOR_KEY,DISPLAY_ADOPTED_PERMS_KEY,MANAGER_SIG_KEY,DISPLAY_PERMS_CACHE_KEY,AUTH_NOTICE_GEN_KEY])try{localStorage.removeItem(k)}catch(e){}
+  syncCursor=0;syncInitialized=false;
+  distributions=[];distShadow=[];distCursor=0;
+  try{distSave();localStorage.setItem(DIST_SHADOW_KEY,"[]");distSavePending([]);localStorage.setItem(DIST_CURSOR_KEY,"0")}catch(e){}
+  try{localStorage.removeItem(DATA_OWNER_KEY)}catch(e){}
+  try{viewCacheClear()}catch(e){}
+  try{renumber();rebuildFilters();renderAll()}catch(e){}
+}
 async function displayLoginSubmit(e){
   e.preventDefault();
   const u=document.getElementById("displayLoginUsername")?.value.trim()||"";
@@ -2498,6 +2523,15 @@ async function displayLoginSubmit(e){
     if(!r.ok||!b?.ok){const er=new Error(b?.error||"تعذر تسجيل الدخول");er.status=r.status;throw er}
     displaySessionSave({token:b.token,expiresAt:b.expiresAt,displayName:b.displayName,username:b.username,role:b.role||"display",permissions:b.permissions||displayPermissions});
     displayPermissions=b.permissions||displayPermissions;
+    {
+      const prevOwner=localStorage.getItem(DATA_OWNER_KEY)||"",newOwner=dataOwnerOf(b.role,b.username);
+      if(prevOwner!==newOwner&&localCopyPartial(prevOwner)){
+        await wipeLocalFamilyCopy();
+        // the main account takes the server's full copy before it can send anything
+        if(b.role==="admin"){syncRole={...syncRole,isPrimary:false,isManager:false};try{await syncAdoptAuthoritativeSnapshot(true)}catch(err){console.warn("fresh copy after account change",err)}}
+      }
+      try{localStorage.setItem(DATA_OWNER_KEY,newOwner)}catch(_){}
+    }
     document.getElementById("displayLoginPassword").value="";
     const okLayer=loginSuccessShow(b.displayName||b.username||u,b.role==="manager"?"manager":b.role==="admin");
     try{const cl=document.getElementById("mobileDrawerClose");if(cl&&document.getElementById("mobileDrawerBackdrop")?.classList.contains("open"))cl.click();document.getElementById("mobileDrawerBackdrop")?.classList.remove("open")}catch(_){}
@@ -2521,6 +2555,7 @@ async function displayAuthLogout(){
  document.getElementById("familyIntakeResults")?.replaceChildren();
  viewCacheClear();
   const tok=authSessionToken();
+  const wasPartial=localCopyPartial(localStorage.getItem(DATA_OWNER_KEY)||(currentAccountRole()==="admin"?"admin:":"display:"));
   try{if(tok)await fetch(SYNC_API_URL+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+tok,"X-Device-Id":syncDeviceId()},cache:"no-store"})}catch(_e){}
   displaySessionSave(null);
   try{localStorage.removeItem(SYNC_ROLE_CACHE_KEY)}catch(_e){}
@@ -2528,6 +2563,8 @@ async function displayAuthLogout(){
   appReadOnly=true;document.body.classList.add("app-read-only");document.body.classList.remove("app-manager");
   try{localStorage.removeItem(MANAGER_SIG_KEY)}catch(_e){}
   try{updateAdminAccountUI()}catch(_e){}
+  // a user's or the manager's copy of the families does not stay on the device after it signs out
+  if(wasPartial)await wipeLocalFamilyCopy();
   displayShowLogin("تم تسجيل الخروج");
 }
 window.displayAuthLogout=displayAuthLogout;
@@ -2766,6 +2803,7 @@ async function fetchSyncRole(force=false,_retry=0){
     if(!r.ok||body?.ok===false)throw Error(body?.error||"تعذر معرفة صلاحية الجهاز");
     if(!body.isPrimary && body.displayAuthRequired && !body.displayAuthenticated){displayShowLogin("تسجيل الدخول مطلوب للوصول إلى بيانات جهاز العرض.");throw Error("تسجيل الدخول مطلوب");}
     syncRole={configured:!!body.configured,isPrimary:!!body.isPrimary,isAdmin:!!body.isAdmin,adminConfigured:!!body.adminConfigured,adminUsername:body.displayUsername||"",deviceId:body.deviceId||syncDeviceId(),primaryDeviceId:body.primaryDeviceId||"",authoritativeReady:!!body.authoritativeReady,authoritativeGeneration:Number(body.authoritativeGeneration||0),displayPermissions:body.displayPermissions||null,displaySessionExpiresAt:Number(body.displaySessionExpiresAt||0),isManager:!!body.isManager,accountRole:String(body.accountRole||""),canPrint:body.canPrint===true};
+    try{if(!localStorage.getItem(DATA_OWNER_KEY)&&body.displayAuthenticated&&body.accountRole)localStorage.setItem(DATA_OWNER_KEY,dataOwnerOf(body.accountRole,body.displayUsername))}catch(_){}
     if(body.displayPermissions){displayPermissions=body.displayPermissions;try{localStorage.setItem(DISPLAY_PERMS_CACHE_KEY,JSON.stringify(displayPermissions))}catch(e){}}
     try{localStorage.setItem(SYNC_ROLE_CACHE_KEY,JSON.stringify(syncRole))}catch(e){}
     syncRoleCheckedAt=nowTs;
