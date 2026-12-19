@@ -2991,7 +2991,9 @@ async function syncPrimaryPullMissing(pulse,opts={}){
       if(v?.ok&&Array.isArray(v.versions)){
         const lv=new Map(data.map(r=>[r.__syncId,Number(r.__syncVersion||0)]));
         const gone=syncReadIdSet(SYNC_DEDUP_REMOVED_KEY),removed=syncDeletionProtectedIds();
-        const need=v.versions.some(([id,ver])=>lv.has(id)?Number(ver)>lv.get(id):!(gone.has(id)||removed.has(id)));
+        const sv=new Set(v.versions.map(x=>x[0])),pend=new Set(syncLoadPending().map(c=>c.recordId));
+        const need=v.versions.some(([id,ver])=>lv.has(id)?Number(ver)>lv.get(id):!(gone.has(id)||removed.has(id)))
+          ||data.some(r=>String(r.__syncId||"").startsWith("r-")&&Number(r.__syncVersion||0)>0&&!sv.has(r.__syncId)&&!pend.has(r.__syncId));
         if(!need){__primaryPullSig=sig;localStorage.setItem(AUTH_GEN_KEY,String(Number(v.generation||serverGen)));return {added:0,skipped:"uptodate",serverGen,serverCount,local}}
       }
     }catch(e){/* خادم أقدم بلا هذا الفحص: نكمل بالطريقة الكاملة */}
@@ -3034,6 +3036,20 @@ async function syncPrimaryPullMissing(pulse,opts={}){
       updated++;
     }
     if(held)console.warn("Pull: newer cloud copies held back because of local unsent edits",held);
+    /* سجل حذفه المسؤول من جهاز آخر: يُزال من هذا الجهاز فقط إذا أكد الخادم أنه محذوف (في سلة المهملات)،
+       ولم يكن عليه تعديل محلي غير مرفوع، وبحد أقصى 30 سجلاً في المرة (غير ذلك يُترك للمراجعة). */
+    try{
+      const snapIds=new Set(snap.records.map(x=>x.recordId));
+      const cand=data.filter(r=>{const id=String(r.__syncId||"");if(!id.startsWith("r-")||snapIds.has(id)||!(Number(r.__syncVersion||0)>0)||pend.has(id))return false;const si=shadowIdx.get(id);return si!==undefined&&syncSameRow(syncShadow[si],r)}).map(r=>r.__syncId);
+      if(cand.length&&cand.length<=30){
+        const st=await syncFetch("/sync/deleted-status",{method:"POST",body:JSON.stringify({recordIds:cand})});
+        const del=new Set(st.deletedIds||[]);
+        if(del.size){
+          data=data.filter(r=>!del.has(r.__syncId));syncShadow=syncShadow.filter(r=>!del.has(r.__syncId));
+          localStorage.setItem(SYNC_SHADOW_KEY,JSON.stringify(syncShadow));updated+=del.size;console.warn("Pull: removed records deleted on the server",del.size);
+        }
+      }else if(cand.length>30)console.warn("Pull: many records missing from the cloud; nothing removed",cand.length);
+    }catch(e){console.warn("Pull: deleted-status check failed; nothing removed",e)}
     /* فحص لمرة واحدة: تعديل محلي بنفس رقم نسخة السحابة لكنه يختلف عنها = تعديل عُلّم خطأً كأنه مرفوع
        (خلل سابق عند التعديل أثناء الرفع). نعيده لقائمة الرفع بجعل نسخة المقارنة هي نسخة السحابة. */
     if(strandedCheck&&!opts.force){
