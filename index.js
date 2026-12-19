@@ -2899,7 +2899,7 @@ async function staffContributions(request,env){
   const admin=auth.role==='admin';
   const p=auth.permissions||{};
   const inside=admin||p.lookupInside===true,outside=admin||p.lookupOutside===true;
-  const allowed=admin||(p.distributions===true&&p.lookupContributions===true&&(inside||outside));
+  const allowed=admin||(p.kashef===true&&p.lookupContributions===true&&(inside||outside));
   let body;try{body=await request.json()}catch{return json({ok:false,error:'طلب غير صالح'},400)}
   const action=body?.action;
   if(action==='access')return json({ok:true,allowed});
