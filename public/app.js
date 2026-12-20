@@ -1824,7 +1824,11 @@ familyListElement.addEventListener("toggle",event=>{
   const index=data.indexOf(row);
   const edit=index<0?"":`<span class="no-print"><button class="pagebtn" onclick="editPerson(${index})">تعديل</button></span>`;
   const rel=esc(row["صلة القرابة"]||""),pid=esc(row["رقم هوية الفرد"]||"");
-  return `<div class="member ui-member"><span><b>${esc(row["اسم الفرد"]||"")}</b><small>${rel?`<span class="ui-member-rel">${rel}</span>`:""}${pid?`<bdi dir="ltr">${pid}</bdi>`:""}</small></span>${edit}</div>`;
+  const bd=birthDateOnly(row["تاريخ الميلاد"]),bdText=bd?bd.split("-").reverse().join("/"):esc(String(row["تاريخ الميلاد"]||"").trim());
+  const ag=ageDetailedDisplay(row),agText=typeof ag==="number"?arabicYearsText(ag):esc(String(ag??"").trim());
+  const item=(label,val,ltr)=>`<span class="ui-member-fact"><em>${label}</em>${ltr?`<bdi dir="ltr">${val}</bdi>`:val}</span>`;
+  const facts=(pid?item("الهوية",pid,true):"")+(bdText?item("الميلاد",bdText,true):"")+(agText?item("العمر",agText):"");
+  return `<div class="member ui-member"><span><b>${esc(row["اسم الفرد"]||"")}</b><small>${rel?`<span class="ui-member-rel">${rel}</span>`:""}</small>${facts?`<span class="ui-member-facts">${facts}</span>`:""}</span>${edit}</div>`;
  }).join("");
  list.dataset.loaded="1";
 },true);

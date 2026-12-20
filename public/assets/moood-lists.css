@@ -74,3 +74,6 @@ table.ui-cardify .ui-del:hover{background:color-mix(in srgb,var(--danger,#dc2626
 #families .memberlist .member.ui-member .ui-member-rel{padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--primary,#2563eb) 9%,transparent);color:var(--primary,#1d4ed8);font-weight:600}
 #families .memberlist .member.ui-member bdi{font-variant-numeric:tabular-nums}
 #families .memberlist .member.ui-member .pagebtn{min-height:34px;padding:5px 14px}
+#families .memberlist .member.ui-member .ui-member-facts{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+#families .memberlist .member.ui-member .ui-member-fact{display:inline-flex;align-items:baseline;gap:4px;padding:2px 7px;border-radius:7px;background:var(--surface-2,#f1f5f9);border:1px solid color-mix(in srgb,var(--muted,#64748b) 16%,transparent);font-size:11.5px;font-weight:600;color:var(--text,#0f172a);white-space:nowrap}
+#families .memberlist .member.ui-member .ui-member-fact em{font-style:normal;font-weight:500;font-size:11px;color:var(--muted,#64748b)}
