@@ -1820,15 +1820,15 @@ familyListElement.addEventListener("toggle",event=>{
  if(list.dataset.loaded)return;
  const rows=renderedFamilyEntries[Number(details.dataset.familyIndex)]?.[1];
  if(!rows)return;
- list.innerHTML=rows.map(row=>{
+ list.innerHTML=rows.map((row,n)=>{
   const index=data.indexOf(row);
   const edit=index<0?"":`<span class="no-print"><button class="pagebtn" onclick="editPerson(${index})">تعديل</button></span>`;
   const rel=esc(row["صلة القرابة"]||""),pid=esc(row["رقم هوية الفرد"]||"");
   const bd=birthDateOnly(row["تاريخ الميلاد"]),bdText=bd?bd.split("-").reverse().join("/"):esc(String(row["تاريخ الميلاد"]||"").trim());
   const ag=ageDetailedDisplay(row),agText=typeof ag==="number"?arabicYearsText(ag):esc(String(ag??"").trim());
-  const item=(label,val,ltr)=>`<span class="ui-member-fact"><em>${label}</em>${ltr?`<bdi dir="ltr">${val}</bdi>`:val}</span>`;
-  const facts=(pid?item("الهوية",pid,true):"")+(bdText?item("الميلاد",bdText,true):"")+(agText?item("العمر",agText):"");
-  return `<div class="member ui-member"><span><b>${esc(row["اسم الفرد"]||"")}</b><small>${rel?`<span class="ui-member-rel">${rel}</span>`:""}</small>${facts?`<span class="ui-member-facts">${facts}</span>`:""}</span>${edit}</div>`;
+  const item=(label,val,ltr)=>`<span class="ui-member-fact"><em>${label}</em> ${ltr?`<bdi dir="ltr">${val}</bdi>`:val}</span>`;
+  const facts=[pid?item("الهوية",pid,true):"",bdText?item("الميلاد",bdText,true):"",agText?item("العمر",agText):""].filter(Boolean).join('');
+  return `<div class="member ui-member"><span class="ui-member-no">${n+1}</span><b class="ui-member-name">${esc(row["اسم الفرد"]||"")}${rel?` <span class="ui-member-rel">${rel}</span>`:""}</b>${edit}${facts?`<span class="ui-member-facts">${facts}</span>`:""}</div>`;
  }).join("");
  list.dataset.loaded="1";
 },true);
