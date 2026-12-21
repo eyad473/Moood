@@ -137,7 +137,7 @@ function showView(id){
  const render={
   records:renderTable,families:renderFamiliesFast,sectors:renderCampSectors,
   campMap:renderOfflineCampMap,classified:renderClassified,distributions:renderDistributions,
-  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,waBot:renderWaBot,trash:renderTrash,areaDelegates:renderAreaDelegates,familySearch:()=>document.getElementById("familySearchInput")?.focus()
+  campFund:fundLoad,familyIntake:renderFamilyIntake,familyUpdates:renderFamilyUpdates,supportInbox:renderSupportInbox,waBot:renderWaBot,trash:renderTrash,areaDelegates:renderAreaDelegates,campAssets:renderCampAssets,familySearch:()=>document.getElementById("familySearchInput")?.focus()
  }[id]||window.mooodViewRenders?.[id];
  if(render){
   // Let the navigation state paint before building the section.
@@ -2480,7 +2480,7 @@ function initDisplayLoginFocusGuard(){
 function displayHideLogin(){const ov=document.getElementById("displayLoginOverlay");if(ov)ov.hidden=true;displayAuthUnlock()}
 /* Which permission opens each section. A display account sees only what the main account opened to it;
    the change shows at once on its next check (about every 7 seconds), and comes back when re-opened. */
-const VIEW_PERMISSIONS={dashboard:'dashboard',familySearch:'search',families:'families',records:'people',sectors:'sectors',campMap:'campMap',distributions:'distributions',areaDelegates:'areaDelegates',classified:'reports',campFund:'campFund',familyIntake:'familyIntake',familyUpdates:'familyUpdates',supportInbox:'supportInbox',waBot:'waBot',whatsapp:'whatsappFamilies',loginLog:'loginLog',trash:'trash'};
+const VIEW_PERMISSIONS={dashboard:'dashboard',familySearch:'search',families:'families',records:'people',sectors:'sectors',campMap:'campMap',distributions:'distributions',areaDelegates:'areaDelegates',classified:'reports',campFund:'campFund',campAssets:'campAssets',familyIntake:'familyIntake',familyUpdates:'familyUpdates',supportInbox:'supportInbox',waBot:'waBot',whatsapp:'whatsappFamilies',loginLog:'loginLog',trash:'trash'};
 const VIEW_ROLES={approvals:['admin'],usersAdmin:['admin'],myRequests:['manager'],syncCenter:['admin','manager'],settings:['admin','manager'],offlineChanges:['admin','manager']};
 function currentAccountRole(){if(syncRole?.isManager)return 'manager';if(appReadOnly===true)return 'display';return 'admin'}
 function viewAllowed(v,role=currentAccountRole()){if(VIEW_ROLES[v])return VIEW_ROLES[v].includes(role);if(role!=='display')return true;const k=VIEW_PERMISSIONS[v];if(!k)return true;return (displayPermissions||{})[k]===true}
@@ -6071,6 +6071,17 @@ async function renderSupportInbox(){
   const {render}=await import("./scripts/support-inbox.js?v=3");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات الدعم الفني.";}
+}
+
+/* صندوق الأمانات: ممتلكات المخيم العامة بسجل حركات دائم (scripts/camp-assets.js) */
+async function renderCampAssets(){
+ const view=document.getElementById("campAssets"),root=document.getElementById("campAssetsResults");
+ if(!view?.classList.contains("active")||!root)return;
+ if(!root.firstElementChild){const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);}
+ try{
+  const {render}=await import("./scripts/camp-assets.js?v=1");
+  if(view.classList.contains("active"))await render(root,authFetch,{readOnly:()=>appReadOnly===true&&!syncRole?.isManager,role:currentAccountRole,toast,downloadXLSX});
+ }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صندوق الأمانات.";}
 }
 
 /* مناديب المناطق: كشف عائلات لكل مندوب + حاسبة حصص + Excel (scripts/area-delegates.js) */
