@@ -1,5 +1,5 @@
 /* صندوق الأمانات — سجل ممتلكات المخيم العامة (خيام، خزانات، أدوات، أثاث، طاقة...).
- * كل أمانة لها رمز ثابت (أم-0001)، وكمية ووحدة، وحالة، ومكان، وأمين عهدة، ومصدر.
+ * كل أمانة لها رمز ثابت من أرقام فقط (1001، 1002...)، وكمية ووحدة، وحالة، ومكان، وأمين عهدة، ومصدر.
  * لا يُحذف شيء أبداً: الأمانة تُؤرشف ويمكن استرجاعها، وكل تغيير يُحفظ في سجل حركات دائم
  * (camp_asset_log) فيه ما كانت عليه قبل التغيير وبعده، ومن قام به ومتى.
  * القراءة: الحساب الرئيسي، ومدير المخيم، وحساب العرض الممنوح صلاحية campAssets.
@@ -63,7 +63,8 @@ function ensure(env) {
 const str = (v, n) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
 const latin = v => String(v ?? "").replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٫,]/g, ".");
 const num = (v, min, max) => { const s = latin(v).trim(); if (s === "") return null; const n = Number(s); return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 100) / 100 : NaN; };
-const code = seq => "أم-" + String(seq).padStart(4, "0");
+/* digits only: 1001, 1002 ... (stays within 6 digits up to 998999 items) */
+const code = seq => String(1000 + Number(seq));
 
 function dto(r) {
   return {

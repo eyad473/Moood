@@ -275,7 +275,7 @@ export async function render(root, api, ctx) {
       const extra = x.action === 'create' ? '' : diffs(x);
       out += `<div class="ca-ev ${tone}"><span class="ca-ev-dot">${ic(icon)}</span><div class="ca-ev-body">
         <div class="ca-ev-top"><b>${label}${qty}</b><time>${esc(new Date(x.at).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }))}</time></div>
-        ${withName && x.name ? `<button class="ca-ev-asset" data-open="${esc(x.assetId)}">${esc(x.seq ? 'أم-' + String(x.seq).padStart(4, '0') + ' · ' : '')}${esc(x.name)}</button>` : ''}
+        ${withName && x.name ? `<button class="ca-ev-asset" data-open="${esc(x.assetId)}">${esc(x.seq ? (1000 + Number(x.seq)) + ' · ' : '')}${esc(x.name)}</button>` : ''}
         ${x.note ? `<p>${esc(x.note)}</p>` : ''}${extra}
         ${x.by ? `<small>${ic('user')}${esc(x.by)}</small>` : ''}</div></div>`;
     }

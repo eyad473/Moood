@@ -6079,7 +6079,7 @@ async function renderCampAssets(){
  if(!view?.classList.contains("active")||!root)return;
  if(!root.firstElementChild){const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);}
  try{
-  const {render}=await import("./scripts/camp-assets.js?v=1");
+  const {render}=await import("./scripts/camp-assets.js?v=2");
   if(view.classList.contains("active"))await render(root,authFetch,{readOnly:()=>appReadOnly===true&&!syncRole?.isManager,role:currentAccountRole,toast,downloadXLSX});
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صندوق الأمانات.";}
 }
