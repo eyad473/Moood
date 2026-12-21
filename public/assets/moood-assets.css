@@ -182,4 +182,4 @@ html[data-theme="dark"] .ca-now,html[data-theme="dark"] .ca-movekinds input:chec
 html[data-theme="dark"] .ca-note.bad,html[data-theme="dark"] .ca-err{background:#7f1d1d40;color:#fca5a5}
 html[data-theme="dark"] .ca-photo{background:linear-gradient(135deg,#16233d,#0e1829)}
 @media print{.ca-hero-actions,.ca-bar,.ca-cats{display:none}}
-html[data-theme="dark"] .ca .ca-search input,html .ca .ca-search input{border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important}
+html[data-theme="dark"] .ca .ca-search input[type=search]:not([type=checkbox]):not([type=radio]),html .ca .ca-search input[type=search]:not([type=checkbox]){border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important}
