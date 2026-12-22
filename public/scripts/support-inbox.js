@@ -1,5 +1,5 @@
 /* صندوق طلبات الدعم الفني — مساحة عمل الإدارة (نفس نظام fx لصفحتي طلبات الأسر) */
-import {$,ic,btn,busy,empty,norm,initial,when,ago,ageHours,plural,toast,modal,confirmBox,copy} from './fx-ui.js?v=2';
+import {$,ic,btn,busy,empty,norm,initial,when,ago,ageHours,plural,toast,modal,confirmBox,copy} from './fx-ui.js?v=3';
 
 const STATUSES=['جديد','قيد المراجعة','تم الرد','تم الحل','مرفوض'];
 const SKEY={'جديد':'new','قيد المراجعة':'reviewing','تم الرد':'replied','تم الحل':'resolved','مرفوض':'rejected'};

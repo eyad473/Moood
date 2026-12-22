@@ -97,8 +97,9 @@ function toast(msg){
  if(!t)return;
  const message=String(msg??"").trim();
  if(!message)return;
- // A successful action shows the animated green check with its sound instead (scripts/success-fx.js).
- if(window.mooodSuccess&&window.mooodSuccess.claim(message)){t.classList.remove("show");return}
+ // Every message goes to the notices of scripts/success-fx.js: a success shows the animated green
+ // check with its sound, the rest a notice that slides in from the top. This box is only a fallback.
+ if(window.mooodNotify){t.classList.remove("show");window.mooodNotify(message);return}
  // Show the original complete message: never abbreviate, slice, or replace it.
  t.textContent=message;
  t.setAttribute("role","status");
@@ -2143,6 +2144,20 @@ function smartFamilyDuplicate(head,id,ignoreName=""){
   return data.find(r=>smartNorm(r["اسم رب الأسرة"])!==smartNorm(ignoreName) && ((ni && smartDigits(r["رقم هوية الأسرة"])===ni) || (nh && smartNorm(r["اسم رب الأسرة"])===nh)))||null;
 }
 /* إعادة الفحص بعد الحفظ/التعديل */
+/* After a save, warn only about the family that was saved (the quality check covers the whole camp,
+   so a problem in another family must not show up here), and say what the problem is. */
+function savedFamilyWarning(head){
+  const h=norm(head);if(!h)return;
+  const idx=new Set();data.forEach((r,i)=>{if(norm(r["اسم رب الأسرة"])===h)idx.add(i)});
+  const own=qualityIssues.filter(x=>x.type==="error"&&(x.indexes||[]).some(i=>idx.has(i)));
+  if(!own.length)return;
+  const fields=[...new Set(own.map(x=>x.field).filter(Boolean))];
+  const other=own.filter(x=>!x.field).map(x=>String(x.message||"").split(" لعائلة ")[0].trim()).filter(Boolean);
+  const parts=[];
+  if(fields.length)parts.push("ينقصها: "+fields.slice(0,4).join("، ")+(fields.length===5?" وحقل آخر":fields.length>5?` و${fields.length-4} حقول أخرى`:""));
+  if(other.length)parts.push(other[0]+(other.length>1?` (و${other.length-1} ملاحظة أخرى)`:""));
+  toast(`تم الحفظ. تنبيه: بيانات هذه العائلة ${parts.join("\n")}`);
+}
 const _saveFamilyV5=saveFamily;
 saveFamily=function(e){
   e.preventDefault();
@@ -2151,7 +2166,7 @@ saveFamily=function(e){
   const dup=smartFamilyDuplicate(v("f_head"),newId,old);
   if(dup){alert(`تم منع التكرار: هذه العائلة موجودة بالفعل باسم «${dup["اسم رب الأسرة"]||"—"}»${dup["رقم هوية الأسرة"]?` ورقم الهوية ${dup["رقم هوية الأسرة"]}`:""}. افتح العائلة الموجودة بدل إنشاء نسخة ثانية.`);return}
   _saveFamilyV5(e);syncComputedStatuses(true);renderDashboard();renderFamiliesFast();qualityIssues=qualityScan();
-  if(qualityIssues.some(x=>x.type==="error"))toast("تم الحفظ، لكن يوجد خطأ يحتاج مراجعة — راجع فحص الجودة");
+  savedFamilyWarning(v("f_head"));
 };
 const _savePersonV5=savePerson;
 savePerson=function(e){
@@ -2165,7 +2180,7 @@ savePerson=function(e){
     return;
   }
   _savePersonV5(e);syncComputedStatuses(true);renderDashboard();renderFamiliesFast();qualityIssues=qualityScan();
-  if(qualityIssues.some(x=>x.type==="error"))toast("تم الحفظ، لكن يوجد خطأ يحتاج مراجعة — راجع فحص الجودة");
+  savedFamilyWarning(v("p_head"));
 };
 const _deleteFamilyV5=deleteFamily;
 deleteFamily=async function(name){await _deleteFamilyV5(name);syncComputedStatuses(true);renderDashboard();qualityIssues=qualityScan()};
@@ -6009,7 +6024,7 @@ async function requestFamilyUpdate(familyId){
  const dg=v=>String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g,"");
  const key=dg(id),rows=key.length>=5?(data||[]).filter(r=>dg(r["رقم هوية الأسرة"])===key):[];
  if(!rows.length){toast("تعذر العثور على بيانات الأسرة");return}
- try{const {open}=await import("./scripts/family-update-request.js?v=4");open({familyId:key,rows,api:authFetch})}
+ try{const {open}=await import("./scripts/family-update-request.js?v=5");open({familyId:key,rows,api:authFetch})}
  catch(e){toast(e.message||"تعذر فتح نافذة طلب التحديث")}
 }
 window.requestFamilyUpdate=requestFamilyUpdate;
@@ -6038,7 +6053,7 @@ async function renderFamilyIntake(){
  const path="/admin/family-intake?status=all",api=viewCachingFetch("intake",path);
  const fresh=api(path);fresh.catch(()=>{});
  try{
-  const {render}=await import("./scripts/family-intake.js?v=97");
+  const {render}=await import("./scripts/family-intake.js?v=98");
   if(alive())await render(root,api,alive,renderFamilyIntake,refreshApprovedIntake,{cached,fresh});
   window.__abuNotify?.poll();
  }catch(error){if(alive()&&marker.isConnected)marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
@@ -6049,7 +6064,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=9");
+  const {render}=await import("./scripts/family-updates-admin.js?v=10");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
   window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
@@ -6060,7 +6075,7 @@ async function renderWaBot(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/wa-bot-admin.js?v=8");
+  const {render}=await import("./scripts/wa-bot-admin.js?v=9");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة واتساب الآلي.";}
 }
@@ -6070,7 +6085,7 @@ async function renderSupportInbox(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/support-inbox.js?v=4");
+  const {render}=await import("./scripts/support-inbox.js?v=5");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات الدعم الفني.";}
 }
@@ -6112,7 +6127,7 @@ async function renderTrash(){
   if(!cached){await role;if(appReadOnly)throw Error(denied)}
   const path="/sync/admin/trash",api=viewCachingFetch("trash",path);
   const fresh=api(path,{method:"GET"});fresh.catch(()=>{});
-  const {render}=await import("./scripts/trash.js?v=3");
+  const {render}=await import("./scripts/trash.js?v=4");
   if(alive())await render(root,api,alive,{afterRestore:trashAfterRestore,afterPurge:trashForget,cached,fresh,save:d=>viewCacheSet("trash",d)});
  }catch(error){if(alive()){const p=document.createElement("p");p.className="muted";p.textContent=error.message||"تعذّر جلب سلة المهملات.";root.replaceChildren(p)}}
 }

@@ -71,7 +71,7 @@
     box-shadow:0 24px 60px rgba(6,40,24,.22),0 2px 0 rgba(255,255,255,.7) inset,0 0 0 1px rgba(22,163,74,.10);
     opacity:0;transform:translateY(10px) scale(.82);pointer-events:auto;cursor:pointer}
   .msx.on .msx-card{animation:msxIn .42s cubic-bezier(.18,1.35,.4,1) forwards}
-  .msx.off .msx-card{animation:msxOut .26s cubic-bezier(.4,0,1,1) forwards}
+  .msx.off .msx-card,.msx.off .msx-card.beat{animation:msxOut .26s cubic-bezier(.4,0,1,1) forwards}
   .msx-art{position:relative;width:96px;height:96px}
   .msx-art svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   .msx-glow{position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,rgba(34,197,94,.42),rgba(34,197,94,0) 68%);opacity:0;transform:scale(.6)}
@@ -120,8 +120,15 @@
   function hide() {
     if (!host) return;
     clearTimeout(hideTimer);
-    host.classList.remove("on"); host.classList.add("off");
-    const h = host; outTimer = setTimeout(() => { h.remove(); if (host === h) host = null; }, 280);
+    host.classList.add("off");
+    const h = host; outTimer = setTimeout(() => { h.remove(); if (host === h) host = null; flushQueue(); }, 290);
+  }
+  /* Ends the check early (but never before the check is drawn), for a notice that must follow it. */
+  function hideSoon() {
+    if (!host || host.classList.contains("off")) return 0;
+    const left = Math.max(0, 760 - (Date.now() - last));
+    clearTimeout(hideTimer); hideTimer = setTimeout(hide, left);
+    return left + 300;
   }
   function show(text) {
     style();
@@ -149,8 +156,118 @@
   /* ---------- which messages are a success ---------- */
   const OK = /^(✓\s*)?(تم|تمت|تمّت|تمّ|نجح|نجحت|اكتمل|اكتملت|حُفظ|حفظ|حُفظت|حفظت|أُضيف|أضيف|أُضيفت|أضيفت|حُذف|حذف|حُذفت|حذفت|نُقل|نقل|نُقلت|نقلت|سُجّل|سجّل|سُجّلت|سجّلت|سجلت|استُرجع|استرجع|استُرجعت|أُرسل|أرسل|أُرسلت|أرسلت|اعتُمد|اعتمد|اعتُمدت|أُلغي|ألغي|أُلغيت|فُعّل|تفعيل الحساب تم)/;
   // warnings, and the automatic messages of syncing in the background, are not a person's action
-const NOT = /(تعذر|تعذّر|فشل|خطأ|لم يتم|لم تتم|لم يُرسل|لم يرسل|لا يمكن|لا توجد|لكن|غير مسموح|يرجى|حاول مرة|مرفوض|رُفض|منع|يحتاج|تم العثور|جاري المزامنة|بانتظار عودة|تلقائياً|من السحابة|بأحدث نسخة|تحديث جديد للمنظومة|تمت مزامنة|ناقصة على هذا الجهاز|تطبيق تعديلات الأسر)/;
+const NOT = /(تنبيه|تحذير|تعذر|تعذّر|فشل|خطأ|لم يتم|لم تتم|لم يُرسل|لم يرسل|لا يمكن|لا توجد|لكن|غير مسموح|يرجى|حاول مرة|مرفوض|رُفض|منع|يحتاج|تم العثور|جاري المزامنة|بانتظار عودة|تلقائياً|من السحابة|بأحدث نسخة|تحديث جديد للمنظومة|تمت مزامنة|ناقصة على هذا الجهاز|تطبيق تعديلات الأسر)/;
   function isSuccess(msg) { const s = String(msg ?? "").trim(); return s.length > 1 && s.length < 220 && OK.test(s) && !NOT.test(s); }
+
+  /* ---------- the other notices: error, warning, information ---------- */
+  const NCSS = `
+  .mnt-stack{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(440px,calc(100vw - 24px));pointer-events:none}
+  .mnt{--k:#2563eb;--kb:#eff6ff;position:relative;display:flex;align-items:flex-start;gap:11px;width:100%;box-sizing:border-box;padding:12px 12px 14px 10px;border-radius:18px;background:#fff;color:#0f1f3a;
+    box-shadow:0 14px 34px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.06),0 0 0 1px rgba(15,23,42,.06);overflow:hidden;pointer-events:auto;touch-action:pan-y;cursor:grab;
+    opacity:0;transform:translateY(-120%) scale(.9);will-change:transform,opacity}
+  .mnt.shown{opacity:1;transform:none}
+  .mnt.shown .mnt-ic{opacity:1;transform:none}
+  .mnt.in{animation:mntIn .52s cubic-bezier(.2,1.25,.35,1) forwards}
+  .mnt.out{animation:mntOut .3s cubic-bezier(.5,0,.9,.4) forwards}
+  .mnt.bump{animation:mntBump .38s ease-out}
+  .mnt-ic{flex:0 0 auto;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--kb);color:var(--k);transform:scale(.4);opacity:0}
+  .mnt.in .mnt-ic,.mnt.bump .mnt-ic{animation:mntIc .5s cubic-bezier(.2,1.6,.4,1) .1s forwards}
+  .mnt.bump .mnt-ic{opacity:1;transform:none}
+  .mnt-ic svg{width:19px;height:19px}
+  .mnt-err.in .mnt-ic svg{animation:mntShake .5s ease-in-out .45s}
+  .mnt-warn.in .mnt-ic svg{animation:mntRing .7s ease-in-out .4s}
+  .mnt-msg{flex:1;min-width:0;margin:6px 0 0;font-family:inherit;font-size:14px;line-height:1.75;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+  .mnt-x{flex:0 0 auto;display:grid;place-items:center;width:30px;height:30px;margin-top:2px;border:0;border-radius:10px;background:transparent;color:#94a3b8;cursor:pointer}
+  .mnt-x:hover{background:#f1f5f9;color:#475569}
+  .mnt-x svg{width:15px;height:15px}
+  .mnt-bar{position:absolute;inset:auto 0 0 0;height:3px;background:color-mix(in srgb,var(--k) 14%,transparent)}
+  .mnt-bar i{position:absolute;inset:0;background:var(--k);transform-origin:right;animation:mntBar var(--d) linear forwards}
+  .mnt.hold .mnt-bar i{animation-play-state:paused}
+  .mnt-err{--k:#dc2626;--kb:#fef2f2}.mnt-warn{--k:#d97706;--kb:#fffbeb}.mnt-info{--k:#2563eb;--kb:#eff6ff}
+  .mnt:before{content:"";position:absolute;inset:0 0 0 auto;width:4px;background:var(--k);border-radius:0 18px 18px 0}
+  @keyframes mntIn{0%{opacity:0;transform:translateY(-120%) scale(.9)}60%{opacity:1}100%{opacity:1;transform:none}}
+  @keyframes mntOut{from{opacity:1;transform:translate(var(--sx,0),0)}to{opacity:0;transform:translate(var(--ox,0),-60%) scale(.94)}}
+  @keyframes mntBump{0%{transform:none}35%{transform:scale(1.03)}100%{transform:none}}
+  @keyframes mntIc{to{opacity:1;transform:none}}
+  @keyframes mntShake{0%,100%{transform:none}20%{transform:translateX(-3px) rotate(-8deg)}40%{transform:translateX(3px) rotate(8deg)}60%{transform:translateX(-2px)}80%{transform:translateX(2px)}}
+  @keyframes mntRing{0%,100%{transform:none}25%{transform:rotate(-14deg)}50%{transform:rotate(12deg)}75%{transform:rotate(-6deg)}}
+  @keyframes mntBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+  html[data-theme="dark"] .mnt{background:#111c30;color:#e5edf9;box-shadow:0 14px 34px rgba(0,0,0,.45),0 0 0 1px rgba(148,163,184,.14)}
+  html[data-theme="dark"] .mnt-err{--kb:#7f1d1d55;--k:#f87171}html[data-theme="dark"] .mnt-warn{--kb:#78350f55;--k:#fbbf24}html[data-theme="dark"] .mnt-info{--kb:#1e3a8a55;--k:#7aa7ff}
+  html[data-theme="dark"] .mnt-x:hover{background:#1e293b;color:#cbd5e1}
+  @media (prefers-reduced-motion:reduce){.mnt.in,.mnt.out,.mnt.bump{animation-duration:.01s!important}.mnt-ic{opacity:1;transform:none}}
+  @media print{.mnt-stack{display:none!important}}`;
+  const NICON = {
+    err: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
+    warn: '<path d="M12 3.5 2.5 20h19Z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/>'
+  };
+  const svgI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ERR = /(تعذر|تعذّر|فشل|خطأ|غير متاح|لم يتم|لم تتم|لا يمكن|غير مسموح|مرفوض|رُفض|انتهت|غير صحيح|غير صالح|error|failed)/i;
+  const WARN = /(تنبيه|تحذير|انتبه|يرجى|لكن|يحتاج|منع|لم يُرسل|انتظر|بانتظار|اختر|أدخل|اكتب|حدد|لا توجد|لا يوجد|مطلوب|warning)/i;
+  const kindOf = m => ERR.test(m) ? "err" : WARN.test(m) ? "warn" : "info";
+  let stack = null; const queue = [];
+  function nstyle() { if (!document.getElementById("mnt-style")) { const st = document.createElement("style"); st.id = "mnt-style"; st.textContent = NCSS; document.head.appendChild(st); } }
+  function dropNotice(el, dx) {
+    if (!el || el.classList.contains("out")) return;
+    clearTimeout(el._t); el.style.setProperty("--ox", dx ? (dx > 0 ? "70%" : "-70%") : "0");
+    el.classList.remove("in", "bump"); el.classList.add("out");
+    setTimeout(() => {
+      // the ones below slide up smoothly instead of jumping
+      el.style.transition = "height .22s ease, margin .22s ease, padding .22s ease";
+      el.style.height = el.offsetHeight + "px"; void el.offsetHeight;
+      el.style.height = "0px"; el.style.paddingTop = el.style.paddingBottom = "0px"; el.style.marginTop = "-8px";
+      setTimeout(() => el.remove(), 230);
+    }, 280);
+  }
+  function arm(el) {
+    clearTimeout(el._t); el._left = el._left ?? el._dur; el._start = Date.now();
+    el._t = setTimeout(() => dropNotice(el), el._left);
+  }
+  function pause(el) { if (el._t) { clearTimeout(el._t); el._t = 0; el._left = Math.max(400, el._left - (Date.now() - el._start)); el.classList.add("hold"); } }
+  function resume(el) { if (!el._t && !el.classList.contains("out")) { el.classList.remove("hold"); arm(el); } }
+  function notice(msg, kind) {
+    nstyle();
+    if (!stack || !stack.isConnected) { stack = document.createElement("div"); stack.className = "mnt-stack"; stack.setAttribute("aria-live", "polite"); document.body.appendChild(stack); }
+    const k = kind || kindOf(msg);
+    // the same notice again: it just pulses and starts its time again
+    for (const el of stack.children) if (el._msg === msg && !el.classList.contains("out")) {
+      el.classList.remove("in", "bump"); void el.offsetWidth; el.classList.add("bump"); el._left = el._dur; arm(el);
+      const bar = el.querySelector(".mnt-bar i"); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; return;
+    }
+    const dur = Math.min(13000, (k === "err" ? 6500 : k === "warn" ? 5200 : 3600) + msg.length * 45);
+    const el = document.createElement("div");
+    el.className = "mnt mnt-" + k; el.setAttribute("role", k === "err" ? "alert" : "status");
+    el.style.setProperty("--d", dur + "ms");
+    el.innerHTML = `<span class="mnt-ic">${svgI(NICON[k])}</span><p class="mnt-msg"></p><button type="button" class="mnt-x" aria-label="إغلاق">${svgI('<path d="M6 6l12 12M18 6 6 18"/>')}</button><span class="mnt-bar"><i></i></span>`;
+    el.querySelector(".mnt-msg").textContent = msg;
+    el._msg = msg; el._dur = dur;
+    el.querySelector(".mnt-x").addEventListener("click", e => { e.stopPropagation(); dropNotice(el); });
+    // hold it while it is touched; swipe it sideways or up to close it
+    let sx = 0, sy = 0, drag = false;
+    el.addEventListener("pointerdown", e => { if (e.target.closest(".mnt-x")) return; drag = true; sx = e.clientX; sy = e.clientY; pause(el); el.style.transition = "none"; try { el.setPointerCapture(e.pointerId); } catch (_) {} });
+    el.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - sx, dy = Math.min(0, e.clientY - sy); el.style.transform = `translate(${dx}px,${dy}px)`; el.style.opacity = String(Math.max(.25, 1 - (Math.abs(dx) + Math.abs(dy)) / 260)); });
+    const end = e => { if (!drag) return; drag = false; const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 70 || dy < -40) { el.style.setProperty("--sx", dx + "px"); el.style.transform = ""; el.style.opacity = ""; dropNotice(el, dx); return; }
+      el.style.transition = "transform .3s cubic-bezier(.2,1.3,.4,1),opacity .2s"; el.style.transform = ""; el.style.opacity = ""; resume(el); };
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+    el.addEventListener("mouseenter", () => pause(el)); el.addEventListener("mouseleave", () => { if (!drag) resume(el); });
+    stack.prepend(el);
+    while (stack.children.length > 3) { const old = stack.lastElementChild; if (old.classList.contains("out")) old.remove(); else { dropNotice(old); break; } }
+    requestAnimationFrame(() => { el.classList.add("in", "shown"); arm(el); });
+  }
+  function flushQueue() { while (queue.length) { const [m, k] = queue.shift(); notice(m, k); } }
+  /* Every message on the screen goes through here: a success gets the green check, the rest a notice.
+     A notice that comes while the check is showing waits until the check has finished. */
+  function notify(msg, kind) {
+    const m = String(msg ?? "").trim(); if (!m) return;
+    if (kind === "success" || (!kind && isSuccess(m))) { show(m); return; }
+    const k = kind === "error" ? "err" : kind === "warn" ? "warn" : kind === "info" ? "info" : "";
+    if (host && !host.classList.contains("off")) { queue.push([m, k]); hideSoon(); return; }
+    if (host) { queue.push([m, k]); return; }
+    notice(m, k);
+  }
+  window.mooodNotify = notify;
 
   window.mooodSuccess = {
     show,

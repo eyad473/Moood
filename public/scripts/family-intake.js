@@ -1,5 +1,5 @@
 /* مساحة عمل طلبات تسجيل الأسر الجديدة — لوحة الإدارة */
-import {$,ic,btn,busy,empty,norm,initial,when,ago,ageHours,plural,toast,modal,confirmBox,copy,progress} from './fx-ui.js?v=2';
+import {$,ic,btn,busy,empty,norm,initial,when,ago,ageHours,plural,toast,modal,confirmBox,copy,progress} from './fx-ui.js?v=3';
 
 const base='/admin/family-intake';
 const LABELS={pending:'بانتظار المراجعة',applying:'جارٍ الاعتماد',conflict:'تعارض هوية',approved:'مقبول',accepted:'مقبول',applied:'مقبول',rejected:'مرفوض'};
