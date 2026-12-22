@@ -159,102 +159,175 @@
 const NOT = /(تنبيه|تحذير|تعذر|تعذّر|فشل|خطأ|لم يتم|لم تتم|لم يُرسل|لم يرسل|لا يمكن|لا توجد|لكن|غير مسموح|يرجى|حاول مرة|مرفوض|رُفض|منع|يحتاج|تم العثور|جاري المزامنة|بانتظار عودة|تلقائياً|من السحابة|بأحدث نسخة|تحديث جديد للمنظومة|تمت مزامنة|ناقصة على هذا الجهاز|تطبيق تعديلات الأسر)/;
   function isSuccess(msg) { const s = String(msg ?? "").trim(); return s.length > 1 && s.length < 220 && OK.test(s) && !NOT.test(s); }
 
-  /* ---------- the other notices: error, warning, information ---------- */
+  /* ---------- the other notices: error, warning, information ----------
+     Each one drops from the top as a small dark circle, then grows into its card in one motion
+     (the way an island opens), with a ring round its icon that counts its time down. */
   const NCSS = `
-  .mnt-stack{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(440px,calc(100vw - 24px));pointer-events:none}
-  .mnt{--k:#2563eb;--kb:#eff6ff;position:relative;display:flex;align-items:flex-start;gap:11px;width:100%;box-sizing:border-box;padding:12px 12px 14px 10px;border-radius:18px;background:#fff;color:#0f1f3a;
-    box-shadow:0 14px 34px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.06),0 0 0 1px rgba(15,23,42,.06);overflow:hidden;pointer-events:auto;touch-action:pan-y;cursor:grab;
-    opacity:0;transform:translateY(-120%) scale(.9);will-change:transform,opacity}
-  .mnt.shown{opacity:1;transform:none}
-  .mnt.shown .mnt-ic{opacity:1;transform:none}
-  .mnt.in{animation:mntIn .52s cubic-bezier(.2,1.25,.35,1) forwards}
-  .mnt.out{animation:mntOut .3s cubic-bezier(.5,0,.9,.4) forwards}
-  .mnt.bump{animation:mntBump .38s ease-out}
-  .mnt-ic{flex:0 0 auto;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--kb);color:var(--k);transform:scale(.4);opacity:0}
-  .mnt.in .mnt-ic,.mnt.bump .mnt-ic{animation:mntIc .5s cubic-bezier(.2,1.6,.4,1) .1s forwards}
-  .mnt.bump .mnt-ic{opacity:1;transform:none}
-  .mnt-ic svg{width:19px;height:19px}
-  .mnt-err.in .mnt-ic svg{animation:mntShake .5s ease-in-out .45s}
-  .mnt-warn.in .mnt-ic svg{animation:mntRing .7s ease-in-out .4s}
-  .mnt-msg{flex:1;min-width:0;margin:6px 0 0;font-family:inherit;font-size:14px;line-height:1.75;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
-  .mnt-x{flex:0 0 auto;display:grid;place-items:center;width:30px;height:30px;margin-top:2px;border:0;border-radius:10px;background:transparent;color:#94a3b8;cursor:pointer}
-  .mnt-x:hover{background:#f1f5f9;color:#475569}
-  .mnt-x svg{width:15px;height:15px}
-  .mnt-bar{position:absolute;inset:auto 0 0 0;height:3px;background:color-mix(in srgb,var(--k) 14%,transparent)}
-  .mnt-bar i{position:absolute;inset:0;background:var(--k);transform-origin:right;animation:mntBar var(--d) linear forwards}
-  .mnt.hold .mnt-bar i{animation-play-state:paused}
-  .mnt-err{--k:#dc2626;--kb:#fef2f2}.mnt-warn{--k:#d97706;--kb:#fffbeb}.mnt-info{--k:#2563eb;--kb:#eff6ff}
-  .mnt:before{content:"";position:absolute;inset:0 0 0 auto;width:4px;background:var(--k);border-radius:0 18px 18px 0}
-  @keyframes mntIn{0%{opacity:0;transform:translateY(-120%) scale(.9)}60%{opacity:1}100%{opacity:1;transform:none}}
-  @keyframes mntOut{from{opacity:1;transform:translate(var(--sx,0),0)}to{opacity:0;transform:translate(var(--ox,0),-60%) scale(.94)}}
-  @keyframes mntBump{0%{transform:none}35%{transform:scale(1.03)}100%{transform:none}}
-  @keyframes mntIc{to{opacity:1;transform:none}}
-  @keyframes mntShake{0%,100%{transform:none}20%{transform:translateX(-3px) rotate(-8deg)}40%{transform:translateX(3px) rotate(8deg)}60%{transform:translateX(-2px)}80%{transform:translateX(2px)}}
-  @keyframes mntRing{0%,100%{transform:none}25%{transform:rotate(-14deg)}50%{transform:rotate(12deg)}75%{transform:rotate(-6deg)}}
-  @keyframes mntBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
-  html[data-theme="dark"] .mnt{background:#111c30;color:#e5edf9;box-shadow:0 14px 34px rgba(0,0,0,.45),0 0 0 1px rgba(148,163,184,.14)}
-  html[data-theme="dark"] .mnt-err{--kb:#7f1d1d55;--k:#f87171}html[data-theme="dark"] .mnt-warn{--kb:#78350f55;--k:#fbbf24}html[data-theme="dark"] .mnt-info{--kb:#1e3a8a55;--k:#7aa7ff}
-  html[data-theme="dark"] .mnt-x:hover{background:#1e293b;color:#cbd5e1}
-  @media (prefers-reduced-motion:reduce){.mnt.in,.mnt.out,.mnt.bump{animation-duration:.01s!important}.mnt-ic{opacity:1;transform:none}}
+  .mnt-stack{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:0;right:0;height:0;z-index:2147483647;pointer-events:none}
+  .mnt{--c:#5ea2ff;position:absolute;top:0;left:50%;box-sizing:border-box;overflow:hidden;border-radius:24px;pointer-events:auto;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;
+    background:linear-gradient(180deg,#1a2236 0%,#0c1222 100%);color:#f1f5f9;
+    box-shadow:0 20px 44px -12px rgba(2,6,23,.55),0 6px 14px rgba(2,6,23,.18),inset 0 1px 0 rgba(255,255,255,.09),0 0 0 1px rgba(255,255,255,.05);
+    transition:transform .42s cubic-bezier(.3,1.25,.4,1),opacity .3s ease,height .38s cubic-bezier(.3,1.2,.4,1);will-change:transform,width,height}
+  .mnt.drag{transition:none;cursor:grabbing}
+  .mnt:before{content:"";position:absolute;inset:-40% -10% auto auto;width:62%;height:180%;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 30%,transparent),transparent);opacity:.55;pointer-events:none}
+  .mnt:after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(120deg,color-mix(in srgb,var(--c) 55%,transparent),transparent 45%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+  .mnt-dot{position:absolute;inset:0;display:grid;place-items:center;color:var(--c)}
+  .mnt-dot svg{width:22px;height:22px}
+  .mnt-in{position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 14px 12px 10px;opacity:0}
+  .mnt-ic{position:relative;flex:0 0 auto;width:40px;height:40px;display:grid;place-items:center}
+  .mnt-ic .ring{position:absolute;inset:0;transform:rotate(-90deg)}
+  .mnt-ic .ring circle{fill:none;stroke-width:2.4}
+  .mnt-ic .ring .tr{stroke:rgba(255,255,255,.1)}
+  .mnt-ic .ring .pr{stroke:var(--c);stroke-linecap:round;stroke-dasharray:113.1;stroke-dashoffset:0}
+  .mnt-ic .bub{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);box-shadow:0 0 18px color-mix(in srgb,var(--c) 45%,transparent)}
+  .mnt-ic .bub svg{width:18px;height:18px}
+  .mnt-ic .bub path{stroke-dasharray:24;stroke-dashoffset:24}
+  .mnt-ic .pulse{position:absolute;inset:5px;border-radius:50%;border:2px solid var(--c);opacity:0}
+  .mnt-tx{flex:1;min-width:0;padding-top:1px}
+  .mnt-k{display:block;font-size:11.5px;font-weight:800;letter-spacing:.2px;color:var(--c);line-height:1.5}
+  .mnt-msg{margin:1px 0 0;font-size:13.5px;line-height:1.7;font-weight:600;color:#e7edf7;white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto}
+  .mnt-x{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;margin-top:6px;border:0;border-radius:50%;background:rgba(255,255,255,.07);color:rgba(226,232,240,.7);cursor:pointer;transition:background .2s,color .2s,transform .2s}
+  .mnt-x:hover{background:rgba(255,255,255,.14);color:#fff}
+  .mnt-x:active{transform:scale(.88)}
+  .mnt-x svg{width:13px;height:13px}
+  .mnt.back .mnt-in{opacity:0!important;transition:opacity .2s}
+  .mnt-err{--c:#ff6161}.mnt-warn{--c:#ffb224}.mnt-info{--c:#62a6ff}
+  html[data-theme="dark"] .mnt{background:linear-gradient(180deg,#1d273d 0%,#10182b 100%);box-shadow:0 20px 44px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(148,163,184,.16)}
   @media print{.mnt-stack{display:none!important}}`;
-  const NICON = {
-    err: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
-    warn: '<path d="M12 3.5 2.5 20h19Z"/><path d="M12 10v4.5M12 17.5h.01"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/>'
+  const KIND = {
+    err: { label: "تعذّر الإجراء", glyph: '<path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8"/>', buzz: [18, 70, 18] },
+    warn: { label: "تنبيه", glyph: '<path d="M12 6.8v6.6"/><path d="M12 17.2v.01"/>', buzz: [14] },
+    info: { label: "للعلم", glyph: '<path d="M12 10.6v6.6"/><path d="M12 6.8v.01"/>', buzz: null }
   };
-  const svgI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const svgI = (d, w = 2.6) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ERR = /(تعذر|تعذّر|فشل|خطأ|غير متاح|لم يتم|لم تتم|لا يمكن|غير مسموح|مرفوض|رُفض|انتهت|غير صحيح|غير صالح|error|failed)/i;
   const WARN = /(تنبيه|تحذير|انتبه|يرجى|لكن|يحتاج|منع|لم يُرسل|انتظر|بانتظار|اختر|أدخل|اكتب|حدد|لا توجد|لا يوجد|مطلوب|warning)/i;
   const kindOf = m => ERR.test(m) ? "err" : WARN.test(m) ? "warn" : "info";
-  let stack = null; const queue = [];
+  const PILL = 46, CIRC = 113.1;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const still = () => reduce();
+  let stack = null; const live = []; const queue = [];
   function nstyle() { if (!document.getElementById("mnt-style")) { const st = document.createElement("style"); st.id = "mnt-style"; st.textContent = NCSS; document.head.appendChild(st); } }
-  function dropNotice(el, dx) {
-    if (!el || el.classList.contains("out")) return;
-    clearTimeout(el._t); el.style.setProperty("--ox", dx ? (dx > 0 ? "70%" : "-70%") : "0");
-    el.classList.remove("in", "bump"); el.classList.add("out");
-    setTimeout(() => {
-      // the ones below slide up smoothly instead of jumping
-      el.style.transition = "height .22s ease, margin .22s ease, padding .22s ease";
-      el.style.height = el.offsetHeight + "px"; void el.offsetHeight;
-      el.style.height = "0px"; el.style.paddingTop = el.style.paddingBottom = "0px"; el.style.marginTop = "-8px";
-      setTimeout(() => el.remove(), 230);
-    }, 280);
+  const pos = (i, extra = "") => `translateX(-50%) translateY(${i * 10}px) scale(${1 - i * 0.06})${extra}`;
+  function layout() {
+    live.forEach((el, i) => {
+      el.style.zIndex = String(20 - i);
+      el.classList.toggle("back", i > 0);
+      if (!el._ready) return;
+      el.style.transform = pos(i);
+      el.style.opacity = i === 0 ? "1" : i === 1 ? ".7" : ".4";
+      el.style.height = (i > 0 && live[0]._h ? Math.min(el._h, live[0]._h) : el._h) + "px";
+      if (el._ring) { if (i === 0 && !el._held) el._ring.play(); else el._ring.pause(); }
+    });
   }
-  function arm(el) {
-    clearTimeout(el._t); el._left = el._left ?? el._dur; el._start = Date.now();
-    el._t = setTimeout(() => dropNotice(el), el._left);
+  async function enter(el) {
+    const dot = el.querySelector(".mnt-dot"), inn = el.querySelector(".mnt-in");
+    if (still()) {
+      el.style.width = el._w + "px"; el.style.height = el._h + "px"; inn.style.opacity = "1"; dot.remove();
+      el.querySelectorAll(".bub path").forEach(p => p.style.strokeDashoffset = "0");
+      el._ready = true; layout(); startRing(el); return;
+    }
+    el.style.width = PILL + "px"; el.style.height = PILL + "px";
+    // 1. the circle drops in with a springy bounce
+    const a1 = el.animate([{ transform: pos(0, " translateY(-90px) scale(.45)"), opacity: 0 }, { transform: pos(0, " translateY(6px) scale(1.04)"), opacity: 1, offset: .7 }, { transform: pos(0), opacity: 1 }],
+      { duration: 460, easing: "cubic-bezier(.2,.9,.3,1)", fill: "both" });
+    await sleep(280);
+    if (el._gone) return;
+    // 2. it opens into the card; the words come in sharp out of a blur
+    const a2 = el.animate([{ width: PILL + "px", height: PILL + "px" }, { width: el._w + "px", height: el._h + "px" }],
+      { duration: 600, easing: "cubic-bezier(.3,1.3,.4,1)", fill: "both" });
+    dot.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.5) rotate(-30deg)" }], { duration: 220, easing: "ease-in", fill: "both" });
+    inn.animate([{ opacity: 0, filter: "blur(8px)", transform: "translateY(6px) scale(.97)" }, { opacity: 1, filter: "blur(0)", transform: "none" }],
+      { duration: 420, delay: 170, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" });
+    // 3. the sign inside the icon draws itself, then the icon answers (shakes, rings or pulses)
+    el.querySelectorAll(".bub path").forEach((p, i) => p.animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], { duration: 340, delay: 380 + i * 110, easing: "cubic-bezier(.6,0,.2,1)", fill: "both" }));
+    const bub = el.querySelector(".bub"), pulse = el.querySelector(".pulse");
+    pulse.animate([{ opacity: .7, transform: "scale(1)" }, { opacity: 0, transform: "scale(2.1)" }], { duration: 900, delay: 420, easing: "cubic-bezier(.2,.7,.3,1)", fill: "both" });
+    if (el._k === "err") bub.animate([{ transform: "none" }, { transform: "translateX(-3px) rotate(-10deg)" }, { transform: "translateX(3px) rotate(9deg)" }, { transform: "translateX(-2px) rotate(-5deg)" }, { transform: "translateX(1px)" }, { transform: "none" }], { duration: 520, delay: 720, easing: "ease-in-out" });
+    else if (el._k === "warn") bub.animate([{ transform: "none" }, { transform: "rotate(-16deg)" }, { transform: "rotate(13deg)" }, { transform: "rotate(-7deg)" }, { transform: "none" }], { duration: 640, delay: 700, easing: "ease-in-out" });
+    else bub.animate([{ transform: "scale(1)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }], { duration: 460, delay: 680, easing: "cubic-bezier(.3,1.6,.5,1)" });
+    await a2.finished.catch(() => {});
+    if (el._gone) return;
+    el.style.width = el._w + "px"; el.style.height = el._h + "px"; el.style.transform = pos(0);
+    el.style.transition = "none"; a1.cancel(); a2.cancel(); void el.offsetWidth; el.style.transition = "";
+    el._ready = true; layout(); startRing(el);
   }
-  function pause(el) { if (el._t) { clearTimeout(el._t); el._t = 0; el._left = Math.max(400, el._left - (Date.now() - el._start)); el.classList.add("hold"); } }
-  function resume(el) { if (!el._t && !el.classList.contains("out")) { el.classList.remove("hold"); arm(el); } }
+  function startRing(el) {
+    const pr = el.querySelector(".pr");
+    el._ring = pr.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: CIRC }], { duration: el._dur, easing: "linear", fill: "both" });
+    el._ring.onfinish = () => drop(el);
+    layout();
+  }
+  async function drop(el, dx) {
+    if (el._gone) return; el._gone = true;
+    if (el._ring) el._ring.pause();
+    const i = live.indexOf(el); if (i >= 0) live.splice(i, 1);
+    const inn = el.querySelector(".mnt-in");
+    const cs = getComputedStyle(el), from = cs.transform, op = cs.opacity;
+    el.getAnimations().forEach(a => { if (a !== el._ring) a.cancel(); });
+    el.style.transition = "none";
+    if (still()) { /* nothing to animate */ }
+    else if (dx) {
+      await el.animate([{ transform: from, opacity: op }, { transform: `translateX(calc(-50% + ${dx > 0 ? 115 : -115}vw)) rotate(${dx > 0 ? 8 : -8}deg)`, opacity: 0 }],
+        { duration: 300, easing: "cubic-bezier(.4,0,.9,.5)", fill: "forwards" }).finished.catch(() => {});
+    } else if (i > 0) {
+      await el.animate([{ opacity: op }, { opacity: 0 }], { duration: 200, fill: "forwards" }).finished.catch(() => {});
+    } else {
+      // the card closes back into its circle, which then rises away
+      layout();
+      inn.animate([{ opacity: 1, filter: "blur(0)" }, { opacity: 0, filter: "blur(6px)" }], { duration: 160, fill: "forwards" });
+      await el.animate([{ width: el.offsetWidth + "px", height: el.offsetHeight + "px" }, { width: PILL + "px", height: PILL + "px" }],
+        { duration: 300, delay: 60, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" }).finished.catch(() => {});
+      el.style.width = PILL + "px"; el.style.height = PILL + "px";
+      await el.animate([{ transform: from, opacity: 1 }, { transform: pos(0, " translateY(-80px) scale(.4)"), opacity: 0 }],
+        { duration: 260, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {});
+    }
+    el.remove(); layout();
+  }
   function notice(msg, kind) {
     nstyle();
     if (!stack || !stack.isConnected) { stack = document.createElement("div"); stack.className = "mnt-stack"; stack.setAttribute("aria-live", "polite"); document.body.appendChild(stack); }
-    const k = kind || kindOf(msg);
-    // the same notice again: it just pulses and starts its time again
-    for (const el of stack.children) if (el._msg === msg && !el.classList.contains("out")) {
-      el.classList.remove("in", "bump"); void el.offsetWidth; el.classList.add("bump"); el._left = el._dur; arm(el);
-      const bar = el.querySelector(".mnt-bar i"); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; return;
+    const k = kind || kindOf(msg), K = KIND[k];
+    // the same notice again: it gives one beat and its time starts over
+    const same = live.find(el => el._msg === msg);
+    if (same) {
+      if (same._ring) same._ring.currentTime = 0;
+      if (live[0] !== same) { live.splice(live.indexOf(same), 1); live.unshift(same); layout(); }
+      if (!still()) same.querySelector(".bub").animate([{ transform: "scale(1)" }, { transform: "scale(1.22)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.3,1.6,.5,1)" });
+      return;
     }
-    const dur = Math.min(13000, (k === "err" ? 6500 : k === "warn" ? 5200 : 3600) + msg.length * 45);
+    const dur = Math.min(14000, (k === "err" ? 6500 : k === "warn" ? 5500 : 3800) + msg.length * 45);
     const el = document.createElement("div");
-    el.className = "mnt mnt-" + k; el.setAttribute("role", k === "err" ? "alert" : "status");
-    el.style.setProperty("--d", dur + "ms");
-    el.innerHTML = `<span class="mnt-ic">${svgI(NICON[k])}</span><p class="mnt-msg"></p><button type="button" class="mnt-x" aria-label="إغلاق">${svgI('<path d="M6 6l12 12M18 6 6 18"/>')}</button><span class="mnt-bar"><i></i></span>`;
-    el.querySelector(".mnt-msg").textContent = msg;
-    el._msg = msg; el._dur = dur;
-    el.querySelector(".mnt-x").addEventListener("click", e => { e.stopPropagation(); dropNotice(el); });
+    el.className = "mnt mnt-" + k; el.dir = "rtl"; el.setAttribute("role", k === "err" ? "alert" : "status");
+    el.innerHTML = `<span class="mnt-dot">${svgI(K.glyph, 2.8)}</span><div class="mnt-in"><span class="mnt-ic"><svg class="ring" viewBox="0 0 40 40"><circle class="tr" cx="20" cy="20" r="18"/><circle class="pr" cx="20" cy="20" r="18"/></svg><span class="pulse"></span><span class="bub">${svgI(K.glyph)}</span></span><span class="mnt-tx"><span class="mnt-k"></span><p class="mnt-msg"></p></span><button type="button" class="mnt-x" aria-label="إغلاق">${svgI('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', 2.4)}</button></div>`;
+    const label = /^تم الحفظ/.test(msg) ? "تم الحفظ مع ملاحظة" : K.label;
+    el.querySelector(".mnt-k").textContent = label;
+    el.querySelector(".mnt-msg").textContent = msg.replace(/^تم الحفظ\.\s*تنبيه:\s*/, "");
+    el._msg = msg; el._dur = dur; el._k = k;
+    // measure its full size while hidden
+    const W = Math.min(430, window.innerWidth - 20);
+    el.style.width = W + "px"; el.style.visibility = "hidden"; el.style.transform = pos(0);
+    stack.appendChild(el);
+    el._w = W; el._h = Math.ceil(el.querySelector(".mnt-in").getBoundingClientRect().height);
+    el.style.visibility = "";
+    el.querySelector(".mnt-x").addEventListener("click", e => { e.stopPropagation(); drop(el); });
     // hold it while it is touched; swipe it sideways or up to close it
     let sx = 0, sy = 0, drag = false;
-    el.addEventListener("pointerdown", e => { if (e.target.closest(".mnt-x")) return; drag = true; sx = e.clientX; sy = e.clientY; pause(el); el.style.transition = "none"; try { el.setPointerCapture(e.pointerId); } catch (_) {} });
-    el.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - sx, dy = Math.min(0, e.clientY - sy); el.style.transform = `translate(${dx}px,${dy}px)`; el.style.opacity = String(Math.max(.25, 1 - (Math.abs(dx) + Math.abs(dy)) / 260)); });
-    const end = e => { if (!drag) return; drag = false; const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) > 70 || dy < -40) { el.style.setProperty("--sx", dx + "px"); el.style.transform = ""; el.style.opacity = ""; dropNotice(el, dx); return; }
-      el.style.transition = "transform .3s cubic-bezier(.2,1.3,.4,1),opacity .2s"; el.style.transform = ""; el.style.opacity = ""; resume(el); };
+    const hold = v => { el._held = v; if (el._ring && live[0] === el) v ? el._ring.pause() : el._ring.play(); };
+    el.addEventListener("pointerdown", e => { if (e.target.closest(".mnt-x") || !el._ready) return; drag = true; sx = e.clientX; sy = e.clientY; hold(true); el.classList.add("drag"); try { el.setPointerCapture(e.pointerId); } catch (_) {} });
+    el.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - sx, dy = Math.min(0, e.clientY - sy);
+      el.style.transform = `translateX(calc(-50% + ${dx}px)) translateY(${dy}px) rotate(${dx / 40}deg)`; el.style.opacity = String(Math.max(.2, 1 - (Math.abs(dx) + Math.abs(dy) * 1.5) / 280)); });
+    const end = e => { if (!drag) return; drag = false; el.classList.remove("drag"); const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 70) { drop(el, dx); return; }
+      if (dy < -36) { drop(el); return; }
+      hold(false); layout(); };
     el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
-    el.addEventListener("mouseenter", () => pause(el)); el.addEventListener("mouseleave", () => { if (!drag) resume(el); });
-    stack.prepend(el);
-    while (stack.children.length > 3) { const old = stack.lastElementChild; if (old.classList.contains("out")) old.remove(); else { dropNotice(old); break; } }
-    requestAnimationFrame(() => { el.classList.add("in", "shown"); arm(el); });
+    el.addEventListener("mouseenter", () => hold(true)); el.addEventListener("mouseleave", () => { if (!drag) hold(false); });
+    live.unshift(el);
+    while (live.length > 3) drop(live[live.length - 1]);
+    layout();
+    if (K.buzz) { try { navigator.vibrate && navigator.vibrate(K.buzz); } catch (_) {} }
+    enter(el);
   }
   function flushQueue() { while (queue.length) { const [m, k] = queue.shift(); notice(m, k); } }
   /* Every message on the screen goes through here: a success gets the green check, the rest a notice.
