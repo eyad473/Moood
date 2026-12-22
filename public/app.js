@@ -320,21 +320,8 @@ function healthBadge(r){
  return arr.length?`<span class="badge ${arr.includes("إصابة")?"danger":"warn"}">${esc(arr.join("، "))}</span>`:`<span class="badge ok">لا توجد</span>`;
 }
 
-function renderFamilies(){
- const q=(document.getElementById("fq").value||"").toLowerCase().trim(), fs=document.getElementById("fsize").value;
- const m=familyMap();let arr=[...m.entries()];
- arr=arr.filter(([h,rows])=>{
-  const first=rows[0]||{},blob=[h,first["رقم هوية الأسرة"],first["رقم الجوال"],first["العنوان"]].join(" ").toLowerCase();
-  if(q&&!blob.includes(q))return false;
-  const n=familyDisplayCount(rows);
-  if(fs==="1"&&n!==1)return false;if(fs==="2-4"&&(n<2||n>4))return false;if(fs==="5-7"&&(n<5||n>7))return false;if(fs==="8"&&n<8)return false;
-  return true;
- });
- document.getElementById("familyList").innerHTML=arr.map(([h,rows])=>{
-  const r=rows[0]||{}, key=encodeURIComponent(h);
-  return `<div class="familybox"><div class="familyrow"><div><div class="familytitle">${esc(h)}</div><div class="muted">هوية الأسرة: ${esc(r["رقم هوية الأسرة"]||"—")} · الجوال: ${esc(r["رقم الجوال"]||"—")} · عدد الأفراد: <b>${familyDisplayCount(rows)}</b></div></div><div class="actions no-print"><button class="btn" onclick="familyShowDetails('${key}')">عرض التفاصيل</button><button class="btn" onclick="editFamily(decodeURIComponent('${key}'))">تعديل الأسرة</button><button class="btn primary" onclick="addMemberToFamily(decodeURIComponent('${key}'))">＋ فرد</button><button class="btn danger" onclick="deleteFamily(decodeURIComponent('${key}'))">حذف العائلة</button></div></div><div class="memberlist">${rows.map(x=>`<div class="member"><span>${esc(x["اسم الفرد"]||"")} — ${esc(x["صلة القرابة"]||"")} — ${esc(x["رقم هوية الفرد"]||"")}</span><span class="no-print"><button class="pagebtn" onclick="editPerson(${rowIndex.get(x)})">تعديل</button></span></div>`).join("")}</div></div>`
- }).join("") || `<div class="empty">لا توجد عائلات مطابقة</div>`;
-}
+/* The member-count and status filters call this name: it draws with the current renderer. */
+function renderFamilies(){renderFamiliesFast()}
 /* Families phase 3: form safety and quick record access; no persistence schema changes. */
 const familyFormBaseline={};
 function familyFormSnapshot(id){const f=document.getElementById(id);return f?Array.from(f.elements).filter(x=>x.id&&x.type!=="hidden"&&!x.readOnly).map(x=>x.id+"="+x.value).join("\u001e"):""}
@@ -1777,6 +1764,22 @@ function updateFamilyOverview(families){
  }catch(err){console.warn("Family overview unavailable",err)}
 }
 // Family-only filtered selection. Never mutates the underlying records or server state.
+/* Alphabetical order that treats أ إ آ ا as one letter, ى as ي and ة as ه, and ignores marks. */
+const FAMILY_COLLATOR=new Intl.Collator("ar",{sensitivity:"base",numeric:true,ignorePunctuation:true});
+function familySortName(v){return String(v??"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/\s+/g," ").trim()}
+const FAMILY_SORTS=[["original","حسب الإضافة"],["name","أبجدي: أ - ي"],["name-desc","أبجدي: ي - أ"],["members-desc","الأكثر أفراداً"],["members-asc","الأقل أفراداً"],["completion","الأقل اكتمالاً"]];
+function familySortBar(){
+ const bar=document.getElementById("familySortBar");if(!bar)return;
+ const cur=document.getElementById("fsort")?.value||"original";
+ if(!bar.dataset.built){
+  bar.innerHTML=`<span class="fam-sort-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M14 6h7M14 11h5M14 16h3"/></svg>ترتيب</span><div class="fam-sort-chips" role="radiogroup" aria-label="ترتيب العائلات">${FAMILY_SORTS.map(([v,l])=>`<button type="button" role="radio" data-sort="${v}">${l}</button>`).join("")}</div>`;
+  bar.addEventListener("click",e=>{const b=e.target.closest("[data-sort]");if(!b)return;const f=document.getElementById("fsort");if(f.value===b.dataset.sort)return;f.value=b.dataset.sort;familyListResort=true;renderFamiliesFast()});
+  bar.dataset.built="1";
+ }
+ bar.querySelectorAll("[data-sort]").forEach(b=>{const on=b.dataset.sort===cur;b.classList.toggle("on",on);b.setAttribute("aria-checked",on?"true":"false")});
+ const on=bar.querySelector(".on");if(on&&familyListResort)on.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"});
+}
+let familyListResort=false,familyListSignature="";
 function familyVisibleEntries(families=familyMap()){
  const val=id=>document.getElementById(id)?.value||"";
  const q=familySearchNormalize(val("fq")),fs=val("fsize"),st=val("fstatus"),inside=val("finside"),housing=val("fhousing"),sort=val("fsort");
@@ -1791,10 +1794,13 @@ function familyVisibleEntries(families=familyMap()){
   if(housing&&r["نوع السكن الحالي"]!==housing)return false;
   return true;
  });
- if(sort==="name")arr.sort((a,b)=>a[0].localeCompare(b[0],"ar"));
- else if(sort==="members-desc")arr.sort((a,b)=>familyDisplayCount(b[1])-familyDisplayCount(a[1]));
- else if(sort==="members-asc")arr.sort((a,b)=>familyDisplayCount(a[1])-familyDisplayCount(b[1]));
- else if(sort==="completion")arr.sort((a,b)=>familyStatus(a[1]).score-familyStatus(b[1]).score);
+ const byName=(a,b)=>FAMILY_COLLATOR.compare(familySortName(a[0]),familySortName(b[0]));
+ const count=e=>familyDisplayCount(e[1]);
+ if(sort==="name")arr.sort(byName);
+ else if(sort==="name-desc")arr.sort((a,b)=>byName(b,a));
+ else if(sort==="members-desc")arr.sort((a,b)=>count(b)-count(a)||byName(a,b));
+ else if(sort==="members-asc")arr.sort((a,b)=>count(a)-count(b)||byName(a,b));
+ else if(sort==="completion")arr.sort((a,b)=>familyStatus(a[1]).score-familyStatus(b[1]).score||byName(a,b));
  return arr;
 }
 function exportFamilyScope(scope){
@@ -1816,8 +1822,8 @@ window.addEventListener("beforeprint",()=>{
   finishFamilyRender?.();
  }
 });
-familyListElement.addEventListener("toggle",event=>{
- const details=event.target;
+familyListElement.addEventListener("toggle",event=>fillFamilyMembers(event.target),true);
+function fillFamilyMembers(details){
  if(!details.open||!details.matches(".family-v2-details[data-family-index]"))return;
  const list=details.querySelector(".memberlist");
  if(list.dataset.loaded)return;
@@ -1834,7 +1840,7 @@ familyListElement.addEventListener("toggle",event=>{
   return `<div class="member ui-member"><span class="ui-member-no">${n+1}</span><b class="ui-member-name">${esc(row["اسم الفرد"]||"")}${rel?` <span class="ui-member-rel">${rel}</span>`:""}</b>${edit}${facts?`<span class="ui-member-facts">${facts}</span>`:""}</div>`;
  }).join("");
  list.dataset.loaded="1";
-},true);
+}
 
 function renderFamiliesCore(){
  clearTimeout(__familySearchTimer);
@@ -1848,8 +1854,8 @@ function renderFamiliesCore(){
  const countEl=document.getElementById("familyResultsCount");if(countEl)countEl.textContent=`عرض ${arr.length.toLocaleString("ar-EG-u-nu-latn")} من ${families.size.toLocaleString("ar-EG-u-nu-latn")} عائلة`;
  const card=([h,rows],i)=>{
   const r=rows[0]||{},key=encodeURIComponent(h),a=familyStatus(rows),cls=familyClass(a.status),missing=a.missing.slice(0,3).map(esc).join("، ");
-  return `<article class="familybox family-v2 ${cls}">
-    <div class="familytitle">${esc(h)} ${statusBadge(a.status)}</div>
+  return `<article class="familybox family-v2 ${cls}" data-family-key="${esc(h)}">
+    <div class="familytitle"><span class="fam-no" title="رقم الأسرة في هذه القائمة">${(i+1).toLocaleString("ar-EG-u-nu-latn")}</span>${esc(h)} ${statusBadge(a.status)}</div>
     <div class="family-v2-meta muted"><span>الهوية: <b dir="ltr">${esc(r["رقم هوية الأسرة"]||"—")}</b></span><span>الجوال: <b dir="ltr">${esc(r["رقم الجوال"]||"—")}</b></span><span>الأفراد: <b>${familyDisplayCount(rows)}</b></span><span>الاكتمال: <b>${a.score}%</b></span></div>
     <div class="family-v2-progress" aria-label="اكتمال البيانات ${a.score}%"><i style="width:${Math.max(0,Math.min(100,a.score))}%"></i></div>
     ${a.status!=="مكتملة"?`<div class="family-v2-missing">أبرز النواقص: ${missing||"راجع بيانات الأسرة"}</div>`:""}
@@ -1857,14 +1863,30 @@ function renderFamiliesCore(){
     <details class="family-v2-details" data-family-index="${i}"><summary>أفراد الأسرة (${rows.length}) والإجراءات الإضافية</summary><div class="memberlist"></div><div class="no-print" style="margin-top:10px"><button class="btn danger" onclick="deleteFamily(decodeURIComponent('${key}'))">حذف العائلة</button></div></details>
   </article>`;
  };
+ // After a save the list is drawn again: keep the family that was on screen in the same place,
+ // and keep open the member lists that were open. A new search, filter or order starts at the top.
+ const val=id=>document.getElementById(id)?.value||"";
+ const signature=["fq","fsize","fstatus","finside","fhousing","fsort"].map(val).join("\u0001");
+ const sameView=signature===familyListSignature&&familyListElement.children.length>0;
+ familyListSignature=signature;
+ const resort=familyListResort;familyListResort=false;
+ let anchor=null;const opened=new Set(),heights=new Map();
+ if(sameView){
+  const topLine=Math.max(0,document.querySelector(".topbar,header")?.getBoundingClientRect().bottom||0)+8;
+  for(const el of familyListElement.querySelectorAll("article[data-family-key]")){const r=el.getBoundingClientRect();if(r.bottom>topLine){anchor={key:el.dataset.familyKey,top:r.top,index:[...familyListElement.children].indexOf(el)};break}}
+  familyListElement.querySelectorAll("article[data-family-key]").forEach(el=>{if(el.querySelector("details[open]"))opened.add(el.dataset.familyKey);{const cs=getComputedStyle(el);heights.set(el.dataset.familyKey,el.offsetHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-parseFloat(cs.borderTopWidth)-parseFloat(cs.borderBottomWidth))}});
+ }
+ const keepHeight=familyListElement.offsetHeight;
+ if(sameView)familyListElement.style.minHeight=keepHeight+"px";
  familyListElement.innerHTML=arr.length?"":'<div class="empty">لا توجد عائلات مطابقة للبحث والفلاتر الحالية</div>';
+ familyListElement.classList.toggle("fam-resort",resort);
  let next=0;
  const append=(limit)=>{
   const end=Math.min(next+limit,arr.length);
   const html=arr.slice(next,end).map((entry,index)=>card(entry,next+index)).join("");
   if(html)familyListElement.insertAdjacentHTML("beforeend",html);
   next=end;
-  if(next===arr.length)finishFamilyRender=null;
+  if(next===arr.length){finishFamilyRender=null;familyListElement.style.minHeight=""}
  };
  finishFamilyRender=()=>append(arr.length-next);
  const appendFrame=()=>{
@@ -1872,7 +1894,21 @@ function renderFamiliesCore(){
   append(48);
   if(next<arr.length)requestAnimationFrame(appendFrame);
  };
+ if(anchor){
+  let at=arr.findIndex(([h])=>h===anchor.key);if(at<0)at=Math.min(anchor.index,arr.length-1);
+  if(at>=0){
+   append(Math.max(48,at+12));
+   if(heights.size)familyListElement.querySelectorAll("article[data-family-key]").forEach(el=>{const h=heights.get(el.dataset.familyKey);if(h)el.style.containIntrinsicBlockSize=`auto ${h}px`});
+   if(opened.size)familyListElement.querySelectorAll("article[data-family-key]").forEach(el=>{if(opened.has(el.dataset.familyKey)){const d=el.querySelector("details.family-v2-details");if(d){d.open=true;fillFamilyMembers(d)}}});
+   const el=familyListElement.children[at];
+   if(el)window.scrollBy(0,el.getBoundingClientRect().top-anchor.top);
+  }
+ }else if(resort){
+  const list=document.getElementById("familySortBar")||familyListElement,top=list.getBoundingClientRect().top;
+  if(top<0)window.scrollBy({top:top-80,behavior:"smooth"});
+ }
  appendFrame();
+ familySortBar();
  window.abuSearchDone(document.getElementById("fq"));
 }
 
@@ -6024,7 +6060,7 @@ async function requestFamilyUpdate(familyId){
  const dg=v=>String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g,"");
  const key=dg(id),rows=key.length>=5?(data||[]).filter(r=>dg(r["رقم هوية الأسرة"])===key):[];
  if(!rows.length){toast("تعذر العثور على بيانات الأسرة");return}
- try{const {open}=await import("./scripts/family-update-request.js?v=5");open({familyId:key,rows,api:authFetch})}
+ try{const {open}=await import("./scripts/family-update-request.js?v=6");open({familyId:key,rows,api:authFetch})}
  catch(e){toast(e.message||"تعذر فتح نافذة طلب التحديث")}
 }
 window.requestFamilyUpdate=requestFamilyUpdate;
@@ -6053,7 +6089,7 @@ async function renderFamilyIntake(){
  const path="/admin/family-intake?status=all",api=viewCachingFetch("intake",path);
  const fresh=api(path);fresh.catch(()=>{});
  try{
-  const {render}=await import("./scripts/family-intake.js?v=98");
+  const {render}=await import("./scripts/family-intake.js?v=99");
   if(alive())await render(root,api,alive,renderFamilyIntake,refreshApprovedIntake,{cached,fresh});
   window.__abuNotify?.poll();
  }catch(error){if(alive()&&marker.isConnected)marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
@@ -6064,7 +6100,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=10");
+  const {render}=await import("./scripts/family-updates-admin.js?v=11");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
   window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
@@ -6075,7 +6111,7 @@ async function renderWaBot(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/wa-bot-admin.js?v=9");
+  const {render}=await import("./scripts/wa-bot-admin.js?v=10");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة واتساب الآلي.";}
 }
@@ -6085,7 +6121,7 @@ async function renderSupportInbox(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/support-inbox.js?v=5");
+  const {render}=await import("./scripts/support-inbox.js?v=6");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات الدعم الفني.";}
 }
@@ -6127,7 +6163,7 @@ async function renderTrash(){
   if(!cached){await role;if(appReadOnly)throw Error(denied)}
   const path="/sync/admin/trash",api=viewCachingFetch("trash",path);
   const fresh=api(path,{method:"GET"});fresh.catch(()=>{});
-  const {render}=await import("./scripts/trash.js?v=4");
+  const {render}=await import("./scripts/trash.js?v=5");
   if(alive())await render(root,api,alive,{afterRestore:trashAfterRestore,afterPurge:trashForget,cached,fresh,save:d=>viewCacheSet("trash",d)});
  }catch(error){if(alive()){const p=document.createElement("p");p.className="muted";p.textContent=error.message||"تعذّر جلب سلة المهملات.";root.replaceChildren(p)}}
 }
