@@ -38,6 +38,7 @@ const plural=(n,one,two,few,many)=>n===1?one:n===2?two:(n>=3&&n<=10?n+' '+few:n+
 
 /* ---------- نوافذ وتنبيهات ---------- */
 function toast(text,kind=''){
+ if(kind!=='error'&&window.mooodSuccess&&window.mooodSuccess.claim(text,kind==='ok'))return;
  let host=document.querySelector('.fx-toasts');if(!host){host=$('div',undefined,'fx-toasts',{'aria-live':'polite'});document.body.append(host)}
  const t=$('div',undefined,'fx-toast '+kind,{role:kind==='error'?'alert':'status'});
  t.append(ic(kind==='error'?'alert':kind==='ok'?'check':'info'),$('span',text));

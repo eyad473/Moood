@@ -1,5 +1,5 @@
 /* سلة المهملات — السجلات المحذوفة من المنظومة وما زالت محفوظة في قاعدة البيانات */
-import {$,ic,btn,busy,norm,initial,when,ago,plural,toast,modal,confirmBox} from './fx-ui.js?v=1';
+import {$,ic,btn,busy,norm,initial,when,ago,plural,toast,modal,confirmBox} from './fx-ui.js?v=2';
 
 const base='/sync/admin/trash';
 const members=n=>plural(n,'فرد واحد','فردان','أفراد','فرداً');

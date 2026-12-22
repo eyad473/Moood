@@ -97,6 +97,8 @@ function toast(msg){
  if(!t)return;
  const message=String(msg??"").trim();
  if(!message)return;
+ // A successful action shows the animated green check with its sound instead (scripts/success-fx.js).
+ if(window.mooodSuccess&&window.mooodSuccess.claim(message)){t.classList.remove("show");return}
  // Show the original complete message: never abbreviate, slice, or replace it.
  t.textContent=message;
  t.setAttribute("role","status");
@@ -6007,7 +6009,7 @@ async function requestFamilyUpdate(familyId){
  const dg=v=>String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g,"");
  const key=dg(id),rows=key.length>=5?(data||[]).filter(r=>dg(r["رقم هوية الأسرة"])===key):[];
  if(!rows.length){toast("تعذر العثور على بيانات الأسرة");return}
- try{const {open}=await import("./scripts/family-update-request.js?v=3");open({familyId:key,rows,api:authFetch})}
+ try{const {open}=await import("./scripts/family-update-request.js?v=4");open({familyId:key,rows,api:authFetch})}
  catch(e){toast(e.message||"تعذر فتح نافذة طلب التحديث")}
 }
 window.requestFamilyUpdate=requestFamilyUpdate;
@@ -6036,7 +6038,7 @@ async function renderFamilyIntake(){
  const path="/admin/family-intake?status=all",api=viewCachingFetch("intake",path);
  const fresh=api(path);fresh.catch(()=>{});
  try{
-  const {render}=await import("./scripts/family-intake.js?v=96");
+  const {render}=await import("./scripts/family-intake.js?v=97");
   if(alive())await render(root,api,alive,renderFamilyIntake,refreshApprovedIntake,{cached,fresh});
   window.__abuNotify?.poll();
  }catch(error){if(alive()&&marker.isConnected)marker.textContent=error.message||"تعذّر جلب طلبات الأسر.";}
@@ -6047,7 +6049,7 @@ async function renderFamilyUpdates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/family-updates-admin.js?v=8");
+  const {render}=await import("./scripts/family-updates-admin.js?v=9");
   if(view.classList.contains("active"))await render(root,authFetch,{heads:familyUpdateHeads,apply:familyUpdatesApply});
   window.__abuNotify?.poll();
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات التحديث.";}
@@ -6058,7 +6060,7 @@ async function renderWaBot(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/wa-bot-admin.js?v=7");
+  const {render}=await import("./scripts/wa-bot-admin.js?v=8");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة واتساب الآلي.";}
 }
@@ -6068,7 +6070,7 @@ async function renderSupportInbox(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/support-inbox.js?v=3");
+  const {render}=await import("./scripts/support-inbox.js?v=4");
   if(view.classList.contains("active"))await render(root,authFetch);
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل طلبات الدعم الفني.";}
 }
@@ -6110,7 +6112,7 @@ async function renderTrash(){
   if(!cached){await role;if(appReadOnly)throw Error(denied)}
   const path="/sync/admin/trash",api=viewCachingFetch("trash",path);
   const fresh=api(path,{method:"GET"});fresh.catch(()=>{});
-  const {render}=await import("./scripts/trash.js?v=2");
+  const {render}=await import("./scripts/trash.js?v=3");
   if(alive())await render(root,api,alive,{afterRestore:trashAfterRestore,afterPurge:trashForget,cached,fresh,save:d=>viewCacheSet("trash",d)});
  }catch(error){if(alive()){const p=document.createElement("p");p.className="muted";p.textContent=error.message||"تعذّر جلب سلة المهملات.";root.replaceChildren(p)}}
 }

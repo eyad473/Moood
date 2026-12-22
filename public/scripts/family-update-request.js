@@ -1,5 +1,5 @@
 /* طلب تحديث بيانات أسرة برسالة نصية: سبب يكتبه المسؤول + رمز تحديث يُصدر للأسرة + الرابط القصير للنموذج، ثم فتح تطبيق الرسائل. */
-import {$,btn,busy,toast,modal,copy,when} from './fx-ui.js?v=1';
+import {$,btn,busy,toast,modal,copy,when} from './fx-ui.js?v=2';
 
 export const SHORT_BASE='aboreiban.pages.dev';
 const EXPIRY=[['24','يوم واحد'],['72','3 أيام'],['168','7 أيام']];

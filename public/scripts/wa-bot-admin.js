@@ -1,5 +1,5 @@
 /* واتساب الآلي — ربط البوت بالباركود، إعدادات الإشعارات، ومتابعة الصندوق الصادر والرسائل الواردة */
-import {$,ic,btn,busy,when,ago,toast,modal,confirmBox,copy,norm,dayFmt} from './fx-ui.js?v=1';
+import {$,ic,btn,busy,when,ago,toast,modal,confirmBox,copy,norm,dayFmt} from './fx-ui.js?v=2';
 
 const STATUS={pending:['بالانتظار','p'],retry:['إعادة محاولة','w'],sending:['قيد الإرسال','p'],sent:['أُرسلت','ok'],failed:['فشلت','bad'],no_number:['لا يوجد رقم','bad'],no_whatsapp:['لا يوجد واتساب','bad'],expired:['انتهت صلاحيتها','bad'],cancelled:['أُلغيت','x'],optout:['الأسرة أوقفت الإشعارات','x']};
 const KIND_ICON={support_created:'inbox',support_reply:'send',fund:'check',dist:'heart',test:'info'};

@@ -17,7 +17,7 @@ const REJECT_REASONS=['البيانات غير مطابقة لبطاقة اله�
 const EXPIRY=[['1','ساعة'],['24','24 ساعة'],['72','3 أيام'],['168','7 أيام']];
 
 /* ---------- أدوات ---------- */
-import {$,ICONS,ic,btn,busy,empty,norm,initial,dateFmt,dayFmt,when,rtf,ago,ageHours,plural,toast,modal,confirmBox,copy,progress} from './fx-ui.js?v=1';
+import {$,ICONS,ic,btn,busy,empty,norm,initial,dateFmt,dayFmt,when,rtf,ago,ageHours,plural,toast,modal,confirmBox,copy,progress} from './fx-ui.js?v=2';
 const ref=id=>String(id||'').slice(0,8).toUpperCase();
 const label=k=>LABELS[k]||k.replace(/[؟?]$/,'؟');
 /* ---------- تحليل الطلب ---------- */
