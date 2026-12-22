@@ -59,9 +59,15 @@
 
   /* ---------- picture ---------- */
   const css = `
-  .msx{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;pointer-events:none}
+  .msx{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;pointer-events:auto;cursor:pointer}
+  .msx-veil{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(240,253,244,.55),rgba(15,23,42,.34) 75%);-webkit-backdrop-filter:blur(9px) saturate(1.1);backdrop-filter:blur(9px) saturate(1.1);opacity:0}
+  .msx.on .msx-veil{animation:msxVeil .32s ease-out forwards}
+  .msx.off .msx-veil{animation:msxVeilOut .3s ease-in forwards}
+  @keyframes msxVeil{to{opacity:1}}
+  @keyframes msxVeilOut{from{opacity:1}to{opacity:0}}
+  html[data-theme="dark"] .msx-veil{background:radial-gradient(circle at 50% 50%,rgba(20,83,45,.30),rgba(2,6,23,.62) 75%)}
   .msx-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:176px;max-width:min(320px,calc(100vw - 48px));padding:26px 24px 20px;border-radius:30px;
-    background:rgba(255,255,255,.93);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);
+    background:#fff;
     box-shadow:0 24px 60px rgba(6,40,24,.22),0 2px 0 rgba(255,255,255,.7) inset,0 0 0 1px rgba(22,163,74,.10);
     opacity:0;transform:translateY(10px) scale(.82);pointer-events:auto;cursor:pointer}
   .msx.on .msx-card{animation:msxIn .42s cubic-bezier(.18,1.35,.4,1) forwards}
@@ -92,7 +98,7 @@
   @keyframes msxSpark{0%{opacity:0;transform:rotate(var(--r)) translateY(0) scale(.4)}25%{opacity:1}100%{opacity:0;transform:rotate(var(--r)) translateY(-64px) scale(1)}}
   @keyframes msxText{to{opacity:1;transform:none}}
   @keyframes msxBeat{0%{scale:1}40%{scale:1.035}100%{scale:1}}
-  html[data-theme="dark"] .msx-card{background:rgba(17,28,48,.92);box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(74,222,128,.16)}
+  html[data-theme="dark"] .msx-card{background:#111c30;box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(74,222,128,.16)}
   html[data-theme="dark"] .msx-text{color:#dcfce7}
   @media (prefers-reduced-motion:reduce){.msx.on .msx-card,.msx.on .msx-disc,.msx.on .msx-tick,.msx.on .msx-text{animation-duration:.01s!important;animation-delay:0s!important}.msx-wave,.msx-spark,.msx-glow{display:none}}
   @media print{.msx{display:none!important}}`;
@@ -131,9 +137,9 @@
     try { navigator.vibrate && navigator.vibrate([12, HIT2 - 12, 26]); } catch (_) {}
     const h = document.createElement("div");
     h.className = "msx"; h.setAttribute("role", "status"); h.setAttribute("aria-live", "polite");
-    h.innerHTML = `<div class="msx-card beat"><div class="msx-art">${art()}</div><div class="msx-text"></div></div>`;
+    h.innerHTML = `<div class="msx-veil"></div><div class="msx-card beat"><div class="msx-art">${art()}</div><div class="msx-text"></div></div>`;
     h.querySelector(".msx-text").textContent = text || "تم بنجاح";
-    h.querySelector(".msx-card").addEventListener("click", hide);
+    h.addEventListener("click", hide);
     document.body.appendChild(h); host = h;
     const go = () => { if (host === h) h.classList.add("on"); };
     wait > 8 && !reduce() ? setTimeout(go, wait) : requestAnimationFrame(go);
