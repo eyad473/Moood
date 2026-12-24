@@ -12,7 +12,7 @@ header.top .brand-logo{width:44px;height:44px;border-radius:13px;object-fit:cove
 header.top .brand-text{display:grid;min-width:0;gap:1px}
 header.top .brand h1{margin:0!important;font-size:19px!important;line-height:1.25!important;font-weight:800!important;letter-spacing:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text,#172033)}
 header.top .brand-credit{display:block;font-size:11.5px!important;line-height:1.4;color:var(--muted,#64748b)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header.top .brand-heart{color:#e11d48;display:inline-block;animation:shHeart 2.6s ease-in-out infinite;transform-origin:center}
+header.top .brand-heart{color:var(--c-bad,#e11d48);display:inline-block;animation:shHeart 2.6s ease-in-out infinite;transform-origin:center}
 @keyframes shHeart{0%,70%,100%{transform:scale(1)}78%{transform:scale(1.22)}86%{transform:scale(.96)}}
 header.top .actions{display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:8px!important;margin:0!important;flex:0 0 auto}
 header.top .actions .hdr-secondary{display:none!important}
@@ -49,7 +49,7 @@ header.top .v59-header-tools{flex-wrap:nowrap!important}
   nav.tabs .tab:active,nav.tabs .tabx:active{transform:none!important}
   nav.tabs .tab:hover,nav.tabs .tabx:hover{background:color-mix(in srgb,var(--primary,#2563eb) 7%,transparent)!important;color:var(--primary,#2563eb)!important;transform:none!important}
   nav.tabs .tab.active{background:color-mix(in srgb,var(--primary,#2563eb) 12%,transparent)!important;color:var(--primary,#2563eb)!important;font-weight:800!important}
-  nav.tabs .tab.active::before{content:"";position:absolute;inset-inline-start:-8px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--primary,#2563eb)}
+  nav.tabs .tab.active::before{content:"";position:absolute;inset-inline-start:-8px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--k1,var(--primary,#2563eb))}
   nav.tabs .tab .mo-icon,nav.tabs .tabx .mo-icon{width:19px!important;height:19px!important;flex-shrink:0;opacity:.85}
   nav.tabs .abu-badge{margin-inline-start:auto!important;position:static!important}
   nav.tabs [onclick*="displayAuthLogout"]{color:var(--danger,#dc2626)!important}
@@ -98,11 +98,11 @@ header.top .v59-header-tools{flex-wrap:nowrap!important}
 @media (prefers-reduced-motion:reduce){header.top .brand-heart,.hdr-menu{animation:none!important}}
 
 /* ---------- الوضع الداكن ---------- */
-html[data-theme="dark"] header.top{background:color-mix(in srgb,#0b1220 88%,transparent)!important;border-bottom-color:#1f2b3d!important}
-html[data-theme="dark"] main.wrap>nav.tabs{background:#0f1828!important;border-color:#223047!important}
-html[data-theme="dark"] .hdr-menu{background:#111b2c;border-color:#26354c}
-html[data-theme="dark"] nav.tabs .tab,html[data-theme="dark"] nav.tabs .tabx,html[data-theme="dark"] .hdr-menu button{color:#d6e0ee!important}
-html[data-theme="dark"] nav.tabs .tab.active{color:#93c5fd!important;background:rgba(59,130,246,.16)!important}
+html[data-theme="dark"] header.top{background:color-mix(in srgb,var(--s-sunk,#0b1220) 88%,transparent)!important;border-bottom-color:var(--l-line,#1f2b3d)!important}
+html[data-theme="dark"] main.wrap>nav.tabs{background:var(--s-card,#0f1828)!important;border-color:var(--l-line,#223047)!important}
+html[data-theme="dark"] .hdr-menu{background:var(--s-card,#111b2c);border-color:var(--l-line,#26354c)}
+html[data-theme="dark"] nav.tabs .tab,html[data-theme="dark"] nav.tabs .tabx,html[data-theme="dark"] .hdr-menu button{color:var(--c-text,#d6e0ee)!important}
+html[data-theme="dark"] nav.tabs .tab.active{color:var(--c-a,#93c5fd)!important;background:rgb(var(--a-rgb,59 130 246)/.16)!important}
 
 @media print{.hdr-more-wrap,.hdr-menu{display:none!important}main.wrap{display:block!important}}
 

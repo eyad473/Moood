@@ -3,8 +3,8 @@
 /* عناوين المجموعات داخل النماذج */
 .formgrid>.mo-form-sec{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:10px 0 -2px;padding:0 0 7px;border-bottom:1px solid var(--line,#e5e7eb);color:var(--text,#0f172a);font-size:13px;font-weight:800;letter-spacing:.1px}
 .formgrid>.mo-form-sec:first-child{margin-top:0}
-.formgrid>.mo-form-sec svg{width:26px;height:26px;padding:5px;border-radius:8px;background:var(--ui-accent-soft,#eff6ff);fill:none;stroke:#2563eb;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
-html[data-theme="dark"] .formgrid>.mo-form-sec svg{background:#1e2b40;stroke:#93c5fd}
+.formgrid>.mo-form-sec svg{width:26px;height:26px;padding:5px;border-radius:8px;background:var(--ui-accent-soft,#eff6ff);fill:none;stroke:var(--c-a,#2563eb);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+html[data-theme="dark"] .formgrid>.mo-form-sec svg{background:var(--s-2,#1e2b40);stroke:var(--c-a,#93c5fd)}
 
 /* الحقول الرقمية: أرقام من اليسار لليمين وبخط ثابت العرض */
 input.mo-num-input{font-variant-numeric:tabular-nums;letter-spacing:.3px;text-align:right}
@@ -16,15 +16,15 @@ input.mo-num-input::placeholder{direction:rtl}
 .formgrid>.field.mo-dep-reveal{animation:mo-field-reveal 200ms cubic-bezier(.2,.8,.2,1)}
 
 /* رسالة الخطأ تحت الحقل نفسه */
-.mo-field-error{display:flex;align-items:flex-start;gap:6px;margin-top:6px;padding:7px 9px;border-radius:9px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:700;line-height:1.5}
-.mo-field-error::before{content:"!";flex:0 0 auto;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:1}
-html[data-theme="dark"] .mo-field-error{background:#3a1d22;border-color:#7f1d1d;color:#fecaca}
+.mo-field-error{display:flex;align-items:flex-start;gap:6px;margin-top:6px;padding:7px 9px;border-radius:9px;background:var(--t-bad,#fef2f2);border:1px solid var(--l-bad,#fecaca);color:var(--c-bad,#b91c1c);font-size:12px;font-weight:700;line-height:1.5}
+.mo-field-error::before{content:"!";flex:0 0 auto;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--k-bad,#dc2626);color:#fff;font-size:11px;font-weight:900;line-height:1}
+html[data-theme="dark"] .mo-field-error{background:var(--s-2,#3a1d22);border-color:var(--l-bad,#7f1d1d);color:var(--c-bad,#fecaca)}
 .field [aria-invalid="true"]{border-color:#dc2626!important;box-shadow:0 0 0 3px rgba(220,38,38,.16)!important;outline:0!important}
 @keyframes mo-shake{0%,100%{translate:0 0}20%{translate:-5px 0}40%{translate:5px 0}60%{translate:-3px 0}80%{translate:3px 0}}
 .field.mo-shake{animation:mo-shake 320ms ease}
 
 /* صندوق الخطأ أعلى النموذج: أوضح */
-.family-form-error:not([hidden]){display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:12px;border-radius:11px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-weight:700;font-size:13px}
+.family-form-error:not([hidden]){display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:12px;border-radius:11px;background:var(--t-bad,#fef2f2);border:1px solid var(--l-bad,#fecaca);color:var(--c-bad,#b91c1c);font-weight:700;font-size:13px}
 
 /* علامة الحقول المطلوبة */
 .field label{display:block}

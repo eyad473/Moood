@@ -15,15 +15,15 @@
 @keyframes v80-login-item{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
 /* Nav indicator is separate from buttons and never intercepts touches. */
 .mobile-bottom-nav{isolation:isolate}
-.mobile-bottom-nav .v80-nav-indicator{position:absolute;z-index:0;top:0;left:0;width:0;height:0;border-radius:15px;background:linear-gradient(135deg,rgba(37,99,235,.17),rgba(14,165,233,.11));border:1px solid rgba(59,130,246,.25);box-shadow:0 4px 14px rgba(37,99,235,.10);pointer-events:none;opacity:0;transform:translate3d(0,0,0);transition:transform 170ms var(--v80-ease),width 170ms var(--v80-ease),height 170ms var(--v80-ease),opacity 180ms ease}
+.mobile-bottom-nav .v80-nav-indicator{position:absolute;z-index:0;top:0;left:0;width:0;height:0;border-radius:15px;background:linear-gradient(135deg,rgb(var(--a-rgb,37 99 235)/.17),rgb(var(--a-rgb,14 165 233)/.11));border:1px solid rgb(var(--a-rgb,59 130 246)/.25);box-shadow:0 4px 14px rgb(var(--a-rgb,37 99 235)/.1);pointer-events:none;opacity:0;transform:translate3d(0,0,0);transition:transform 170ms var(--v80-ease),width 170ms var(--v80-ease),height 170ms var(--v80-ease),opacity 180ms ease}
 .mobile-bottom-nav .v80-nav-indicator.v80-visible{opacity:1}
 .mobile-bottom-nav>button{position:relative;z-index:1;background:transparent!important;border-color:transparent!important;transition:color 220ms ease,transform 260ms var(--v80-ease)!important}
-.mobile-bottom-nav>button.active,.mobile-bottom-nav>button[aria-current="page"]{background:transparent!important;color:#2563eb!important}
+.mobile-bottom-nav>button.active,.mobile-bottom-nav>button[aria-current="page"]{background:transparent!important;color:var(--c-a,#2563eb)!important}
 .mobile-bottom-nav>button.active .mo-bottom-icon,.mobile-bottom-nav>button[aria-current="page"] .mo-bottom-icon{animation:v80-nav-pop 160ms var(--v80-ease) both!important}
 @keyframes v80-nav-pop{0%{transform:translateY(6px) scale(.75);opacity:.5}65%{transform:translateY(-3px) scale(1.14);opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
 .mobile-bottom-nav>button:active{transform:scale(.91)!important}
 }
-html[data-theme="dark"] .mobile-bottom-nav .v80-nav-indicator{background:linear-gradient(135deg,rgba(59,130,246,.3),rgba(14,165,233,.17));border-color:rgba(125,177,255,.45)}
+html[data-theme="dark"] .mobile-bottom-nav .v80-nav-indicator{background:linear-gradient(135deg,rgb(var(--a-rgb,59 130 246)/.3),rgb(var(--a-rgb,14 165 233)/.17));border-color:rgb(var(--a-rgb,125 177 255)/.45)}
 @media(prefers-reduced-motion:reduce){.mobile-bottom-nav .v80-nav-indicator{display:none!important}.view.active,#dashboard.view.active>.grid.stats>.stat,#dashboard.view.active .dashboard-charts>.chart-card,.display-login-overlay .display-login-box,.display-login-overlay .display-login-brand,.display-login-overlay .login-subtitle,.display-login-overlay .display-login-field,.display-login-overlay .display-login-submit{animation:none!important}}
 @media print{.mobile-bottom-nav .v80-nav-indicator{display:none!important}.view.active,#dashboard.view.active>.grid.stats>.stat,#dashboard.view.active .dashboard-charts>.chart-card{animation:none!important}}
 @media screen{

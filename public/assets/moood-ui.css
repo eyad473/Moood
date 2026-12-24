@@ -5,8 +5,8 @@
    ===================================================================== */
 :root{
   --ui-r-sm:10px;--ui-r:13px;--ui-r-lg:18px;
-  --ui-line:var(--line,#e5e7eb);--ui-line-strong:#d5dce6;
-  --ui-surface:var(--card,#fff);--ui-soft:#f6f8fb;
+  --ui-line:var(--line,#e5e7eb);--ui-line-strong:var(--l-line,#d5dce6);
+  --ui-surface:var(--card,#fff);--ui-soft:var(--s-2,#f6f8fb);
   --ui-text:var(--text,#172033);--ui-muted:var(--muted,#64748b);
   --ui-p:var(--primary,#2563eb);--ui-p2:var(--primary2,#1d4ed8);
   --ui-shadow-sm:0 1px 2px rgba(15,23,42,.04),0 2px 8px rgba(15,23,42,.04);
@@ -15,7 +15,7 @@
   --ui-ring:0 0 0 3px color-mix(in srgb,var(--ui-p) 22%,transparent);
   --ui-h:40px;
 }
-html[data-theme="dark"]{--ui-line-strong:#2b3a52;--ui-soft:#0f1828;--ui-shadow-sm:none;--ui-shadow:0 8px 24px rgba(0,0,0,.25)}
+html[data-theme="dark"]{--ui-line-strong:var(--l-line,#2b3a52);--ui-soft:var(--s-card,#0f1828);--ui-shadow-sm:none;--ui-shadow:0 8px 24px rgba(0,0,0,.25)}
 
 /* ---------- الأرقام: أرقام واضحة بعرض ثابت (الصفر لم يعد يُقرأ كنقطة) ---------- */
 .stat .num,.mini-stat b,.ad-kpi b,.dist-coverage-stats b,.v59-health b,.num,[class*="stat"] b{font-variant-numeric:tabular-nums lining-nums}
@@ -25,14 +25,14 @@ html[data-theme="dark"]{--ui-line-strong:#2b3a52;--ui-soft:#0f1828;--ui-shadow-s
 .btn{min-height:var(--ui-h);padding:8px 14px;border-radius:var(--ui-r-sm)!important;border:1px solid var(--ui-line-strong);background:var(--ui-surface);color:var(--ui-text);font-weight:700;font-size:13.5px;line-height:1.3;
   display:inline-flex;align-items:center;justify-content:center;gap:7px;box-shadow:var(--ui-shadow-sm);
   transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease!important}
-.btn:hover{background:var(--ui-soft);border-color:#c7d0dd}
+.btn:hover{background:var(--ui-soft);border-color:var(--l-line,#c7d0dd)}
 .btn:focus-visible{outline:none;box-shadow:var(--ui-ring)!important}
 .btn:active{transform:none}
-.btn.primary{background:var(--ui-p);border-color:var(--ui-p);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--ui-p) 28%,transparent)}
-.btn.primary:hover{background:var(--ui-p2);border-color:var(--ui-p2)}
-.btn.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
-.btn.danger:hover{background:#fee2e2}
-.btn.ok{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+.btn.primary{background:var(--k1,var(--ui-p));border-color:var(--ui-p);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--ui-p) 28%,transparent)}
+.btn.primary:hover{background:var(--k2,var(--ui-p2));border-color:var(--ui-p2)}
+.btn.danger{background:var(--t-bad,#fef2f2);color:var(--c-bad,#b91c1c);border-color:var(--l-bad,#fecaca)}
+.btn.danger:hover{background:var(--t-bad,#fee2e2)}
+.btn.ok{background:var(--t-ok,#ecfdf5);color:var(--c-ok,#047857);border-color:var(--l-ok,#a7f3d0)}
 .btn:disabled,.btn[disabled]{opacity:.55;cursor:not-allowed;box-shadow:none}
 .btn-sm,.btn.btn-sm{min-height:32px;padding:5px 10px;font-size:12px}
 .btn .mo-icon{width:17px;height:17px;flex-shrink:0}
@@ -62,7 +62,7 @@ html[data-theme="dark"]{--ui-line-strong:#2b3a52;--ui-soft:#0f1828;--ui-shadow-s
 
 /* ---------- الجداول ---------- */
 .tablewrap{border:1px solid var(--ui-line);border-radius:var(--ui-r);background:var(--ui-surface)}
-.table th{background:var(--ui-soft)!important;color:#475569;font-weight:800;font-size:12px;border-bottom:1px solid var(--ui-line)}
+.table th{background:var(--ui-soft)!important;color:var(--c-soft,#475569);font-weight:800;font-size:12px;border-bottom:1px solid var(--ui-line)}
 .table td{border-bottom:1px solid color-mix(in srgb,var(--ui-line) 75%,transparent)}
 .table tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--ui-soft) 55%,transparent)}
 .table tbody tr:hover td{background:color-mix(in srgb,var(--ui-p) 5%,var(--ui-surface))!important}
@@ -80,7 +80,7 @@ html[data-theme="dark"]{--ui-line-strong:#2b3a52;--ui-soft:#0f1828;--ui-shadow-s
 
 /* ---------- الترقيم والرسائل ---------- */
 .pagebtn{min-height:34px;min-width:34px;border-radius:9px!important;border:1px solid var(--ui-line-strong);font-weight:700}
-.pagebtn.active{background:var(--ui-p)!important;border-color:var(--ui-p)!important;color:#fff!important}
+.pagebtn.active{background:var(--k1,var(--ui-p))!important;border-color:var(--ui-p)!important;color:#fff!important}
 .toast{border-radius:12px!important;font-size:13px!important;padding:10px 14px!important;max-width:min(92vw,420px)!important}
 .empty,.empty-state{color:var(--ui-muted)}
 
@@ -92,14 +92,14 @@ html[data-theme="dark"]{--ui-line-strong:#2b3a52;--ui-soft:#0f1828;--ui-shadow-s
 html[data-theme="dark"] *{scrollbar-color:#334155 transparent}
 
 /* ---------- الوضع الداكن ---------- */
-html[data-theme="dark"] .btn{background:#111b2c;border-color:#2b3a52;color:#dbe4f0}
-html[data-theme="dark"] .btn:hover{background:#162238}
-html[data-theme="dark"] .btn.primary{background:var(--ui-p);border-color:var(--ui-p);color:#fff}
-html[data-theme="dark"] .btn.danger{background:#3a1416;border-color:#5b1d21;color:#fecaca}
-html[data-theme="dark"] .btn.ok{background:#0d2e24;border-color:#14532d;color:#a7f3d0}
-html[data-theme="dark"] .table th{color:#cbd5e1}
+html[data-theme="dark"] .btn{background:var(--s-card,#111b2c);border-color:var(--l-line,#2b3a52);color:var(--c-text,#dbe4f0)}
+html[data-theme="dark"] .btn:hover{background:var(--s-card,#162238)}
+html[data-theme="dark"] .btn.primary{background:var(--k1,var(--ui-p));border-color:var(--ui-p);color:#fff}
+html[data-theme="dark"] .btn.danger{background:var(--t-bad,#3a1416);border-color:var(--l-bad,#5b1d21);color:var(--c-bad,#fecaca)}
+html[data-theme="dark"] .btn.ok{background:var(--s-2,#0d2e24);border-color:var(--l-ok,#14532d);color:var(--c-ok,#a7f3d0)}
+html[data-theme="dark"] .table th{color:var(--c-soft,#cbd5e1)}
 html[data-theme="dark"] .field input:not([type=checkbox]):not([type=radio]),html[data-theme="dark"] .field select,html[data-theme="dark"] .field textarea,
-html[data-theme="dark"] .modal input:not([type=checkbox]):not([type=radio]),html[data-theme="dark"] .modal select,html[data-theme="dark"] .modal textarea{background:#0d1525;border-color:#2b3a52;color:#e2e8f0}
+html[data-theme="dark"] .modal input:not([type=checkbox]):not([type=radio]),html[data-theme="dark"] .modal select,html[data-theme="dark"] .modal textarea{background:var(--s-card,#0d1525);border-color:var(--l-line,#2b3a52);color:var(--c-text,#e2e8f0)}
 
 @media (max-width:700px){
   .stat .num{font-size:26px!important}

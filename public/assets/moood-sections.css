@@ -68,7 +68,7 @@
 @media (max-width:700px){
   .ad-hero-acts{display:grid!important;grid-template-columns:1fr 1.35fr 48px;gap:8px!important}
   .ad-hero-acts .btn{min-height:46px;padding:8px 10px;font-size:12.5px;line-height:1.35;white-space:normal;text-align:center;justify-content:center}
-  .ad-hero-acts .btn.primary{background:#fff!important;color:var(--ad-deep,#0f3d33)!important;border-color:#fff!important;opacity:1!important}
+  .ad-hero-acts .btn.primary{background:var(--s-card,#fff)!important;color:var(--ad-deep,#0f3d33)!important;border-color:var(--s-card,#fff)!important;opacity:1!important}
   .ad-kpis{gap:8px!important}
 }
 

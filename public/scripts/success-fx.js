@@ -60,14 +60,14 @@
   /* ---------- picture ---------- */
   const css = `
   .msx{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;pointer-events:auto;cursor:pointer}
-  .msx-veil{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(240,253,244,.55),rgba(15,23,42,.34) 75%);-webkit-backdrop-filter:blur(9px) saturate(1.1);backdrop-filter:blur(9px) saturate(1.1);opacity:0}
+  .msx-veil{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,var(--s-card,rgba(240,253,244,.55)),rgba(15,23,42,.34) 75%);-webkit-backdrop-filter:blur(9px) saturate(1.1);backdrop-filter:blur(9px) saturate(1.1);opacity:0}
   .msx.on .msx-veil{animation:msxVeil .32s ease-out forwards}
   .msx.off .msx-veil{animation:msxVeilOut .3s ease-in forwards}
   @keyframes msxVeil{to{opacity:1}}
   @keyframes msxVeilOut{from{opacity:1}to{opacity:0}}
   html[data-theme="dark"] .msx-veil{background:radial-gradient(circle at 50% 50%,rgba(20,83,45,.30),rgba(2,6,23,.62) 75%)}
   .msx-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:176px;max-width:min(320px,calc(100vw - 48px));padding:26px 24px 20px;border-radius:30px;
-    background:#fff;
+    background:var(--s-card,#fff);
     box-shadow:0 24px 60px rgba(6,40,24,.22),0 2px 0 rgba(255,255,255,.7) inset,0 0 0 1px rgba(22,163,74,.10);
     opacity:0;transform:translateY(10px) scale(.82);pointer-events:auto;cursor:pointer}
   .msx.on .msx-card{animation:msxIn .42s cubic-bezier(.18,1.35,.4,1) forwards}
@@ -80,7 +80,7 @@
   .msx-tick{fill:none;stroke:#fff;stroke-width:7.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;filter:drop-shadow(0 2px 2px rgba(6,78,38,.35))}
   .msx-wave{fill:none;stroke:#22c55e;stroke-width:3;transform-origin:48px 48px;opacity:0}
   .msx-spark{transform-origin:48px 48px;opacity:0}
-  .msx-text{font-family:inherit;font-weight:700;font-size:15.5px;line-height:1.7;color:#0b3b22;text-align:center;opacity:0;transform:translateY(6px);overflow-wrap:anywhere}
+  .msx-text{font-family:inherit;font-weight:700;font-size:15.5px;line-height:1.7;color:var(--c-ok,#0b3b22);text-align:center;opacity:0;transform:translateY(6px);overflow-wrap:anywhere}
   .msx.on .msx-disc{animation:msxPop .5s cubic-bezier(.2,1.6,.4,1) forwards}
   .msx.on .msx-glow{animation:msxGlow 1.1s ease-out ${HIT2}ms forwards}
   .msx.on .msx-tick{animation:msxDraw .34s cubic-bezier(.55,0,.25,1) ${HIT2}ms forwards}
@@ -98,7 +98,7 @@
   @keyframes msxSpark{0%{opacity:0;transform:rotate(var(--r)) translateY(0) scale(.4)}25%{opacity:1}100%{opacity:0;transform:rotate(var(--r)) translateY(-64px) scale(1)}}
   @keyframes msxText{to{opacity:1;transform:none}}
   @keyframes msxBeat{0%{scale:1}40%{scale:1.035}100%{scale:1}}
-  html[data-theme="dark"] .msx-card{background:#111c30;box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(74,222,128,.16)}
+  html[data-theme="dark"] .msx-card{background:var(--s-card,#111c30);box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(74,222,128,.16)}
   html[data-theme="dark"] .msx-text{color:#dcfce7}
   @media (prefers-reduced-motion:reduce){.msx.on .msx-card,.msx.on .msx-disc,.msx.on .msx-tick,.msx.on .msx-text{animation-duration:.01s!important;animation-delay:0s!important}.msx-wave,.msx-spark,.msx-glow{display:none}}
   @media print{.msx{display:none!important}}`;
@@ -191,8 +191,8 @@ const NOT = /(تنبيه|تحذير|تعذر|تعذّر|فشل|خطأ|لم يت�
   .mnt-x:active{transform:scale(.88)}
   .mnt-x svg{width:13px;height:13px}
   .mnt.back .mnt-in{opacity:0!important;transition:opacity .2s}
-  .mnt-err{--c:#ff6161}.mnt-warn{--c:#ffb224}.mnt-info{--c:#62a6ff}
-  html[data-theme="dark"] .mnt{background:linear-gradient(180deg,#1d273d 0%,#10182b 100%);box-shadow:0 20px 44px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(148,163,184,.16)}
+  .mnt-err{--c:var(--c-bad,#ff6161)}.mnt-warn{--c:#ffb224}.mnt-info{--c:#62a6ff}
+  html[data-theme="dark"] .mnt{background:linear-gradient(180deg,var(--s-4,#1d273d) 0%,var(--s-card,#10182b) 100%);box-shadow:0 20px 44px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(148,163,184,.16)}
   @media print{.mnt-stack{display:none!important}}`;
   const KIND = {
     err: { label: "تعذّر الإجراء", glyph: '<path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8"/>', buzz: [18, 70, 18] },

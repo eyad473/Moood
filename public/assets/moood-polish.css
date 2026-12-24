@@ -12,9 +12,9 @@ html[data-theme="dark"] #campFund #palpayPanel{background:var(--card,#182230)!im
 html[data-theme="dark"] #distributions .dist-stat b,html[data-theme="dark"] #distributions .dist-stat strong,html[data-theme="dark"] #families .family-overview-card strong{color:var(--text,#e7edf5)!important}
 html[data-theme="dark"] #distributions .dist-stat span,html[data-theme="dark"] #distributions .dist-stat small,html[data-theme="dark"] #families .family-overview-card span{color:var(--muted,#a7b4c5)!important}
 html[data-theme="dark"] #distributions .dist-insight>div{background:color-mix(in srgb,var(--line,#334154) 35%,transparent)!important;border-color:var(--line,#334154)!important}
-html[data-theme="dark"] #campFund input:not([type="checkbox"]):not([type="radio"]),html[data-theme="dark"] #campFund select{background:#0b1525!important;color:#e8eef8!important;border-color:#34465e!important}
+html[data-theme="dark"] #campFund input:not([type="checkbox"]):not([type="radio"]),html[data-theme="dark"] #campFund select{background:var(--s-card,#0b1525)!important;color:var(--c-text,#e8eef8)!important;border-color:var(--l-line,#34465e)!important}
 html[data-theme="dark"] #campFund .fund-progress{background:color-mix(in srgb,var(--line,#334154) 60%,transparent)!important}
-html[data-theme="dark"] #campFund th{background:#141e2b!important;color:var(--muted,#a7b4c5)!important;border-color:var(--line,#334154)!important}
+html[data-theme="dark"] #campFund th{background:var(--s-card,#141e2b)!important;color:var(--muted,#a7b4c5)!important;border-color:var(--line,#334154)!important}
 html[data-theme="dark"] .view .notice{background:color-mix(in srgb,var(--primary,#78aefb) 12%,var(--card,#182230))!important;border-color:color-mix(in srgb,var(--primary,#78aefb) 30%,transparent)!important;color:var(--text,#e7edf5)!important}
 html[data-theme="dark"] #recoveryC2Panel,html[data-theme="dark"] #syncCenter .sync-panel{border-color:var(--line,#334154)!important}
 

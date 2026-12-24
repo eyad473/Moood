@@ -14,7 +14,7 @@
 nav.tabs .tab:active{transform:scale(.985)!important}
 @media (hover:hover) and (pointer:fine){
   .btn:hover:not(:disabled){box-shadow:0 4px 14px rgba(15,23,42,.10)}
-  .btn.primary:hover:not(:disabled){box-shadow:0 6px 18px rgba(37,99,235,.28)}
+  .btn.primary:hover:not(:disabled){box-shadow:0 6px 18px rgb(var(--a-rgb,37 99 235)/.28)}
 }
 
 /* ===== البطاقات القابلة للضغط: رفعة خفيفة ===== */
