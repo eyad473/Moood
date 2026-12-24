@@ -9,15 +9,18 @@ const KEY='mo_theme_v2',OLD='abu_oreiban_theme',root=document.documentElement;
 /* h/c: درجة وتشبّع اللون الأساسي · nh/nc: درجة وتشبّع المحايد · light/dark: أسطح مضبوطة يدوياً */
 const PALETTES={
  camp: {name:'المخيم',note:'التصميم الأصلي',h:260,c:.18,nh:258,nc:.02},
- glass:{name:'زجاج',  note:'بطاقات شفافة فوق ألوان ناعمة',h:277,c:.2,nh:283,nc:.034,
-  light:{bg:'#eceaff','s-card':'#ffffff','s-2':'#f8f7ff','s-3':'#efedfd','s-4':'#d5d0f3','l-soft':'#e9e6fb','l-line':'#dcd8f5','c-text':'#1b1740','c-soft':'#3c3667'}},
- sejel:{name:'سجلّ',  note:'دفتر ورقي هادئ بخط النسخ',h:160,c:.085,nh:158,nc:.012,
-  light:{bg:'#e7ece7','s-card':'#fcfdfb','s-2':'#f4f7f3','s-3':'#eaefe9','s-4':'#ccd6cd','l-soft':'#dde5dd','l-line':'#c2cec4','c-text':'#14231b','c-soft':'#31443a',k1:'#1b5a40',k2:'#154733','c-a':'#1b5a40',primary:'#1b5a40','l-focus':'#1b5a40','a-rgb':'#1b5a40'}},
- sharp:{name:'حادّ',  note:'أسود وأصفر وحدود سميكة',h:95,c:0,nh:95,nc:0,ink:true,
-  light:{bg:'#efefef','s-card':'#ffffff','s-2':'#f7f7f7','s-3':'#ececec','s-4':'#cfcfcf','l-soft':'#dedede','l-line':'#b9b9b9','c-text':'#0a0a0a','c-soft':'#2b2b2b'},
-  dark:{bg:'#000000','l-line':'#4d4d4d','l-focus':'#ffd91a','c-a':'#ffd91a',primary:'#ffd91a','l-a':'#8a7710','t-a':'#2b2608'}},
- soft: {name:'ناعم',  note:'ألوان حلوة وزوايا دائرية',h:8,c:.2,nh:345,nc:.026,
-  light:{bg:'#fff0ed','s-card':'#ffffff','s-2':'#fff8f6','s-3':'#ffebe7','s-4':'#f7d2cb','l-soft':'#fde5e0','l-line':'#f7d9d3','c-text':'#3a1327','c-soft':'#5d3246'}}
+ pearl:  {name:'لؤلؤ',  note:'أبيض دافئ وفحمي',h:75,c:.06,nh:75,nc:.005,
+  light:{bg:'#f5f4f1','s-card':'#ffffff','s-2':'#faf9f7','s-3':'#f1efeb','s-4':'#dcd8d0','l-soft':'#eeebe6','l-line':'#e5e1da','c-text':'#1d1c1a','c-soft':'#403d38',k1:'#2b2926',k2:'#1d1c1a',k3:'#3d3933','c-a':'#6a5330','t-a':'#f6f1e7','l-a':'#ddcfb4'},
+  dark:{k1:'#7a6239',k2:'#6a5530','c-a':'#dcc9a3','t-a':'#2f2a21','l-a':'#5d5138'}},
+ navy:   {name:'كحلي ملكي',note:'كحلي عميق ونحاسي',h:262,c:.08,nh:262,nc:.026,
+  light:{bg:'#f3f4f7','s-card':'#ffffff','s-2':'#f9fafc','s-3':'#eef0f5','s-4':'#d3d8e2','l-soft':'#e9ecf2','l-line':'#dee2ea','c-text':'#111a2e','c-soft':'#36415a',k1:'#182a50',k2:'#111f3d',k3:'#24396a','c-a':'#1f3768','t-a':'#eef1f8','l-a':'#c3cde2'},
+  dark:{k1:'#3d568c',k2:'#334a7a','c-a':'#dcc08a','t-a':'#272a35','l-a':'#5f563f'}},
+ emerald:{name:'زمرد',  note:'أخضر عميق وعاجي',h:165,c:.06,nh:165,nc:.012,
+  light:{bg:'#f4f3ed','s-card':'#fffefb','s-2':'#faf9f4','s-3':'#efeee5','s-4':'#d6d4c6','l-soft':'#ebe9de','l-line':'#e1decf','c-text':'#17231d','c-soft':'#38463f',k1:'#1d4b3c',k2:'#153a2e',k3:'#285d4b','c-a':'#1d4b3c','t-a':'#ebf1ec','l-a':'#bccfc4'},
+  dark:{k1:'#2f6b56',k2:'#275a48','c-a':'#abd1bf','t-a':'#1f322a','l-a':'#3d5f51'}},
+ wine:   {name:'عنّابي',note:'عنّابي وخط النسخ',h:8,c:.09,nh:10,nc:.008,
+  light:{bg:'#f6f3f2','s-card':'#ffffff','s-2':'#fbf9f8','s-3':'#f3eeed','s-4':'#ddd3d2','l-soft':'#efe9e8','l-line':'#e6dedd','c-text':'#241719','c-soft':'#4b393c',k1:'#6a1f33',k2:'#541627',k3:'#7c3044','c-a':'#6a1f33','t-a':'#f8eff0','l-a':'#dfc3c9'},
+  dark:{k1:'#8a394f',k2:'#742f42','c-a':'#e8b9c4','t-a':'#38242a','l-a':'#694450'}}
 };
 const DEF={mode:'light',palette:'camp',shade:'deep',contrast:'normal'};
 const SHADES={dim:.055,deep:0,black:-1},MODES=['light','dark','system','time'];
@@ -46,9 +49,9 @@ function tokens(p,dark){
   Object.assign(t,{bg:rgb(.972,Math.min(.012,nc*.55),nh),'s-2':s2,'s-3':rgb(.955,nc*.5,nh),'s-4':rgb(.89,nc*.7,nh),'l-soft':rgb(.945,nc*.5,nh),'l-line':rgb(hi?.74:.912,nc*.7,nh),
    k1,k2:fit(ink?.22:.48,c,h,[WHITE],7,-1),k3:rgb(.38,c*.8,h),'t-a':ta,'l-a':rgb(.86,Math.min(.075,c*.5),h),'l-focus':k1,'c-a':fit(ink?.3:.5,c,h,[ta,WHITE],hi?7:base.light?7:5.2,-1),'a-rgb':k1,
    'h-1':rgb(.23,Math.min(.06,c*.45),h),'h-2':rgb(.31,Math.min(.085,c*.6),h),'h-3':rgb(.42,Math.min(.115,c*.75),h)});
-  if(base.light)for(const[k,v]of[['c-ok','#04633f'],['c-bad','#a81420'],['c-warn','#864008'],['k-ok','#07724b']])t[k]=unhex(v);if(base.light)t.danger=t['c-bad'];Object.assign(t,set);t['c-muted']=fit(.55,ink?0:Math.max(nc,.02),nh,[t['s-3']],5,-1);if(set['c-text']){t.text=t['c-text'];t.card=t['s-card']}t.muted=t['c-muted'];
+  if(base.light)for(const[k,v]of[['c-ok','#04633f'],['c-bad','#a81420'],['c-warn','#864008'],['k-ok','#07724b']])t[k]=unhex(v);if(base.light)t.danger=t['c-bad'];Object.assign(t,set);if(set['c-a'])t['l-focus']=t['a-rgb']=t['c-a'];t['c-muted']=fit(.55,ink?0:Math.max(nc,.02),nh,[t['s-3']],5,-1);if(set['c-text']){t.text=t['c-text'];t.card=t['s-card']}t.muted=t['c-muted'];
   if(hi){t['l-line']=rgb(.74,nc*.7,nh);t['c-text']=rgb(.16,nc,nh);t['c-soft']=rgb(.27,nc,nh);t['c-muted']=rgb(.4,nc,nh);t.text=t['c-text'];t.muted=t['c-muted']}
-  t.border=t.line=t['l-line'];t['surface-2']=t['s-3'];t['ui-accent-soft']=ta;t.primary=t.k1;t.primary2=t.k2;
+  t.border=t.line=t['l-line'];t['surface-2']=t['s-3'];t['ui-accent-soft']=ta;t.primary=set['c-a']||t.k1;t.primary2=t.k2;
   t['h-glow']=rgb(.75,c,h);t['h-text']=rgb(.9,c*.3,h);
   return t;
  }
@@ -63,7 +66,7 @@ function tokens(p,dark){
  t['c-a']=fit(.8,Math.min(c,.125),h,[t['t-a'],s3],hi?7:5.2,1);t['l-focus']=rgb(.68,c,h);t['a-rgb']=t['l-focus'];
  for(const f in FAM){const[fh,fc]=FAM[f],b=rgb(S.card+.052,fc*.27,fh);t['t-'+f]=b;t['l-'+f]=rgb(S.card+.16,fc*.42,fh);t['c-'+f]=fit(.8,fc*.9,fh,[b,s3],hi?7:5.2,1);t['k-'+f]=fit(.56,fc,fh,[WHITE],4.6,-1)}
  Object.assign(t,{'h-1':rgb(S.card-.03,Math.min(.05,c*.32+nc*.4),h),'h-2':rgb(S.card+.03,Math.min(.07,c*.42+nc*.3),h),'h-3':rgb(S.card+.11,Math.min(.09,c*.55),h),'h-glow':rgb(.7,c,h),'h-text':rgb(.9,c*.3,h)});
- Object.assign(t,{card:t['s-card'],text:t['c-text'],muted:t['c-muted'],line:t['l-line'],border:t['l-line'],'surface-2':t['s-3'],'ui-accent-soft':t['t-a'],'fx-accent':k1,primary:t['c-a'],primary2:t['l-focus'],ok:t['c-ok'],warn:t['c-warn'],danger:t['c-bad']},set);if(set['l-line'])t.line=t.border=t['l-line'];
+ Object.assign(t,{card:t['s-card'],text:t['c-text'],muted:t['c-muted'],line:t['l-line'],border:t['l-line'],'surface-2':t['s-3'],'ui-accent-soft':t['t-a'],'fx-accent':k1,primary:t['c-a'],primary2:t['l-focus'],ok:t['c-ok'],warn:t['c-warn'],danger:t['c-bad']},set);if(set['c-a'])t.primary=t.primary2=t['l-focus']=t['a-rgb']=t['c-a'];if(set['l-line'])t.line=t.border=t['l-line'];
  return t;
 }
 const memo=new Map();
