@@ -70,12 +70,29 @@ async function qrDataUrl(text) {
   return 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
 }
 
+/* نوع الرسالة الواردة ونصها. null = ليست رسالة من شخص (تفاعل، حذف، مزامنة…) فلا تُسجّل. */
+const MAX_MEDIA = 1.3e6; // حد حجم السجل في قاعدة البيانات
+export function describeMessage(c, viewOnce) {
+  if (!c) return null;
+  const plain = c.conversation || c.extendedTextMessage?.text;
+  if (plain) return plain.trim() ? { kind: 'text', text: plain } : null;
+  const file = (m, kind) => ({ kind, text: m.caption || '', mime: String(m.mimetype || '').split(';')[0], keep: !viewOnce && Number(m.fileLength || 0) <= MAX_MEDIA });
+  if (c.audioMessage) return file(c.audioMessage, 'audio');
+  if (c.imageMessage) return file(c.imageMessage, 'image');
+  if (c.videoMessage) return { ...file(c.videoMessage, 'video'), keep: false };
+  if (c.documentMessage) return { ...file(c.documentMessage, 'document'), keep: false, text: c.documentMessage.caption || c.documentMessage.fileName || '' };
+  if (c.stickerMessage) return { kind: 'sticker', text: '' };
+  if (c.locationMessage || c.liveLocationMessage) { const l = c.locationMessage || c.liveLocationMessage; return { kind: 'location', text: [l.name, l.address, `${l.degreesLatitude},${l.degreesLongitude}`].filter(Boolean).join(' — ') }; }
+  if (c.contactMessage || c.contactsArrayMessage) return { kind: 'contact', text: (c.contactMessage || c.contactsArrayMessage).displayName || '' };
+  return null;
+}
+
 export class WaLiveBase extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.S = { state: 'off', me: '', name: '', qr: '', error: '' };
     this.sock = null; this.connecting = false; this.sending = false;
-    this.lastBeat = 0; this.lastSend = 0; this.repliedTo = new Map();
+    this.lastBeat = 0; this.lastSend = 0; this.inQueue = new Map();
   }
   prepare() {}
 
@@ -85,7 +102,7 @@ export class WaLiveBase extends DurableObject {
     this.lastBeat = Date.now();
     this.prepare();
     try {
-      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-6' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud', restriction: await this.restriction() });
+      const r = await waBotCall(this.env, '/wa-bot/heartbeat', { ...this.S, error: this.S.error || B?.__selfTest || '', version: 'cloud-7' + (B?.__selfTest ? ' ✗' : B ? ' ✓' : ''), host: 'خادم MOOD السحابي', mode: 'cloud', restriction: await this.restriction() });
       this.paused = !!r.paused;
     } catch (e) { console.log('wa-live beat', String(e?.message || e)); }
   }
@@ -176,7 +193,8 @@ export class WaLiveBase extends DurableObject {
           this.queueAck({ id: u.key.id, status: Number(u.update.status), error: String(u.update.messageStubParameters?.[0] ?? '') });
       });
       sock.ev.on('messages.upsert', ({ messages, type }) => {
-        if (type === 'notify') for (const m of messages) this.onIncoming(m).catch(e => console.log('wa-live in', String(e?.message || e)));
+        // append: رسائل وصلت أثناء انقطاع البوت؛ تُسجّل هي أيضاً حتى لا تضيع
+        if (type === 'notify' || type === 'append') for (const m of messages) this.enqueueIncoming(m);
       });
       await this.set({ state: 'connecting', error: '' });
     } catch (e) {
@@ -215,26 +233,42 @@ export class WaLiveBase extends DurableObject {
   drop() { const s = this.sock; this.sock = null; try { s?.ev?.removeAllListeners?.(); s?.end?.(undefined); } catch {} }
 
   /* ---------- الرسائل الواردة ---------- */
+  // رسائل كل رقم تُعالج بالترتيب واحدة تلو الأخرى: لا تضيع رسالة متتابعة ولا تتداخل الردود
+  enqueueIncoming(m) {
+    const key = m?.key?.remoteJid || '';
+    const next = (this.inQueue.get(key) || Promise.resolve()).then(() => this.onIncoming(m)).catch(e => console.log('wa-live in', String(e?.message || e)));
+    this.inQueue.set(key, next);
+    next.then(() => { if (this.inQueue.get(key) === next) this.inQueue.delete(key); });
+    return next;
+  }
+  async download(m) {
+    const W = await baileys();
+    const buf = await W.downloadMediaMessage(m, 'buffer', { options: { signal: AbortSignal.timeout(20e3) } });
+    return buf.length && buf.length <= MAX_MEDIA ? Buffer.from(buf).toString('base64') : '';
+  }
   async onIncoming(m) {
     const sock = this.sock;
     if (!sock || !m.message || m.key.fromMe) return;
     const W = await baileys();
     let jid = m.key.remoteJid || '';
-    if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) return;
+    if (jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return;
+    const msg = describeMessage(W.normalizeMessageContent(m.message), !!(m.key.isViewOnce || m.message.viewOnceMessage || m.message.viewOnceMessageV2 || m.message.viewOnceMessageV2Extension));
+    if (!msg) return;
     const alt = m.key.remoteJidAlt || '';
     if (W.isLidUser(jid)) jid = alt.endsWith('@s.whatsapp.net') ? alt : (await sock.signalRepository?.lidMapping?.getPNForLID?.(jid).catch(() => null)) || jid;
     const number = jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0].split(':')[0] : '';
-    const text = m.message.conversation || m.message.extendedTextMessage?.text || m.message.imageMessage?.caption || '';
-    if (!number || !text.trim()) return;
-    if (Date.now() - (this.repliedTo.get(number) || 0) < 4000) return;
+    if (!number) { console.log('wa-live in: رقم غير معروف', msg.kind); return; }
+    let data = '';
+    if (msg.keep) { try { data = await this.download(m); } catch (e) { console.log('wa-live media', String(e?.message || e)); } }
     this.prepare();
-    const r = await waBotCall(this.env, '/wa-bot/inbound', { from: number, text, name: m.pushName || '' });
-    if (r.reply && this.sock) {
-      this.repliedTo.set(number, Date.now());
-      await sock.readMessages?.([m.key]).catch(() => {});
-      await sock.sendPresenceUpdate('composing', m.key.remoteJid).catch(() => {});
+    const r = await waBotCall(this.env, '/wa-bot/inbound', { from: number, text: msg.text, name: m.pushName || '', kind: msg.kind,
+      media: data ? { mime: msg.mime, data } : null, msgId: m.key.id || '', sentAt: Number(m.messageTimestamp || 0) * 1000 });
+    const live = this.sock; // قد يكون الاتصال تجدد أثناء المعالجة
+    if (r.reply && live) {
+      await live.readMessages?.([m.key]).catch(() => {});
+      await live.sendPresenceUpdate('composing', m.key.remoteJid).catch(() => {});
       await sleep(rand(600, 1200));
-      await sock.sendMessage(m.key.remoteJid, { text: r.reply }, { quoted: m });
+      await live.sendMessage(m.key.remoteJid, { text: r.reply }, { quoted: m });
     }
   }
 

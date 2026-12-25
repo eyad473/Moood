@@ -88,3 +88,6 @@ html.mo-low-motion .wa2 .wa-hero.ok .wa-dot{animation:none}
 @media(prefers-reduced-motion:reduce){.wa-meter-bar span{transition:none}}
 .wa-meter-h{flex-wrap:wrap;row-gap:4px}.wa-meter-h>span{min-width:0}.wa-meter-h b{white-space:nowrap;margin-inline-start:auto}
 @media(max-width:700px){.wa-meter-h{display:grid;grid-template-columns:1fr}.wa-meter-h b{margin:0;font-size:18px}.wa-meter-ar .wa-meter-h{display:flex}.wa-meter-ar .wa-meter-h b{margin-inline-start:auto;font-size:15px}}
+
+.wa-media{display:block;max-width:min(100%,320px);max-height:420px;border-radius:12px;margin-block:6px}
+.wa-chat .wa-badge{display:block;width:fit-content;justify-self:start;margin-top:3px}.wa-chat-a{display:flex;flex-wrap:wrap;gap:8px}

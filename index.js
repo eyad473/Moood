@@ -1703,9 +1703,12 @@ async function ensureAnnouncementsSchemaRun(env){
 }
 function announcementDto(r){return {id:r.id,title:r.title,body:r.body,category:r.category,priority:r.priority,status:r.status,publishedAt:Number(r.published_at||0),expiresAt:r.expires_at==null?null:Number(r.expires_at),createdAt:Number(r.created_at||0),updatedAt:Number(r.updated_at||0)}}
 async function listPublicAnnouncements(request,env){
- await ensureAnnouncementsSchema(env);const t=now();
+ const t=now();return json({ok:true,items:await publicAnnouncements(env,t),serverTime:t});
+}
+async function publicAnnouncements(env,t=now()){
+ await ensureAnnouncementsSchema(env);
  const r=await env.DB.prepare(`SELECT id,title,body,category,priority,status,published_at,expires_at,created_at,updated_at FROM camp_announcements WHERE status='منشور' AND published_at<=? AND (expires_at IS NULL OR expires_at>?) ORDER BY CASE priority WHEN 'عاجل' THEN 0 WHEN 'مهم' THEN 1 ELSE 2 END,published_at DESC LIMIT 50`).bind(t,t).all();
- return json({ok:true,items:(r.results||[]).map(announcementDto),serverTime:t});
+ return (r.results||[]).map(announcementDto);
 }
 async function listAdminAnnouncements(request,env){
  const auth=await requirePrimaryDevice(request,env);if(!auth.ok)return json({ok:false,error:auth.error,code:auth.code||'AUTH'},auth.code==='READ_ONLY'?403:401);
@@ -1843,6 +1846,10 @@ async function supportDistributionHistory(request, env) {
   if(!session)return json({ok:false,error:'انتهت جلسة التحقق. يرجى تسجيل الدخول مجدداً.'},401);
   const familyId=String(session.family_id||'').trim();
   if(!familyId)return json({ok:false,error:'تعذر تحديد الأسرة المتحقق منها.'},403);
+  const items=await familyAidItems(env,familyId);
+  return json({ok:true,items,updatedAt:new Date().toISOString(),total:items.length});
+}
+async function familyAidItems(env,familyId){
   // Do not match by names: names are non-unique and can leak another household's aid history.
   await ensureDistFamilyIndex(env);
   const result=await env.DB.prepare(`SELECT record_id,data_json FROM sync_records
@@ -1862,7 +1869,7 @@ async function supportDistributionHistory(request, env) {
       beneficiaryName:String(d.beneficiaryName||'').slice(0,160),beneficiaryType:String(d.beneficiaryType||'').slice(0,40)});
   }
   items.sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
-  return json({ok:true,items,updatedAt:new Date().toISOString(),total:items.length});
+  return items;
 }
 /* AI-assisted automatic intake: clear routine requests only; no family data sent to model. */
 function classifyRoutineIntake(raw) {
@@ -2249,7 +2256,19 @@ async function fundSave(request,env) {
 }
 
 export class WaLive extends WaLiveBase { prepare(){ waReady(); } }
-function waReady(){waInit({json,getMeta,setMeta,ensureSchema,requirePrimaryDevice,candidates:kashfWhatsappCandidates,kashfSchema:kashfWhatsappSchema,localMobile:kashfLocalMobile})}
+function waReady(){waInit({json,getMeta,setMeta,ensureSchema,requirePrimaryDevice,candidates:kashfWhatsappCandidates,kashfSchema:kashfWhatsappSchema,localMobile:kashfLocalMobile,familyAid:familyAidItems,familyFund:waFamilyFund,announcements:publicAnnouncements})}
+// مساهمة الأسرة في الشهر الحالي (للرد على رقم الأسرة المؤكد في واتساب فقط)
+async function waFamilyFund(env,familyId){
+  await fundSchema(env);
+  const month=fundCurrentMonth();
+  const [sum,last]=await env.DB.batch([
+    env.DB.prepare(`SELECT COALESCE(SUM(amount_agorot),0) AS paid FROM camp_fund_payments WHERE family_id=? AND month=? AND voided_at IS NULL`).bind(familyId,month),
+    env.DB.prepare(`SELECT id,month,amount_agorot,created_at FROM camp_fund_payments WHERE family_id=? AND voided_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 1`).bind(familyId)
+  ]);
+  const l=last.results?.[0];
+  return {month,paid:Number(sum.results?.[0]?.paid||0),required:await fundFamilyRate(env,familyId),
+    last:l?{id:l.id,month:l.month,amount:Number(l.amount_agorot),at:Number(l.created_at)}:null};
+}
 async function waFundReceipt(env,paymentId,actor){
   try{
     waReady();
@@ -3546,7 +3565,7 @@ const mooodWorker = {
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "POST") return await saveAnnouncement(request, env);
-      if (url.pathname.startsWith("/wa-bot/") || url.pathname.startsWith("/wa/admin")) { waInit({json,getMeta,setMeta,ensureSchema,requirePrimaryDevice,candidates:kashfWhatsappCandidates,kashfSchema:kashfWhatsappSchema,localMobile:kashfLocalMobile}); const wa = await waRoute(request, env, url); if (wa) return wa; }
+      if (url.pathname.startsWith("/wa-bot/") || url.pathname.startsWith("/wa/admin")) { waReady(); const wa = await waRoute(request, env, url); if (wa) return wa; }
       if (url.pathname === "/support/challenge" && request.method === "POST") return await supportChallenge(request, env);
       if (url.pathname === "/support/verify" && request.method === "POST") return await supportVerify(request, env);
       if (url.pathname === "/support/contact" && request.method === "POST") return await supportSaveWhatsapp(request, env);

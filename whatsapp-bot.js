@@ -5,6 +5,8 @@
    - أي خطأ هنا لا يوقف العملية الأصلية (حفظ طلب، دفعة، توزيع).
    - كل الأنواع معطلة افتراضياً حتى يفعّلها المدير من MOOD. */
 
+import { aiIntent, aiTranscribe } from './wa-ai.js';
+
 let D = null; // dependencies injected from index.js
 export function waInit(deps) { D = deps; }
 
@@ -59,8 +61,13 @@ export function waSchema(env) {
         id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
         text TEXT NOT NULL, reply TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_number ON wa_inbound(number,created_at DESC)`),
-      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_created ON wa_inbound(created_at DESC)`)
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_wa_inbound_created ON wa_inbound(created_at DESC)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_media (inbound_id INTEGER PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL)`)
     ]);
+    // kind: نوع الرسالة، msg_id: يمنع تسجيل الرسالة مرتين، ai: نتيجة الفهم الذكي، needs_human: تحتاج متابعة الإدارة
+    for (const col of ["kind TEXT NOT NULL DEFAULT 'text'", "msg_id TEXT NOT NULL DEFAULT ''", "ai TEXT NOT NULL DEFAULT ''", 'needs_human INTEGER NOT NULL DEFAULT 0'])
+      await env.DB.prepare('ALTER TABLE wa_inbound ADD COLUMN ' + col).run().catch(() => {});
+    await env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_inbound_msg ON wa_inbound(number,msg_id) WHERE msg_id<>''`).run();
     // ردّ واتساب بعد الإرسال: 2 وصلت للخادم، 3 وصلت لجهاز المستلم، 4 قُرئت، -1 رفضها واتساب
     for (const col of ['ack INTEGER NOT NULL DEFAULT 0', 'ack_at INTEGER', "ack_error TEXT NOT NULL DEFAULT ''"])
       await env.DB.prepare('ALTER TABLE wa_outbox ADD COLUMN ' + col).run().catch(() => {});
@@ -81,6 +88,7 @@ async function settings(env, fresh) {
     dailyCap: Math.min(2000, Math.max(10, Number(await D.getMeta(env, 'wa_daily_cap')) || 250)),
     newChatCap: Math.min(200, Math.max(1, Number(await D.getMeta(env, 'wa_newchat_cap')) || 15)),
     autoReply: (await D.getMeta(env, 'wa_auto_reply')) !== '0',
+    aiReply: (await D.getMeta(env, 'wa_ai_reply')) === '1',
     portalUrl: (await D.getMeta(env, 'wa_portal_url')) || DEFAULT_PORTAL
   };
   settingsCache = { at: t0(), v };
@@ -400,6 +408,9 @@ function waIntent(n) {
   if (/^(0|٠|قائمه|القائمه|مساعده|help|menu|خيارات|بدايه)$/.test(n)) return 'menu';
   if (/^(السلام عليكم|سلام عليكم|السلام|مرحبا|مرحبه|اهلا|هلا|صباح الخير|مساء الخير|hi|hello)( .*)?$/.test(n)) return 'greet';
   if (/^(شكرا|مشكور|مشكورين|يعطيكم العافيه|الله يعطيكم العافيه|جزاكم الله خير|thanks|thank you)( .*)?$/.test(n)) return 'thanks';
+  if (/(شو استلمنا|شو استلمت|ايش استلمت|مساعداتي|سجل المساعدات)/.test(n)) return 'aid';
+  if (/(مساهمتي|مساهماتي|كم دفعت|شو دفعت|كم باقي علي)/.test(n)) return 'fund';
+  if (/^(الاعلانات|اعلانات|اخبار المخيم)$/.test(n)) return 'news';
   return 'unknown';
 }
 const waMenu = (portal) => `أهلاً بكم في خدمة الإشعارات الآلية لإدارة مخيم أبو عريبان 🌿\n\nأرسلوا رقم الخدمة المطلوبة:\n*1* — متابعة حالة طلباتي\n*2* — تقديم طلب أو تحديث بيانات الأسرة\n*3* — إيقاف الإشعارات\n\nأو أرسلوا رقم الطلب المكوّن من 6 أرقام لمعرفة حالته مباشرة.\n\nهذا الرقم مخصص للإشعارات، ولا تتم متابعة المحادثات منه بشكل مباشر.`;
@@ -408,56 +419,168 @@ async function waOwnTickets(env, number) {
   const rows = (await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,updated_at FROM support_requests WHERE phone LIKE ? ORDER BY updated_at DESC LIMIT 20`).bind('%' + local.slice(-8)).all().catch(() => ({ results: [] }))).results || [];
   return rows.filter(r => D.localMobile(r.phone) === local).slice(0, 3);
 }
+const WA_KIND_LABEL = { audio: 'رسالة صوتية', image: 'صورة', video: 'فيديو', document: 'ملف', sticker: 'ملصق', location: 'موقع', contact: 'جهة اتصال' };
+const WA_MEDIA_KEEP = 30 * 86400000;
+const WA_LATE = 30 * 60e3;       // رسالة وصلت أثناء انقطاع البوت: تُسجّل للمتابعة ولا يُرد عليها آلياً متأخراً
+const WA_AI_DAILY = 200;         // حد يومي حتى لا تُستهلك الحصة المجانية المشتركة مع مساعد البوابة
+const WA_REPEAT_GAP = 30 * 60e3;
+const waClip = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+// الأسرة صاحبة الرقم: فقط إذا كان الرقم هو واتساب المؤكد لأسرة واحدة بالضبط، وما زال مسجلاً في بياناتها
+async function waOwnFamily(env, number) {
+  const local = D.localMobile(number); if (!local) return '';
+  await D.kashfSchema(env);
+  const rows = (await env.DB.prepare('SELECT family_id FROM kashf_whatsapp WHERE confirmed IN (?,?) LIMIT 2').bind('970' + local, '972' + local).all()).results || [];
+  if (rows.length !== 1) return '';
+  const id = String(rows[0].family_id);
+  return (await D.candidates(env, id)).some(c => D.localMobile(c.number) === local) ? id : '';
+}
+const waNoFamily = portal => `لحماية خصوصية الأسر، تُعرض هذه البيانات فقط للرقم المؤكد لأسرة واحدة في سجلات المخيم، ولم نتمكن من مطابقة رقمكم.\nيمكنكم الاطلاع عليها من بوابة الأهالي:\n${portal}`;
+async function waAidReply(env, number, portal) {
+  const id = await waOwnFamily(env, number); if (!id) return waNoFamily(portal);
+  const items = await D.familyAid(env, id);
+  if (!items.length) return 'لا توجد مساعدات مستلمة مسجلة لأسرتكم في سجلات المخيم حتى الآن.';
+  return `آخر المساعدات المسجلة لأسرتكم (الإجمالي ${items.length}):\n\n` + items.slice(0, 5).map(x =>
+    `• *${waClip(x.type, 80)}*${x.quantity != null && x.quantity !== '' ? ` — ${x.quantity}${x.unit ? ' ' + x.unit : ''}` : ''}${x.date ? `\n   ${dayLabel(x.date)}` : ''}`).join('\n') + `\n\nالسجل الكامل في بوابة الأهالي:\n${portal}`;
+}
+async function waFundReply(env, number, portal) {
+  const id = await waOwnFamily(env, number); if (!id) return waNoFamily(portal);
+  const f = await D.familyFund(env, id);
+  const lines = [`مساهمة أسرتكم عن شهر ${monthLabel(f.month)}:`, `▪️ المدفوع: *${shekel(f.paid)}*`];
+  if (f.required != null) lines.push(f.paid >= f.required ? '▪️ المساهمة مكتملة، شكراً لكم.' : `▪️ المتبقي: *${shekel(f.required - f.paid)}*`);
+  if (f.last) lines.push(`▪️ آخر دفعة: ${shekel(f.last.amount)} عن ${monthLabel(f.last.month)}، وصل رقم ${f.last.id}`);
+  return lines.join('\n');
+}
+async function waNewsReply(env) {
+  const items = (await D.announcements(env)).slice(0, 3);
+  if (!items.length) return 'لا توجد إعلانات منشورة حالياً. أي إعلان أو موعد جديد تنشره الإدارة في بوابة الأهالي.';
+  return 'آخر الإعلانات المنشورة من إدارة المخيم:\n\n' + items.map(a => `• *${waClip(a.title, 120)}* (${dayLabel(a.publishedAt)})\n${waClip(a.body, 350)}`).join('\n\n');
+}
+
 async function inbound(request, env) {
   await waSchema(env);
   let b; try { b = await request.json(); } catch { return j({ ok: false, error: 'bad json' }, 400); }
-  const number = String(b.from || '').replace(/\D/g, '').slice(0, 20), text = String(b.text || '').slice(0, 2000), name = String(b.name || '').slice(0, 80);
-  if (!number || !text.trim()) return j({ ok: true, reply: '' });
-  const s = await settings(env), t = t0(), n = norm(text), intent = waIntent(n);
-  const portal = s.portalUrl || DEFAULT_PORTAL;
-  let reply = '';
-  if (intent === 'optout') {
-    await env.DB.prepare(`INSERT OR IGNORE INTO wa_optout(number,created_at) VALUES(?,?)`).bind(number, t).run();
-    reply = 'تم إيقاف رسائل الإشعارات الآلية لهذا الرقم. لإعادة تفعيلها أرسلوا كلمة «تفعيل».';
-  } else if (intent === 'optin') {
-    await env.DB.prepare(`DELETE FROM wa_optout WHERE number=?`).bind(number).run();
-    reply = 'تم تفعيل رسائل الإشعارات من إدارة مخيم أبو عريبان لهذا الرقم.';
-  } else if (s.autoReply) {
-    // حد الردود لكل رقم: يمنع الحلقات والإزعاج ويحمي رقم المخيم من تقييد واتساب
-    const recent = await env.DB.prepare(`SELECT COUNT(*) AS c FROM wa_inbound WHERE number=? AND reply<>'' AND created_at>?`).bind(number, t - 3600e3).first().catch(() => ({ c: 0 }));
-    const lastRow = await env.DB.prepare(`SELECT reply,created_at FROM wa_inbound WHERE number=? AND reply<>'' ORDER BY created_at DESC LIMIT 1`).bind(number).first().catch(() => null);
-    const since = lastRow ? t - Number(lastRow.created_at) : Infinity, lastReply = lastRow ? String(lastRow.reply || '') : '';
-    if (Number(recent?.c || 0) < WA_MAX_REPLIES_PER_HOUR) {
-      if (intent.startsWith('ticket:')) {
-        const ticket = intent.slice(7);
-        const row = await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,family_id,updated_at FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first().catch(() => null);
-        const local = D.localMobile(number);
-        let owner = row && local && D.localMobile(row.phone) === local;
-        if (row && !owner && local) { try { owner = (await D.candidates(env, row.family_id)).some(c => D.localMobile(c.number) === local); } catch {} }
-        reply = owner
-          ? `طلبكم رقم *${row.ticket_no}*${row.subject ? ` («${row.subject}»)` : ''}\nالحالة: *${row.status}*\nآخر تحديث: ${arDateTime.format(new Date(Number(row.updated_at)))}${row.staff_reply ? `\n\n*رد الإدارة:*\n${row.staff_reply}` : '\n\nلم يصدر رد بعد، وسنبلغكم هنا فور الرد.'}`
-          : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة أهالي مخيم أبو عريبان.';
-      } else if (intent === 'mine') {
-        const rows = await waOwnTickets(env, number);
-        reply = rows.length
-          ? `طلباتكم الأخيرة المسجلة برقم هذا الواتساب:\n\n${rows.map(r => `• رقم *${r.ticket_no}*${r.subject ? ` — ${r.subject}` : ''}\n   الحالة: *${r.status}* · ${arDateTime.format(new Date(Number(r.updated_at)))}`).join('\n\n')}\n\nلتفاصيل أي طلب أرسلوا رقمه المكوّن من 6 أرقام.`
-          : `لا توجد طلبات مسجلة برقم هذا الواتساب.\nإذا قدّمتم الطلب برقم جوال آخر، أرسلوا رقم الطلب المكوّن من 6 أرقام، أو تابعوه من بوابة الأهالي:\n${portal}`;
-      } else if (intent === 'portal') {
-        reply = `لتقديم طلب جديد أو شكوى أو تحديث بيانات الأسرة، ادخلوا إلى بوابة أهالي مخيم أبو عريبان:\n${portal}\n\nبعد تقديم الطلب يصلكم رقمه هنا، وتصلكم الردود على هذا الرقم.`;
-      } else if (intent === 'optinfo') {
-        reply = 'لإيقاف رسائل الإشعارات الآلية أرسلوا كلمة «إيقاف».\nولإعادة تفعيلها لاحقاً أرسلوا كلمة «تفعيل».';
-      } else if (intent === 'menu' || intent === 'greet') {
-        const menu = waMenu(portal);
-        if (!(lastReply.endsWith(menu) && since < WA_MENU_GAP)) reply = intent === 'greet' && /سلام/.test(n) ? 'وعليكم السلام ورحمة الله وبركاته.\n\n' + menu : menu;
-      } else if (intent === 'thanks') {
-        if (!(lastReply.startsWith('العفو') && since < WA_MENU_GAP)) reply = 'العفو، نتمنى لكم دوام الخير. إذا احتجتم أي خدمة أرسلوا «قائمة».';
-      } else if (since > WA_UNKNOWN_GAP) {
-        reply = waMenu(portal);
-      }
-    }
+  const number = String(b.from || '').replace(/\D/g, '').slice(0, 20), name = String(b.name || '').slice(0, 80);
+  const kind = Object.hasOwn(WA_KIND_LABEL, String(b.kind)) ? String(b.kind) : 'text';
+  let text = String(b.text || '').slice(0, 2000).trim();
+  if (!number || (kind === 'text' && !text)) return j({ ok: true, reply: '' });
+  const s = await settings(env), t = t0(), portal = s.portalUrl || DEFAULT_PORTAL;
+  // التسجيل أولاً: مهما حدث بعده تبقى الرسالة ظاهرة للإدارة، والمكررة لا تُعالج مرتين
+  const ins = await env.DB.prepare(`INSERT OR IGNORE INTO wa_inbound(number,name,text,reply,created_at,kind,msg_id) VALUES(?,?,?,'',?,?,?)`)
+    .bind(number, name, text, t, kind, String(b.msgId || '').slice(0, 120)).run();
+  if (!ins.meta?.changes) return j({ ok: true, reply: '', duplicate: true });
+  const id = Number(ins.meta.last_row_id);
+  const media = b.media && typeof b.media.data === 'string' && b.media.data.length <= 1.8e6 && /^(image\/(jpeg|png|webp)|audio\/[\w.+-]+)$/.test(b.media.mime) ? b.media : null;
+  if (media) {
+    try {
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR REPLACE INTO wa_media(inbound_id,mime,data,created_at) VALUES(?,?,?,?)').bind(id, media.mime, media.data, t),
+        env.DB.prepare('DELETE FROM wa_media WHERE created_at<?').bind(t - WA_MEDIA_KEEP)
+      ]);
+    } catch (e) { console.log('wa media save failed', String(e?.message || e)); }
   }
-  await env.DB.prepare(`INSERT INTO wa_inbound(number,name,text,reply,created_at) VALUES(?,?,?,?,?)`).bind(number, name, text, reply, t).run();
-  return j({ ok: true, reply });
+  let out = { reply: '', ai: '', human: kind === 'text' ? 0 : 1, text };
+  try { out = await waAnswer(env, { s, t, number, text, kind, media, portal, late: Number(b.sentAt) > 0 && t - Number(b.sentAt) > WA_LATE }); }
+  catch (e) { out.human = 1; console.log('wa answer failed', String(e?.message || e)); }
+  await env.DB.prepare('UPDATE wa_inbound SET text=?,reply=?,ai=?,needs_human=? WHERE id=?').bind(out.text, out.reply, out.ai, out.human, id).run();
+  return j({ ok: true, reply: out.reply });
+}
+
+async function waAnswer(env, { s, t, number, text, kind, media, portal, late }) {
+  const out = { reply: '', ai: '', human: 0, text };
+  // الإيقاف والتفعيل: بكلمة مكتوبة صريحة فقط، ويعملان دائماً
+  const typed = kind === 'text' ? waIntent(norm(text)) : '';
+  if (typed === 'optout') {
+    await env.DB.prepare(`INSERT OR IGNORE INTO wa_optout(number,created_at) VALUES(?,?)`).bind(number, t).run();
+    out.reply = 'تم إيقاف رسائل الإشعارات الآلية لهذا الرقم. لإعادة تفعيلها أرسلوا كلمة «تفعيل».';
+    return out;
+  }
+  if (typed === 'optin') {
+    await env.DB.prepare(`DELETE FROM wa_optout WHERE number=?`).bind(number).run();
+    out.reply = 'تم تفعيل رسائل الإشعارات من إدارة مخيم أبو عريبان لهذا الرقم.';
+    return out;
+  }
+  if (late || !s.autoReply) { out.human = 1; return out; }
+  // حد الردود لكل رقم: يمنع الحلقات والإزعاج ويحمي رقم المخيم من تقييد واتساب
+  const recent = await env.DB.prepare(`SELECT COUNT(*) AS c FROM wa_inbound WHERE number=? AND reply<>'' AND created_at>?`).bind(number, t - 3600e3).first();
+  if (Number(recent?.c || 0) >= WA_MAX_REPLIES_PER_HOUR) { out.human = 1; return out; }
+  const lastRow = await env.DB.prepare(`SELECT reply,created_at FROM wa_inbound WHERE number=? AND reply<>'' ORDER BY created_at DESC,id DESC LIMIT 1`).bind(number).first();
+  const since = lastRow ? t - Number(lastRow.created_at) : Infinity, lastReply = lastRow ? String(lastRow.reply || '') : '';
+
+  let aiOn = s.aiReply && !!env.AI;
+  const needsAi = kind === 'audio' || (text && ['unknown', ''].includes(kind === 'text' ? typed : waIntent(norm(text))));
+  if (aiOn && needsAi) {
+    const used = await env.DB.prepare(`SELECT COUNT(*) AS c FROM wa_inbound WHERE ai<>'' AND created_at>=?`).bind(gazaDayStart(t)).first();
+    if (Number(used?.c || 0) >= WA_AI_DAILY) aiOn = false;
+  }
+  let heard = '';
+  if (kind === 'audio') {
+    if (aiOn && media) {
+      try { heard = await aiTranscribe(env, media.data); } catch (e) { console.log('wa stt failed', String(e?.message || e)); }
+      out.ai = heard ? 'heard' : 'error';
+    }
+    if (!heard) {
+      out.human = 1;
+      const msg = 'وصلت رسالتكم الصوتية وهي ظاهرة لدى الإدارة للمراجعة. لخدمة آلية أسرع اكتبوا طلبكم نصاً أو أرسلوا «قائمة».';
+      if (!(lastReply === msg && since < WA_REPEAT_GAP)) out.reply = msg;
+      return out;
+    }
+    out.text = text = heard;
+  }
+  let intent = text ? waIntent(norm(text)) : 'unknown';
+  if (heard && (intent === 'optout' || intent === 'optin')) intent = 'optinfo';
+  if (intent === 'unknown' && text && aiOn && !['document', 'location', 'contact'].includes(kind)) {
+    try { intent = await aiIntent(env, text); out.ai = intent; } catch (e) { out.ai = 'error'; console.log('wa ai failed', String(e?.message || e)); }
+  }
+  let reply = '';
+  if (intent.startsWith('ticket:')) {
+    const ticket = intent.slice(7);
+    const row = await env.DB.prepare(`SELECT ticket_no,subject,status,staff_reply,phone,family_id,updated_at FROM support_requests WHERE ticket_no=? LIMIT 1`).bind(ticket).first().catch(() => null);
+    const local = D.localMobile(number);
+    let owner = row && local && D.localMobile(row.phone) === local;
+    if (row && !owner && local) { try { owner = (await D.candidates(env, row.family_id)).some(c => D.localMobile(c.number) === local); } catch {} }
+    reply = owner
+      ? `طلبكم رقم *${row.ticket_no}*${row.subject ? ` («${row.subject}»)` : ''}\nالحالة: *${row.status}*\nآخر تحديث: ${arDateTime.format(new Date(Number(row.updated_at)))}${row.staff_reply ? `\n\n*رد الإدارة:*\n${row.staff_reply}` : '\n\nلم يصدر رد بعد، وسنبلغكم هنا فور الرد.'}`
+      : 'لم نجد طلباً بهذا الرقم مرتبطاً برقم الواتساب الذي تراسلوننا منه. تأكدوا من رقم الطلب، أو تابعوه من بوابة أهالي مخيم أبو عريبان.';
+  } else if (intent === 'mine') {
+    const rows = await waOwnTickets(env, number);
+    reply = rows.length
+      ? `طلباتكم الأخيرة المسجلة برقم هذا الواتساب:\n\n${rows.map(r => `• رقم *${r.ticket_no}*${r.subject ? ` — ${r.subject}` : ''}\n   الحالة: *${r.status}* · ${arDateTime.format(new Date(Number(r.updated_at)))}`).join('\n\n')}\n\nلتفاصيل أي طلب أرسلوا رقمه المكوّن من 6 أرقام.`
+      : `لا توجد طلبات مسجلة برقم هذا الواتساب.\nإذا قدّمتم الطلب برقم جوال آخر، أرسلوا رقم الطلب المكوّن من 6 أرقام، أو تابعوه من بوابة الأهالي:\n${portal}`;
+  } else if (intent === 'aid') reply = await waAidReply(env, number, portal);
+  else if (intent === 'fund') reply = await waFundReply(env, number, portal);
+  else if (intent === 'news') reply = await waNewsReply(env);
+  else if (intent === 'portal') {
+    reply = `لتقديم طلب جديد أو شكوى أو تحديث بيانات الأسرة، ادخلوا إلى بوابة أهالي مخيم أبو عريبان:\n${portal}\n\nبعد تقديم الطلب يصلكم رقمه هنا، وتصلكم الردود على هذا الرقم.`;
+  } else if (intent === 'complaint') {
+    out.human = 1;
+    reply = `وصلت رسالتكم وهي ظاهرة لدى الإدارة للمراجعة.\nولتسجيلها رسمياً برقم متابعة، قدّموها من بوابة الأهالي:\n${portal}`;
+  } else if (intent === 'urgent') {
+    out.human = 1;
+    reply = 'هذا رد آلي، والرسائل هنا لا تُتابع لحظة بلحظة. في حالة الخطر اتصلوا فوراً بالإسعاف أو الدفاع المدني أو توجهوا مباشرة إلى إدارة المخيم. رسالتكم ظاهرة لدى الإدارة.';
+  } else if (intent === 'optinfo') {
+    reply = 'لإيقاف رسائل الإشعارات الآلية أرسلوا كلمة «إيقاف».\nولإعادة تفعيلها لاحقاً أرسلوا كلمة «تفعيل».';
+  } else if (intent === 'menu' || intent === 'greet') {
+    const menu = waMenu(portal);
+    if (!(lastReply.endsWith(menu) && since < WA_MENU_GAP)) reply = intent === 'greet' && /سلام/.test(norm(text)) ? 'وعليكم السلام ورحمة الله وبركاته.\n\n' + menu : menu;
+  } else if (intent === 'thanks') {
+    if (!lastReply.startsWith('العفو') || since >= WA_MENU_GAP) reply = 'العفو، نتمنى لكم دوام الخير. إذا احتجتم أي خدمة أرسلوا «قائمة».';
+  } else if (kind !== 'text' && kind !== 'audio') {
+    if (kind !== 'sticker') {
+      out.human = 1;
+      reply = 'وصلت رسالتكم وهي ظاهرة لدى الإدارة للمراجعة. إذا كانت مرفقاً لطلب رسمي، قدّموه من بوابة الأهالي ليصلكم رقم متابعة:\n' + portal;
+    }
+  } else {
+    out.human = 1;
+    if (since > WA_UNKNOWN_GAP) reply = waMenu(portal);
+    else if (out.ai === 'other') reply = 'وصلت رسالتكم وهي ظاهرة لدى الإدارة للمراجعة. للخدمات الآلية أرسلوا «قائمة».';
+  }
+  const heardNote = heard ? `🎤 فهمنا من رسالتكم: «${waClip(heard, 120)}»\n\n` : '';
+  if (reply && heardNote) reply = heardNote + reply;
+  // لا يتكرر الرد العام نفسه خلال فترة قصيرة (عدا الاستعلام المقصود عن بيانات)
+  if (['complaint', 'other', 'unknown'].includes(intent) && reply === lastReply && since < WA_REPEAT_GAP) reply = '';
+  out.reply = reply;
+  return out;
 }
 
 /* ---------- واجهة الإدارة ---------- */
@@ -471,14 +594,14 @@ async function adminStatus(request, env) {
   const where = filter === 'open' ? `WHERE status IN ('pending','retry','sending')` : filter === 'problem' ? `WHERE status IN ('failed','no_number','no_whatsapp','expired','optout')` : filter ? `WHERE status=?` : '';
   const stmt = env.DB.prepare(`SELECT id,kind,family_id,family_name,status,attempts,sent_to,sent_at,error,text,media_json<>'' AS has_media,next_at,created_at,updated_at,ack FROM wa_outbox ${where} ORDER BY created_at DESC LIMIT 200`);
   const rows = (await (where.includes('?') ? stmt.bind(filter) : stmt).all()).results || [];
-  const inboundRows = (await env.DB.prepare(`SELECT number,name,text,reply,created_at FROM wa_inbound ORDER BY created_at DESC LIMIT 100`).all()).results || [];
+  const inboundRows = (await env.DB.prepare(`SELECT id,number,name,text,reply,kind,ai,needs_human,created_at,EXISTS(SELECT 1 FROM wa_media WHERE inbound_id=wa_inbound.id) AS has_media FROM wa_inbound ORDER BY created_at DESC,id DESC LIMIT 100`).all()).results || [];
   const optouts = await env.DB.prepare(`SELECT COUNT(*) AS n FROM wa_optout`).first();
   const online = st.at && t - Number(st.at) < 90000;
   let newChats = {}; try { newChats = JSON.parse(await D.getMeta(env, 'wa_newchat') || '{}'); if (newChats.day !== gazaDayStart(t)) newChats = { count: 0 }; } catch {}
   return j({ ok: true, kinds: KINDS, settings: s, cloud: !!env.WA_LIVE, tokenSet: !!(await D.getMeta(env, 'wa_token_hash')) || !!env.WA_BOT_TOKEN,
     bot: { ...st, online, qr: online && st.state === 'qr' ? st.qr : '' }, counts, newChats, sentToday: Number(today?.n || 0), optouts: Number(optouts?.n || 0),
     items: rows.map(r => ({ id: r.id, kind: r.kind, familyId: r.family_id, familyName: r.family_name, status: r.status, attempts: Number(r.attempts), sentTo: r.sent_to, sentAt: r.sent_at ? Number(r.sent_at) : null, error: r.error, text: r.text, hasMedia: !!r.has_media, ack: Number(r.ack || 0), nextAt: Number(r.next_at), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
-    inbound: inboundRows.map(r => ({ number: r.number, name: r.name, text: r.text, reply: r.reply, createdAt: Number(r.created_at) })) });
+    inbound: inboundRows.map(r => ({ id: Number(r.id), kind: r.kind, ai: r.ai, needsHuman: !!r.needs_human, hasMedia: !!r.has_media, number: r.number, name: r.name, text: r.text, reply: r.reply, createdAt: Number(r.created_at) })) });
 }
 async function adminAction(request, env, auth) {
   await waSchema(env);
@@ -487,6 +610,7 @@ async function adminAction(request, env, auth) {
   if (act === 'settings') {
     if (b.kinds && typeof b.kinds === 'object') await D.setMeta(env, 'wa_kinds', JSON.stringify(Object.fromEntries(Object.keys(KINDS).map(k => [k, b.kinds[k] === true]))));
     if (typeof b.paused === 'boolean') await D.setMeta(env, 'wa_paused', b.paused ? '1' : '0');
+    if (typeof b.aiReply === 'boolean') await D.setMeta(env, 'wa_ai_reply', b.aiReply ? '1' : '0');
     if (typeof b.autoReply === 'boolean') await D.setMeta(env, 'wa_auto_reply', b.autoReply ? '1' : '0');
     if (b.newChatCap != null) { const c = Number(b.newChatCap); if (!Number.isInteger(c) || c < 1 || c > 200) return j({ ok: false, error: 'حد المحادثات الجديدة بين 1 و200 يومياً' }, 400); await D.setMeta(env, 'wa_newchat_cap', String(c)); }
     if (b.dailyCap != null) { const c = Number(b.dailyCap); if (!Number.isInteger(c) || c < 10 || c > 2000) return j({ ok: false, error: 'الحد اليومي بين 10 و2000 رسالة' }, 400); await D.setMeta(env, 'wa_daily_cap', String(c)); }
@@ -500,6 +624,10 @@ async function adminAction(request, env, auth) {
     const r = await stub.fetch('https://wa-live/' + (act === 'cloudConnect' ? 'connect' : 'logout'), { method: 'POST' });
     const out = await r.json().catch(() => ({}));
     return j({ ok: r.ok, ...out }, r.ok ? 200 : 500);
+  }
+  if (act === 'inboundDone') {
+    await env.DB.prepare('UPDATE wa_inbound SET needs_human=0 WHERE id=?').bind(Number(b.id) || 0).run();
+    return j({ ok: true });
   }
   if (act === 'token') {
     const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -552,6 +680,11 @@ export async function waRoute(request, env, url) {
   const auth = await D.requirePrimaryDevice(request, env);
   if (!auth.ok) return j({ ok: false, error: auth.error, code: auth.code || 'AUTH' }, auth.code === 'READ_ONLY' ? 403 : 401);
   if (p === '/wa/admin/status' && request.method === 'GET') return adminStatus(request, env);
+  if (p === '/wa/admin/media' && request.method === 'GET') {
+    await D.ensureSchema(env); await waSchema(env);
+    const m = await env.DB.prepare('SELECT mime,data FROM wa_media WHERE inbound_id=?').bind(Number(url.searchParams.get('id')) || 0).first();
+    return m ? j({ ok: true, mime: m.mime, data: m.data }) : j({ ok: false, error: 'الملف غير متوفر (تُحذف الملفات بعد 30 يوماً)' }, 404);
+  }
   if (p === '/wa/admin/action' && request.method === 'POST') return adminAction(request, env, auth);
   return j({ ok: false, error: 'not found' }, 404);
 }

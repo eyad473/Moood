@@ -4,6 +4,7 @@ import {$,ic,btn,busy,when,ago,toast,modal,confirmBox,copy,norm,dayFmt} from './
 const STATUS={pending:['بالانتظار','p'],retry:['إعادة محاولة','w'],sending:['قيد الإرسال','p'],sent:['أُرسلت','ok'],failed:['فشلت','bad'],no_number:['لا يوجد رقم','bad'],no_whatsapp:['لا يوجد واتساب','bad'],expired:['انتهت صلاحيتها','bad'],cancelled:['أُلغيت','x'],optout:['الأسرة أوقفت الإشعارات','x']};
 const KIND_ICON={support_created:'inbox',support_reply:'send',fund:'check',dist:'heart',test:'info'};
 const KIND_LABEL={support_created:'استلام طلب دعم',support_reply:'رد طلب دعم',fund:'وصل مساهمة',dist:'إشعار توزيع',test:'رسالة تجريبية'};
+const KIND_IN={audio:'🎤 رسالة صوتية',image:'🖼 صورة',video:'🎬 فيديو',document:'📄 ملف',sticker:'ملصق',location:'📍 موقع',contact:'جهة اتصال'};
 const tFmt=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Asia/Gaza',hour:'numeric',minute:'2-digit'});
 const timeFmt=t=>t?tFmt.format(new Date(t)):'';
 const gzDay=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Gaza'}).format(new Date(t));
@@ -27,7 +28,7 @@ export async function render(root,api){
   catch(e){if(!silent){const d=$('div',undefined,'fx-empty err');d.append(ic('alert',28),$('p',e.code==='READ_ONLY'?'واتساب الآلي متاح من الحساب الرئيسي فقط.':(e.message||'تعذر التحميل')),btn('إعادة المحاولة','primary sm',()=>load(),'refresh'));root.replaceChildren(d)}}
   clearTimeout(S.timer);if(alive())S.timer=setTimeout(()=>load(true),['qr','connecting'].includes(S.d?.bot?.state)?4000:15000);
  }
- function draw(){drawHero();drawKpis();drawSetup();drawConf();drawTabs();drawPane()}
+ function draw(){drawHero();drawKpis();drawSetup();drawConf();drawTabs();if(!(S.tab==='inbound'&&pane.querySelector('.wa-media')))drawPane()}
 
  function drawHero(){
   const b=S.d.bot||{},online=b.online,st=b.state;
@@ -131,14 +132,15 @@ export async function render(root,api){
   }
   const extra=$('div',undefined,'wa-extra');
   const ar=$('label',undefined,'wa-toggle sm');const arc=$('input','','',{type:'checkbox',role:'switch'});arc.checked=s.autoReply;arc.onchange=()=>saveSettings({autoReply:arc.checked});const art=$('span');art.append($('b','الرد الآلي على الرسائل الواردة'),$('small','قائمة خدمات مرقّمة، حالة الطلب عند إرسال رقمه أو «1»، ورابط بوابة الأهالي «2». بحد 8 ردود بالساعة لكل رقم ودون تكرار.'));ar.append(arc,art);
+  const ai=$('label',undefined,'wa-toggle sm');const aic=$('input','','',{type:'checkbox',role:'switch'});aic.checked=!!s.aiReply;aic.disabled=!s.autoReply;aic.onchange=()=>saveSettings({aiReply:aic.checked});const ait=$('span');ait.append($('b','الفهم بالذكاء الاصطناعي'),$('small','يفهم اللهجة والرسائل الصوتية ويحدد المطلوب، والرد يُؤخذ من بيانات MOOD فقط. يعمل داخل حساب Cloudflare الخاص بالمخيم، وبحد 200 رسالة يومياً.'));ai.append(aic,ait);
   const cap=$('label',undefined,'wa-field');cap.append($('span','الحد اليومي للرسائل'));const capI=$('input','','fx-input',{type:'number',min:'10',max:'2000',value:String(s.dailyCap)});capI.onchange=()=>saveSettings({dailyCap:Number(capI.value)});cap.append(capI);
   const pause=btn(s.paused?'استئناف الإرسال':'إيقاف الإرسال مؤقتاً',s.paused?'primary sm':'danger-soft sm',()=>saveSettings({paused:!s.paused}),s.paused?'check':'ban');
   const nc=$('label',undefined,'wa-field');nc.append($('span','حد المحادثات الجديدة يومياً'));const ncI=$('input','','fx-input',{type:'number',min:'1',max:'200',value:String(s.newChatCap||15)});ncI.onchange=()=>saveSettings({newChatCap:Number(ncI.value)});nc.append(ncI);
-  extra.append(ar,cap,nc,pause);
+  extra.append(ar,ai,cap,nc,pause);
   const how=$('details',undefined,'wa-how');how.append($('summary','كيف يرد البوت على الأهالي؟'));
   const hl=$('div',undefined,'wa-how-grid');
-  [['1','حالة طلباتي','آخر 3 طلبات مسجلة برقم الواتساب نفسه'],['2','بوابة الأهالي','رابط تقديم طلب أو تحديث بيانات الأسرة'],['3','الإشعارات','شرح الإيقاف وإعادة التفعيل'],['123456','رقم طلب','حالته وآخر رد — فقط إذا كان الطلب لنفس الرقم أو نفس الأسرة'],['قائمة','القائمة','أو أي تحية؛ لا تتكرر خلال 10 دقائق'],['إيقاف / تفعيل','إيقاف الإشعارات','يعمل دائماً حتى لو كان الرد الآلي متوقفاً']].forEach(([k,t,d])=>{const r=$('div',undefined,'wa-how-row');r.append($('kbd',k),$('span'));r.lastChild.append($('b',t),$('small',d));hl.append(r)});
-  how.append(hl,$('p','الرسائل غير المفهومة: تُرسل القائمة مرة واحدة كل 12 ساعة فقط، وتبقى الرسالة ظاهرة في «الرسائل الواردة» للمتابعة اليدوية.','fx-muted sm'));
+  [['1','حالة طلباتي','آخر 3 طلبات مسجلة برقم الواتساب نفسه'],['2','بوابة الأهالي','رابط تقديم طلب أو تحديث بيانات الأسرة'],['3','الإشعارات','شرح الإيقاف وإعادة التفعيل'],['123456','رقم طلب','حالته وآخر رد — فقط إذا كان الطلب لنفس الرقم أو نفس الأسرة'],['قائمة','القائمة','أو أي تحية؛ لا تتكرر خلال 10 دقائق'],['شو استلمنا','مساعدات الأسرة','آخر 5 مساعدات مستلمة — فقط للرقم المؤكد لأسرة واحدة'],['كم باقي علي','مساهمة الصندوق','المدفوع والمتبقي للشهر الحالي — للرقم المؤكد فقط'],['اعلانات','إعلانات المخيم','آخر 3 إعلانات منشورة'],['إيقاف / تفعيل','إيقاف الإشعارات','يعمل دائماً حتى لو كان الرد الآلي متوقفاً']].forEach(([k,t,d])=>{const r=$('div',undefined,'wa-how-row');r.append($('kbd',k),$('span'));r.lastChild.append($('b',t),$('small',d));hl.append(r)});
+  how.append(hl,$('p','الرسائل غير المفهومة: تُرسل القائمة مرة واحدة كل 12 ساعة فقط، وتبقى الرسالة ظاهرة في «الرسائل الواردة» بعلامة «تحتاج متابعة». الصور والتسجيلات تُحفظ هنا 30 يوماً.','fx-muted sm'));
   const n=S.d.newChats||{};
   const note=$('p',`إرسال بأسلوب بشري: الأسر التي سبق أن تواصلت مع رقم المخيم تصلها الرسائل فوراً. أما المحادثات الجديدة فتُرسل واحدة كل دقيقة إلى دقيقتين ونصف، بحد ${s.newChatCap||15} يومياً، ولا تُبدأ بين 10 مساءً و8 صباحاً. اليوم: ${n.count||0} محادثة جديدة.`,'fx-muted sm');
   conf.replaceChildren(h,grid,extra,how,note);
@@ -150,7 +152,7 @@ export async function render(root,api){
  }
  function drawTabs(){
   const T=[['outbox','الصندوق الصادر','send'],['inbound','الرسائل الواردة','inbox'],['test','رسالة تجريبية','info']];
-  tabs.replaceChildren(...T.map(([k,l,i])=>{const b=$('button',undefined,'fx-tab',{type:'button',role:'tab','aria-selected':String(S.tab===k)});b.append(ic(i,17),$('span',l));if(k==='inbound'&&S.d.inbound.length){const n=$('em',String(S.d.inbound.length),'fx-tab-n wa-n');b.append(n)}b.onclick=()=>{S.tab=k;drawTabs();drawPane()};return b}));
+  tabs.replaceChildren(...T.map(([k,l,i])=>{const b=$('button',undefined,'fx-tab',{type:'button',role:'tab','aria-selected':String(S.tab===k)});b.append(ic(i,17),$('span',l));const need=S.d.inbound.filter(m=>m.needsHuman).length;if(k==='inbound'&&need){const n=$('em',String(need),'fx-tab-n wa-n');b.append(n)}b.onclick=()=>{S.tab=k;drawTabs();drawPane()};return b}));
  }
  function drawPane(){
   if(S.tab==='outbox')return drawOutbox();
@@ -208,15 +210,25 @@ export async function render(root,api){
    const who=$('div',undefined,'fx-grow');who.append($('b',m.name||('+'+m.number)),$('small','+'+m.number,'fx-mono'));
    head.append(av,who,$('time',timeFmt(m.createdAt),'wa-chat-t'));
    const conv=$('div',undefined,'wa-conv');
-   conv.append($('p',m.text,'wa-bub in'));
+   if(m.kind&&m.kind!=='text'){const tag=$('p',KIND_IN[m.kind]||'مرفق','wa-bub in wa-bub-kind');conv.append(tag);if(m.hasMedia)conv.append(btn(m.kind==='audio'?'تشغيل التسجيل':'عرض الصورة','ghost sm',e=>showMedia(m,e.currentTarget),m.kind==='audio'?'sync':'info'));else if(['audio','image','video','document'].includes(m.kind))conv.append($('small','الملف نفسه متاح في واتساب على هاتف رقم المخيم','wa-noreply'))}
+   if(m.text)conv.append($('p',m.text,'wa-bub in'));
    if(m.reply){const out=$('div',undefined,'wa-bub out');const tag=$('span',undefined,'wa-bub-tag');tag.append(ic('sync',12),$('span','رد آلي'));const tx=$('p',m.reply);out.append(tag,tx);if(m.reply.length>160||m.reply.split('\n').length>4){out.classList.add('clip');const more=$('button','عرض الرد كاملاً','wa-more',{type:'button'});more.onclick=()=>{const f=out.classList.toggle('clip');more.textContent=f?'عرض الرد كاملاً':'إخفاء';};out.append(more)}conv.append(out)}
    else conv.append($('small','لم يُرسل رد آلي','wa-noreply'));
    const acts=$('div',undefined,'wa-chat-a');acts.append(btn('ردّ يدوياً','ghost sm',()=>window.open('https://wa.me/'+m.number,'_blank','noopener'),'wa'));
+   if(m.needsHuman){card.classList.add('need');who.append($('span','تحتاج متابعة','wa-badge t-w'));acts.append(btn('تمت المتابعة','ghost sm',async e=>{const b=e.currentTarget;busy(b,true);try{await api('/wa/admin/action',{method:'POST',body:JSON.stringify({action:'inboundDone',id:m.id})});m.needsHuman=false;drawTabs();drawPane()}catch(err){toast(err.message,'error');busy(b,false)}},'check'))}
    card.append(head,conv,acts);list.append(card);
   }
   };
   fill();si.oninput=()=>{S.iq=si.value;fill()};
   pane.replaceChildren(intro,sw,list);
+ }
+ async function showMedia(m,b){
+  busy(b,true);
+  try{
+   const r=await api('/wa/admin/media?id='+m.id,{method:'GET'}),src=`data:${r.mime};base64,${r.data}`;
+   const el=m.kind==='audio'?$('audio','','wa-media',{controls:'',src}):$('img','','wa-media',{src,alt:'صورة واردة من واتساب'});
+   b.replaceWith(el);
+  }catch(e){toast(e.message||'تعذر فتح الملف','error');busy(b,false)}
  }
  function drawTest(){
   const box=$('section',undefined,'fx-sec');const body=$('div',undefined,'wa-test');
