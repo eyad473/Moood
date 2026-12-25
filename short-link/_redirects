@@ -1,5 +1,7 @@
 # Short links for aboreiban.pages.dev (Cloudflare Pages project "aboreiban").
 # Static rules first, then the rule with a placeholder.
+/ahali       https://abu-oreiban-support.eyad2000515.workers.dev/  302
+/ahali/      https://abu-oreiban-support.eyad2000515.workers.dev/  302
 /register    https://abu-oreiban-admin.eyad2000515.workers.dev/register-family  302
 /register/   https://abu-oreiban-admin.eyad2000515.workers.dev/register-family  302
 /update      https://moood.eyad2000515.workers.dev/update  302

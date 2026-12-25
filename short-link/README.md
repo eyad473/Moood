@@ -4,6 +4,7 @@ Static Cloudflare Pages project that only redirects. No database, no Functions.
 
 | Short link | Goes to |
 |---|---|
+| `aboreiban.pages.dev/ahali` | residents portal (login) |
 | `aboreiban.pages.dev/register` | family registration form |
 | `aboreiban.pages.dev/update` | family update form |
 | `aboreiban.pages.dev/update/<family id>` | update form with the ID filled in |
