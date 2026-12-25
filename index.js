@@ -1543,23 +1543,35 @@ async function supportRowsForFamily(env, familyId) {
   }
   return rows;
 }
+// الاسم الأول فقط: السؤال يظهر قبل التحقق، فلا نكشف فيه اسم الفرد الكامل لمن كتب رقم الهوية.
+function supportFirstName(v) {
+  const parts=String(v||'').trim().split(/\s+/).filter(Boolean);
+  const compound=/^(عبد|أبو|ابو|أم|ام)$/.test(parts[0]||'') || (/^(نور|سيف|صلاح|علاء|بهاء|ضياء|شمس|عز|محيي|محي|تقي|حسام)$/.test(parts[0]||'') && /^(الدين|الله)$/.test(parts[1]||''));
+  return parts.slice(0,compound?2:1).join(' ');
+}
 function supportChallengeCandidates(rows) {
   const candidates=[];
-  // Ask about a randomly selected registered family member, not always the wife.
-  for(const person of rows){
-    const birth=supportYear(person['تاريخ الميلاد']||person['سنة الميلاد']);
-    if(!birth) continue;
-    const name=String(person['اسم الفرد']||person['اسم رب الأسرة']||'').trim();
+  const isHead=r=>supportNorm(r['صلة القرابة'])===supportNorm('رب الأسرة');
+  const people=rows.map(person=>{
     const relation=String(person['صلة القرابة']||'').trim();
-    const who=name ? `${name}${relation && supportNorm(relation)!==supportNorm('رب الأسرة') ? ` (${relation})` : ''}` : 'أحد أفراد الأسرة';
-    candidates.push({key:'',label:`ما سنة ميلاد ${who} المسجّلة في الكشف؟`,answer:birth,kind:'year'});
+    const first=supportFirstName(person['اسم الفرد']);
+    return {birth:supportYear(person['تاريخ الميلاد']||person['سنة الميلاد']),head:isHead(person),who:isHead(person)?'رب الأسرة':first?`${first}${relation?` (${relation})`:''}`:''};
+  });
+  // Ask about a randomly selected registered family member, not always the wife.
+  // Two members with the same first name and relation would make the question ambiguous, so neither is asked about.
+  for(const p of people){
+    if(!p.birth||!p.who||people.filter(x=>supportNorm(x.who)===supportNorm(p.who)).length>1) continue;
+    candidates.push({key:'',label:`ما سنة ميلاد ${p.who} المسجّلة في الكشف؟`,answer:p.birth,kind:'year'});
   }
-  const first=rows.find(r=>supportPhone(r['رقم الجوال']).length>=8);
+  const first=rows.find(r=>isHead(r)&&supportPhone(r['رقم الجوال']).length>=8)||rows.find(r=>supportPhone(r['رقم الجوال']).length>=8);
   if(first){
     const phone=supportPhone(first['رقم الجوال']);
     candidates.push({key:'',label:'ما آخر أربعة أرقام من رقم الجوال المسجّل للأسرة؟',answer:phone.slice(-4),kind:'last4'});
   }
-  if(rows.length) candidates.push({key:'',label:'كم عدد أفراد الأسرة المسجّلين في الكشف؟',answer:String(rows.length),kind:'count'});
+  // A person registered twice, or a family without exactly one head, has no count the family could know.
+  const ids=rows.map(r=>supportNorm(r['رقم هوية الفرد'])).filter(Boolean);
+  const countIsClear=new Set(ids).size===ids.length && people.filter(p=>p.head).length===1;
+  if(rows.length && (countIsClear || new Set(candidates.map(c=>c.kind)).size<2)) candidates.push({key:'',label:'كم عدد أفراد الأسرة المسجّلين في الكشف؟',answer:String(rows.length),kind:'count'});
 
   // Cryptographically shuffle and choose two questions of different kinds.
   for(let i=candidates.length-1;i>0;i--){
@@ -1628,7 +1640,7 @@ async function supportChallenge(request, env) {
   if(questions.length<2) return json({ok:false,error:'لا تتوفر بيانات تحقق كافية لهذه الأسرة في السجل. يرجى مراجعة مندوب المنطقة لتحديث البيانات.'},409);
   const challengeId=crypto.randomUUID(), t=now();
   await env.DB.prepare('INSERT INTO support_challenges(challenge_id,family_id,challenge_json,attempts,expires_at,created_at) VALUES(?,?,?,0,?,?)').bind(challengeId,familyId,JSON.stringify(questions),t+5*60*1000,t).run();
-  return json({ok:true,challengeId,questions:questions.map(q=>({key:q.key,label:q.label})),expiresInSeconds:300});
+  return json({ok:true,challengeId,questions:questions.map(q=>({key:q.key,label:q.label,kind:q.kind})),expiresInSeconds:300});
 }
 async function supportVerify(request, env) {
   await ensureSupportSchema(env);
@@ -1653,7 +1665,7 @@ async function supportVerify(request, env) {
     const windowStart=prior && t-Number(prior.window_start)<15*60*1000 ? Number(prior.window_start) : t;
     const blockedUntil=count>=5 ? t+15*60*1000 : 0;
     await env.DB.prepare('INSERT INTO support_failures(family_id,failed_count,window_start,blocked_until) VALUES(?,?,?,?) ON CONFLICT(family_id) DO UPDATE SET failed_count=excluded.failed_count,window_start=excluded.window_start,blocked_until=excluded.blocked_until').bind(row.family_id,count,windowStart,blockedUntil).run();
-    const error=blockedUntil ? 'تكررت الإجابات غير الصحيحة. تم إيقاف التحقق مؤقتًا لمدة 15 دقيقة.' : attempts>=3 ? 'الإجابات غير صحيحة. انتهت هذه المحاولة؛ ابدأ تحققًا جديدًا أو تواصل مع مندوب المنطقة.' : 'الإجابات غير صحيحة. راجع البيانات وحاول مجددًا.';
+    const error=blockedUntil ? 'تكررت الإجابات غير الصحيحة. تم إيقاف التحقق مؤقتًا لمدة 15 دقيقة.' : attempts>=3 ? 'الإجابات غير صحيحة. انتهت هذه المحاولة؛ ابدأ تحققًا جديدًا أو تواصل مع مندوب المنطقة.' : `إجابة واحدة على الأقل غير صحيحة. راجع الإجابتين، ${Math.min(3-attempts,5-count)===1?'بقيت لك محاولة واحدة':'بقيت لك محاولتان'}.`;
     await logSupportLogin(env,request,row.family_id,'failed');
     return json({ok:false,error},403);
   }
