@@ -96,3 +96,6 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 #list li{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--cd);border:1px solid var(--ln);border-radius:18px;font-size:15.5px;font-weight:600;line-height:1.55;animation:up .5s .1s var(--ease) both}#list small{display:block;font-weight:400;font-size:13.5px;color:var(--mut)}#list .cat{width:44px;height:44px}#list .end{opacity:.7}
 @media(max-width:350px){.cells i{width:18.5px;font-size:27px}.sum h2{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+.nomw{display:flex;align-items:center;gap:13px}.nomw>div:last-child{min-width:0}.nomw .cal b{color:#10293d}.nomw .cal small{color:#10293d}
+.ok.open .track li.done+li.done:last-child:after{transition-delay:.7s}

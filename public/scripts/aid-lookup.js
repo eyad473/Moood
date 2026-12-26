@@ -110,11 +110,12 @@ export async function render(root, api, ctx) {
       <div class="al-card-top"><span class="al-cat">${ic(CAT_ICON[c.category])}</span><div class="al-card-t"><h3>${esc(c.title)}</h3><small>${c.date ? `${ic('cal')}${esc(dayName(c.date))}${c.time ? '، ' + clock(c.time) : ''}` : 'بدون موعد محدد'}</small></div></div>
       ${pill(c)}
       <div class="al-meter" role="img" aria-label="${c.confirmed} مؤكد و${c.nominated} مرشح"><i style="width:${pct}%"></i></div>
-      <div class="al-nums"><span class="ok"><b>${fmt(c.confirmed)}</b> استلام مؤكد</span><span class="nom"><b>${fmt(c.nominated)}</b> مرشح</span><span><b>${fmt(c.families)}</b> عائلة</span></div>
+      <div class="al-nums"><span class="ok"><b>${fmt(c.confirmed)}</b> استلام مؤكد</span>${c.received ? `<span><b>${fmt(c.received)}</b> استلموا</span>` : ''}<span class="nom"><b>${fmt(c.nominated)}</b> مرشح</span><span><b>${fmt(c.families)}</b> عائلة</span></div>
       ${c.pending ? `<div class="al-note warn">${ic('alert')}<span>${fmt(c.pending)} اسم يحتاج مراجعة قبل الاعتماد</span></div>` : ''}
       <small class="al-by">${c.approvedAt ? `اعتمده ${esc(c.approvedBy)} · ${esc(when(c.approvedAt))}` : `رفعه ${esc(c.createdBy)} · ${esc(when(c.createdAt))}`}</small>
       <div class="al-acts"><button class="al-btn main" data-a="open">${ic('users')}${e ? 'الأسماء والتعديل' : 'عرض الأسماء'}</button>
       ${e ? `${c.status === 'draft' ? `<button class="al-btn go" data-a="approve">${ic('check')}اعتماد ونشر</button>` : `
+        ${c.confirmed ? `<button class="al-btn go" data-a="receive">${ic('check')}تسجيل الاستلام</button>` : ''}
         ${c.status === 'approved' ? `<button class="al-btn" data-a="share">${ic('msg')}نص للنشر</button>` : ''}
         <button class="al-btn" data-a="${c.visible ? 'hide' : 'show'}">${ic(c.visible ? 'eyeoff' : 'eye')}${c.visible ? 'إخفاء عن الرابط' : 'إظهار في الرابط'}</button>
         <button class="al-btn" data-a="${c.status === 'approved' ? 'disable' : 'enable'}">${ic(c.status === 'approved' ? 'pause' : 'play')}${c.status === 'approved' ? 'إنهاء الحملة' : 'إعادة تفعيل'}</button>`}
@@ -130,13 +131,14 @@ export async function render(root, api, ctx) {
     if (a === 'copylink') return copy(link(), 'تم نسخ رابط الأهالي');
     if (!c) return;
     if (a === 'open') return openSaved(c);
+    if (a === 'receive') return openReceive(c);
     if (a === 'share') return copy(shareText(c), 'تم نسخ النص، الصقه في مجموعة الواتساب');
     const Q = {
       approve: ['اعتماد ونشر', `سيظهر الكشف في رابط الأهالي فوراً: ${fmt(c.confirmed)} استلام مؤكد و${fmt(c.nominated)} مرشح.`, 'اعتماد ونشر', 'go', { action: 'approve' }, 'تم اعتماد الكشف ونشره للأهالي'],
       hide: ['إخفاء عن رابط الأهالي', 'الحملة لن تظهر للأهالي نهائياً، وتبقى محفوظة عندك ويمكن إظهارها لاحقاً.', 'إخفاء', '', { action: 'visible', visible: false }, 'تم إخفاء الكشف عن الأهالي'],
       show: null, enable: null,
       disable: ['إنهاء الحملة', 'يتوقف الاستعلام عن الأسماء، ويظهر للأهالي عنوان الحملة فقط مع كلمة «انتهت».', 'إنهاء الحملة', '', { action: 'disable' }, 'تم إنهاء الحملة'],
-      promote: ['تأكيد المرشحين', `سيتحول ${fmt(c.nominated)} مرشح إلى «استلام مؤكد». استعملها لما توصل دفعتهم، وعدّل الموعد إذا تغيّر.`, 'تأكيد المرشحين', 'go', { action: 'promote' }, 'صار المرشحون «استلام مؤكد»'],
+      promote: ['تأكيد المرشحين', `سيتحول ${fmt(c.nominated)} مرشح إلى «استلام مؤكد». استعملها لما توصل دفعتهم.<br>${c.nomineeDate ? `موعد الكشف بيصير موعدهم: <b>${esc(dayName(c.nomineeDate))}${c.nomineeTime ? '، ' + clock(c.nomineeTime) : ''}</b>.` : `<b>انتبه:</b> رح يظهرلهم موعد الكشف الحالي (${c.date ? esc(dayName(c.date)) : 'بدون موعد'}). إذا موعدهم غيره، اكتبه أول في «موعد المرشحين» من «الأسماء والتعديل».`}`, 'تأكيد المرشحين', 'go', { action: 'promote' }, 'صار المرشحون «استلام مؤكد»'],
       delete: ['حذف الكشف نهائياً', `سيُحذف «${esc(c.title)}» وكل أسمائه (${fmt(c.confirmed + c.nominated)}) ولا يمكن استرجاعه. إذا بدك تحتفظ فيه، أخفه بدل الحذف.`, 'حذف نهائي', 'danger', { action: 'delete' }, 'تم حذف الكشف']
     }[a];
     const body = Q ? Q[4] : a === 'show' ? { action: 'visible', visible: true } : { action: 'enable' };
@@ -166,7 +168,7 @@ export async function render(root, api, ctx) {
     const m = r.meta, keep = roles && work?.camp;
     if (src.hidden?.length) r.notes.push(`في الملف أوراق مخفية لم تُقرأ: ${src.hidden.join('، ')}`);
     work = { owner: ctx.owner(), id: null, newId: work?.newId && roles ? work.newId : crypto.randomUUID(), src, tables: r.tables, roles, notes: r.notes, meta: m, rows: r.rows, filter: '', q: '', max: 60,
-      camp: keep || { title: m.title, category: m.category || 'other', donor: m.donor, date: m.date, time: m.time, place: m.place, note: '', nomineeNote: NOMINEE_NOTE, sourceFile: src.fileName } };
+      camp: keep || { title: m.title, category: m.category || 'other', donor: m.donor, date: m.date, time: m.time, place: m.place, note: '', nomineeNote: NOMINEE_NOTE, nomineeDate: '', nomineeTime: '', sourceFile: src.fileName } };
     if (work.rows.some(x => x.status === 'error' || x.status === 'review')) work.filter = 'fix';
     drawEditor();
     if (!roles && (!m.category || !m.donor)) aiHelp(work);
@@ -187,8 +189,8 @@ export async function render(root, api, ctx) {
     try {
       const r = await api(API + '?id=' + encodeURIComponent(c.id), { method: 'GET' });
       const rows = r.rows.map(x => { const o = { ...x, warn: x.review ? (x.issue || 'يحتاج مراجعة').split(' • ') : [], reason: x.excluded ? x.issue : '', options: [] }; o.status = ro() && !x.family ? (x.excluded ? 'out' : 'ok') : statusOf(o); return o; });
-      const { title, category, donor, date, time, place, note, nomineeNote, sourceFile } = r.item;
-      work = { owner: ctx.owner(), id: c.id, item: r.item, rows, notes: [], tables: null, camp: { title, category, donor, date, time, place, note, nomineeNote, sourceFile }, filter: '', q: '', max: 60 };
+      const { title, category, donor, date, time, place, note, nomineeNote, nomineeDate, nomineeTime, sourceFile } = r.item;
+      work = { owner: ctx.owner(), id: c.id, item: r.item, rows, notes: [], tables: null, camp: { title, category, donor, date, time, place, note, nomineeNote, nomineeDate, nomineeTime, sourceFile }, filter: '', q: '', max: 60 };
       for (const x of rows) x.base = pack(x); work.campBase = JSON.stringify(work.camp); drawEditor();
     } catch (e) { say(e.message || 'تعذّر فتح الكشف'); work = null; drawList(); }
   }
@@ -213,7 +215,10 @@ export async function render(root, api, ctx) {
       <label class="al-f"><span>التصنيف${!w.id && !w.aiHint && (!sure.category || !sure.categorySure) ? '<em>غير واضح في الكشف، تأكد منه</em>' : ''}</span><select class="al-in" data-c="category" ${lock()}>${CATEGORIES.map(k => `<option value="${k.key}" ${k.key === c.category ? 'selected' : ''}>${k.key === 'other' ? 'مساعدة أخرى' : k.label}</option>`).join('')}</select></label>
       ${f('donor', 'الجهة المقدّمة', 'maxlength="100"', !w.id && !w.aiHint && !sure.donorSure ? (sure.donor ? 'تأكد منها' : 'غير مكتوبة في الكشف') : '')}
       ${f('date', 'تاريخ التوزيع', 'type="date"', !w.id && sure.date && sure.dateOld && c.date === sure.date ? 'التاريخ المكتوب مضى' : '')}${f('time', 'الساعة', 'type="time"', '<i data-odd>' + odd(c.time) + '</i>')}${f('place', 'مكان الاستلام', 'maxlength="120"')}
-      ${f('note', 'تعليمات للأهالي (اختياري)', 'maxlength="400" placeholder="مثال: إحضار الهوية الأصلية"')}${f('nomineeNote', 'التوضيح الذي يظهر للمرشح', 'maxlength="300"')}
+      ${f('note', 'تعليمات للأهالي (اختياري)', 'maxlength="400" placeholder="مثال: إحضار الهوية الأصلية"')}
+    </div></section>
+    <section class="al-box"><h3>المرشحون</h3><p class="al-muted">إذا بتعرف موعد دفعتهم اكتبه وبيظهرلهم. وإذا مش معلوم اتركه فاضي، وبيظهرلهم إن الموعد بيُعلن لاحقاً.</p><div class="al-form nom">
+      ${f('nomineeDate', 'موعد المرشحين', 'type="date"')}${f('nomineeTime', 'ساعة المرشحين', 'type="time"', '<i data-odd-n>' + odd(c.nomineeTime) + '</i>')}${f('nomineeNote', 'التوضيح الذي يظهر للمرشح', 'maxlength="300"')}
     </div></section>
     ${w.tables && !ro() ? `<details class="al-box"><summary>${ic('sheet')}كيف قرأت أعمدة الكشف<small>إذا في عمود غلط غيّره وبعيد التحليل</small></summary>${w.tables.map((t, i) => t.roles.length ? `<div class="al-cols"><b>${esc(t.sheet)}</b>${t.roles.map((r, k) => t.header[k] || r ? `<label><span>${esc(t.header[k] || 'عمود ' + (k + 1))}</span><select class="al-in" data-role="${i}:${k}">${Object.entries(ROLE_LABEL).map(([v, l]) => `<option value="${v}" ${v === (r === 'size2' ? 'size' : r) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '').join('')}</div>` : `<p class="al-muted">الورقة «${esc(t.sheet)}»: لا يوجد فيها أسماء.</p>`).join('')}</details>` : ''}
     <section class="al-box" data-names></section>
@@ -237,7 +242,7 @@ export async function render(root, api, ctx) {
     return `<div class="al-row ${x.status}" data-n="${x.n}"><div class="al-row-t"><b>${esc(title || 'بدون اسم')}</b><small>${x.headName && !(x.name === x.headName) ? `عائلة ${esc(x.headName)}` : ''}${x.relation && !x.whole ? ` · ${esc(x.relation)}` : ''}${x.family ? ` · <bdi>${esc(x.family)}</bdi>` : ''}${x.inCamp || !x.family ? '' : ' · خارج سجل المخيم'}</small></div>
       ${x.excluded ? `<div class="al-why off">${esc(x.reason || 'مستبعد')}</div>${e ? `<div class="al-row-a"><button class="al-btn" data-r="back">إرجاع للكشف</button></div>` : ''}` : `
       <div class="al-seg" role="group" aria-label="حالة الاستلام"><button data-st="confirmed" class="${x.state === 'confirmed' ? 'on' : ''}" ${lock()} aria-pressed="${x.state === 'confirmed'}">${ic('check')}استلام مؤكد</button><button data-st="nominated" class="${x.state === 'nominated' ? 'on' : ''}" ${lock()} aria-pressed="${x.state === 'nominated'}">${ic('clock')}مرشح${x.state === 'nominated' && x.batch > 1 ? ` · دفعة ${x.batch}` : ''}</button></div>
-      ${x.size || x.qty > 1 ? `<div class="al-tags">${x.size ? `<span>المقاس: ${esc(x.size)}</span>` : ''}${x.qty > 1 ? `<span>العدد: ${x.qty}</span>` : ''}</div>` : ''}
+      ${x.size || x.qty > 1 || x.receivedAt ? `<div class="al-tags">${x.receivedAt && x.state === 'confirmed' ? `<span class="got">${ic('check')}استلم ${esc(when(x.receivedAt))}</span>` : ''}${x.size ? `<span>المقاس: ${esc(x.size)}</span>` : ''}${x.qty > 1 ? `<span>العدد: ${x.qty}</span>` : ''}</div>` : ''}
       ${x.status === 'review' || x.status === 'error' ? `<div class="al-why">${x.raw && x.how ? `<small>في الكشف (سطر ${x.line}): ${esc(x.raw)}${x.rawId ? ` · <bdi>${esc(x.rawId)}</bdi>` : ''}</small>` : ''}${x.warn.map(m => `<p>${esc(m)}</p>`).join('')}${e && x.options.length ? `<div class="al-opts">${x.options.map((o, i) => `<button class="al-btn" data-opt="${i}">${esc(o.name)}${o.year ? ` <small>${o.year}</small>` : ''}${o.relation ? ` <small>${esc(o.relation)}</small>` : ''}</button>`).join('')}</div>` : ''}</div>` : ''}
       ${e ? `<div class="al-row-a">${x.status === 'review' ? `<button class="al-btn go" data-r="ok">${ic('check')}صحيح</button>` : ''}<button class="al-btn" data-r="edit">${ic('edit')}${x.status === 'error' ? 'اختيار الشخص' : 'تعديل'}</button><button class="al-btn" data-r="out">${ic('x')}استبعاد</button></div>` : ''}`}</div>`;
   }
@@ -295,8 +300,49 @@ export async function render(root, api, ctx) {
     if (isNew) s.querySelector('[data-pick]').focus();
   }
   function exportRows() {
-    const m = [['#', 'الاسم', 'اسم رب الأسرة', 'هوية رب الأسرة', 'هوية الفرد', 'الحالة', 'الدفعة', 'المقاس', 'ملاحظة'], ...shown().map((x, i) => [i + 1, x.whole ? 'كل العائلة' : x.name, x.headName, x.family, x.person, x.excluded ? 'مستبعد' : x.state === 'confirmed' ? 'استلام مؤكد' : 'مرشح', x.batch || '', x.size, x.excluded ? x.reason : x.warn.length && !x.reviewed ? x.warn.join(' • ') : ''])];
+    const m = [['#', 'الاسم', 'اسم رب الأسرة', 'هوية رب الأسرة', 'هوية الفرد', 'الحالة', 'الدفعة', 'المقاس', 'وقت الاستلام', 'ملاحظة'], ...shown().map((x, i) => [i + 1, x.whole ? 'كل العائلة' : x.name, x.headName, x.family, x.person, x.excluded ? 'مستبعد' : x.state === 'confirmed' ? 'استلام مؤكد' : 'مرشح', x.batch || '', x.size, x.receivedAt && x.state === 'confirmed' && !x.excluded ? when(x.receivedAt) : '', x.excluded ? x.reason : x.warn.length && !x.reviewed ? x.warn.join(' • ') : ''])];
     ctx.downloadXLSX(m, work.camp.title.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx', { headerRow: 1, title: work.camp.title });
+  }
+
+  /* ---------- يوم التوزيع: تسجيل الاستلام ----------
+   * كل كبسة تُحفظ فوراً. حساب مدير المخيم يجمع الأسماء ويرسلها طلباً واحداً للموافقة. */
+  async function openReceive(c) {
+    host.innerHTML = `${bar('تسجيل الاستلام')}<div class="fu-spinner" role="status" aria-label="تحميل"></div>`;
+    try {
+      const r = await api(API + '?id=' + encodeURIComponent(c.id), { method: 'GET' });
+      work = { owner: ctx.owner(), receive: true, id: c.id, item: r.item, rows: r.rows.filter(x => !x.excluded && x.state === 'confirmed'), stage: new Set(), filter: 'left', q: '', max: 60 };
+      drawReceive();
+    } catch (e) { say(e.message || 'تعذّر فتح الكشف'); work = null; drawList(); }
+  }
+  const GOT = [['left', 'لم يستلم', x => !x.receivedAt], ['got', 'استلم', x => x.receivedAt], ['all', 'الكل', () => true]];
+  /* البحث يشمل كل الأسماء دائماً، حتى يظهر من استلم من قبل */
+  function gotShown() { const w = work, q = nameKey(w.q), d = idDigits(w.q); if (!w.q.trim()) return w.rows.filter(GOT.find(g => g[0] === w.filter)[2]); return w.rows.filter(x => d.length > 2 ? x.family.includes(d) || x.person?.includes(d) : q && q.split(' ').every(t => nameKey(x.name + ' ' + x.headName).split(' ').some(z => z.startsWith(t)))); }
+  function drawReceive() {
+    host.innerHTML = `${bar('تسجيل الاستلام')}<section class="al-box al-got"><h3>${esc(work.item.title)}</h3><div data-prog></div>
+      <label class="al-search">${ic('search')}<input type="search" data-q placeholder="هوية رب الأسرة أو الاسم" value="${esc(work.q)}" autocomplete="off"></label><div data-got></div></section>${manager() ? '<div class="al-foot"><span data-stage></span></div>' : ''}`;
+    drawGot();
+  }
+  function drawGot() {
+    const w = work, l = gotShown(), got = w.rows.filter(x => x.receivedAt).length, left = l.filter(x => !x.receivedAt && !w.stage.has(x.n));
+    host.querySelector('[data-prog]').innerHTML = `<p class="al-prog">استلم <b>${fmt(got)}</b> من ${fmt(w.rows.length)}</p><div class="al-meter got"><i style="width:${w.rows.length ? got / w.rows.length * 100 : 0}%"></i></div>`;
+    host.querySelector('[data-got]').innerHTML = `${w.q.trim() ? '' : `<div class="al-chips">${GOT.map(([k, n, f]) => `<button class="${w.filter === k ? 'on' : ''}" data-flt="${k}">${n}<b>${fmt(w.rows.filter(f).length)}</b></button>`).join('')}</div>`}
+      ${left.length > 1 && w.q.trim() ? `<div class="al-bulk"><button class="al-btn go" data-gotall>${ic('check')}تسليم كل المعروضين (${fmt(left.length)})</button></div>` : ''}
+      <div class="al-rows">${l.slice(0, w.max).map(x => `<div class="al-row${x.receivedAt ? ' done' : ''}" data-n="${x.n}"><div class="al-row-t"><b>${esc(x.whole ? 'كل العائلة' : x.name)}</b><small>${x.headName && x.name !== x.headName ? `عائلة ${esc(x.headName)} · ` : ''}<bdi>${esc(x.family)}</bdi>${x.size ? ` · المقاس ${esc(x.size)}` : ''}${x.qty > 1 ? ` · العدد ${x.qty}` : ''}</small>${x.receivedAt ? `<small class="al-gotby">استلم ${esc(when(x.receivedAt))}، سجّله ${esc(x.receivedBy)}</small>` : ''}</div>
+        <div class="al-row-a">${x.receivedAt ? '<button class="al-btn" data-got="0">تراجع</button>' : w.stage.has(x.n) ? '<button class="al-btn" data-got="s">إلغاء التحديد</button>' : `<button class="al-btn go" data-got="1">${ic('check')}تسليم</button>`}</div></div>`).join('') || `<p class="al-muted">${w.q.trim() ? 'لا يوجد استلام مؤكد بهذا الاسم أو الرقم.' : w.filter === 'left' ? 'كل المؤكدين استلموا.' : 'لم يُسجَّل أي استلام بعد.'}</p>`}</div>
+      ${l.length > w.max ? `<button class="al-btn wide" data-a="more">عرض المزيد (${fmt(l.length - w.max)})</button>` : ''}`;
+    const st = host.querySelector('[data-stage]'); if (st) st.innerHTML = `<b>${fmt(w.stage.size)} اسم محدد</b><div><button class="al-btn go" data-gotsend ${w.stage.size ? '' : 'disabled'}>إرسال للموافقة</button></div>`;
+  }
+  async function mark(rows, on) {
+    const w = work; if (!rows.length) return;
+    if (manager() && on) { for (const x of rows) w.stage.add(x.n); return drawGot(); }
+    const r = await send({ action: 'receive', id: w.id, ns: rows.map(x => x.n), received: on }, (on ? 'تسجيل استلام ' : 'إلغاء استلام ') + `${rows.length} اسم: ` + w.item.title);
+    if (!r || r.pending) return work === w && drawGot();
+    const old = new Map(r.already.map(a => [a.n, a]));
+    for (const x of rows) { const a = old.get(x.n); x.receivedAt = on ? a?.at || r.at : 0; x.receivedBy = on ? a?.by || r.by : ''; }
+    w.item = r.item; S.items = S.items?.map(x => x.id === w.id ? r.item : x);
+    if (old.size) { const a = r.already[0], x = rows.find(y => y.n === a.n); sheet('مسجّل من قبل', `<p><b>${esc(x.whole ? 'كل العائلة' : x.name)}</b> استلم ${esc(when(a.at))}، وسجّله ${esc(a.by)}.${old.size > 1 ? `<br>ومعه ${old.size - 1} اسم آخر مسجّل من قبل.` : ''}<br>لا تسلّم مرة ثانية قبل ما تتأكد.</p>`, '<button class="al-btn main" data-close>فهمت</button>'); }
+    else say(on ? rows.length > 1 ? `تم تسجيل استلام ${fmt(rows.length)}` : 'تم تسجيل الاستلام' : 'أُلغي تسجيل الاستلام');
+    if (work === w && host.querySelector('[data-got]')) drawGot();
   }
 
   /* ---------- نافذة ---------- */
@@ -313,10 +359,22 @@ export async function render(root, api, ctx) {
   /* ---------- الأحداث ---------- */
   host.addEventListener('click', async e => {
     const t = e.target.closest('button'); if (!t || t.disabled) return;
+    if (t.dataset.a === 'back' && work?.receive) { if (work.stage.size && !(await ask('الخروج بدون إرسال', 'الأسماء المحددة لم تُرسل للموافقة.', 'خروج بدون إرسال', 'danger'))) return; work = null; drawList(); if (!S.items) await load(); return; }
     if (t.dataset.a === 'back') { if (work && !ro() && (!work.id || changed().length || JSON.stringify(work.camp) !== work.campBase) && !(await ask('الخروج بدون حفظ', 'التعديلات على هذا الكشف لم تُحفظ.', 'خروج بدون حفظ', 'danger'))) return; work = null; drawList(); if (!S.items) await load(); return; }
     if (t.closest('.al-card') || t.closest('.al-hero') || t.dataset.a === 'reload') return listAct(t.dataset.a, t.closest('[data-id]')?.dataset.id);
     if (t.dataset.a === 'paste') { const v = host.querySelector('[data-paste]').value; if (!v.trim()) return say('الصق الأسماء أولاً'); try { await analyse({ fileName: 'نص ملصوق', sheets: [{ name: 'نص', rows: parseDelimited(v) }], hidden: [] }); } catch (x) { drawUpload(x.message); } return; }
     if (!work) return;
+    if (work.receive) {
+      if (t.dataset.flt) { work.filter = t.dataset.flt; work.max = 60; return drawGot(); }
+      if (t.dataset.a === 'more') { work.max += 200; return drawGot(); }
+      if (ro()) return;
+      if (t.dataset.gotall !== undefined) { const l = gotShown().filter(x => !x.receivedAt && !work.stage.has(x.n)); if (l.length > 15 && !(await ask('تسجيل استلام', `تسجيل استلام ${fmt(l.length)} اسم دفعة واحدة؟`, 'تسجيل', 'go'))) return; t.disabled = true; return mark(l, true); }
+      if (t.dataset.gotsend !== undefined) { const w = work; t.disabled = true; const r = await send({ action: 'receive', id: w.id, ns: [...w.stage], received: true }, `تسجيل استلام ${w.stage.size} اسم: ` + w.item.title); if (r) w.stage.clear(); if (work === w) drawGot(); return; }
+      if (!t.dataset.got) return; const x = rowOf(t);
+      if (t.dataset.got === 's') { work.stage.delete(x.n); return drawGot(); }
+      if (t.dataset.got === '0' && !(await ask('إلغاء تسجيل الاستلام', `<b>${esc(x.whole ? 'كل العائلة' : x.name)}</b> بيرجع «لم يستلم».`, 'إلغاء التسجيل', 'danger'))) return;
+      t.disabled = true; return mark([x], t.dataset.got === '1');
+    }
     if (t.dataset.flt !== undefined) { work.filter = t.dataset.flt; work.max = 60; return drawNames(); }
     if (t.dataset.a === 'more') { work.max += 200; return drawNames(); }
     if (t.dataset.a === 'xlsx') return exportRows();
@@ -336,8 +394,8 @@ export async function render(root, api, ctx) {
   });
   host.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset.q !== undefined) { work.q = t.value; work.max = 60; clearTimeout(host._t); host._t = setTimeout(() => work && host.querySelector('[data-names]') && drawNames(), 160); }
-    else if (t.dataset.c && work) { work.camp[t.dataset.c] = t.value; if (t.dataset.c === 'title') work.titleEdited = true; if (t.dataset.c === 'time') host.querySelector('[data-odd]').textContent = odd(t.value); foot(); }
+    if (t.dataset.q !== undefined) { work.q = t.value; work.max = 60; clearTimeout(host._t); host._t = setTimeout(() => work?.receive ? host.querySelector('[data-got]') && drawGot() : work && host.querySelector('[data-names]') && drawNames(), 160); }
+    else if (t.dataset.c && work) { work.camp[t.dataset.c] = t.value; if (t.dataset.c === 'title') work.titleEdited = true; if (t.dataset.c === 'time') host.querySelector('[data-odd]').textContent = odd(t.value); if (t.dataset.c === 'nomineeTime') host.querySelector('[data-odd-n]').textContent = odd(t.value); foot(); }
   });
   host.addEventListener('change', async e => {
     const t = e.target;
@@ -349,5 +407,5 @@ export async function render(root, api, ctx) {
   });
 
   /* آخر سطر عمداً: بعد تجهيز كل ما فوق */
-  if (work) drawEditor(); else { drawList(); await load(); }
+  if (work) work.receive ? drawReceive() : drawEditor(); else { drawList(); await load(); }
 }

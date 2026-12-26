@@ -32,22 +32,23 @@
   const count = n => n === 1 ? 'اسم واحد' : n === 2 ? 'اسمان' : n <= 10 ? `${n} أسماء` : `${n} اسماً`;
   const state = s => { document.body.dataset.state = s; };
 
+  const NOTE = 'اسمه ضمن المرشحين للدفعة القادمة، وسيُعلن موعد استلامه لاحقاً.';
   function person(p, i) {
-    const ok = p.state === 'confirmed', at = ok ? 2 : 1, steps = ok ? ['في الكشف', 'مؤكد', 'الاستلام'] : ['مرشح', 'تأكيد الدفعة', 'الاستلام'];
+    const ok = p.state === 'confirmed', at = p.received ? 3 : ok ? 2 : 1, steps = ok ? ['في الكشف', 'مؤكد', 'الاستلام'] : ['مرشح', 'تأكيد الدفعة', 'الاستلام'];
     const tags = [p.size && `<span>المقاس <b>${esc(p.size)}</b></span>`, p.qty > 1 && `<span>العدد <b>${p.qty}</b></span>`, p.whole && '<span>المساعدة للعائلة كاملة</span>'].filter(Boolean).join('');
     return `<li class="person ${ok ? 'ok' : 'nm'}${i === 0 ? ' open' : ''}" style="--d:${600 + Math.min(i, 8) * 90}ms"><button type="button" class="ptop" aria-expanded="${i === 0}">
-        <span class="mark">${svg(ok ? 'check' : 'clock')}</span><span class="pn"><b>${p.whole ? (p.name ? 'عائلة ' + esc(p.name) : 'العائلة كاملة') : esc(p.name)}</b><span>${ok ? 'استلام مؤكد' : 'مرشح' + (batch(p) ? '، ' + batch(p) : '')}</span></span>${svg('chev').replace('"ic"', '"ic chev"')}</button>
+        <span class="mark">${svg(ok ? 'check' : 'clock')}</span><span class="pn"><b>${p.whole ? (p.name ? 'عائلة ' + esc(p.name) : 'العائلة كاملة') : esc(p.name)}</b><span>${p.received ? 'تم الاستلام، ' + part(gaza(new Date(p.received)), { weekday: 'long', day: 'numeric', month: 'long' }) : ok ? 'استلام مؤكد' : 'مرشح' + (batch(p) ? '، ' + batch(p) : '')}</span></span>${svg('chev').replace('"ic"', '"ic chev"')}</button>
       <div class="more"><div>${tags ? `<div class="tags">${tags}</div>` : ''}<ol class="track">${steps.map((t, k) => `<li class="${k < at ? 'done' : k === at ? 'next' : ''}"><i>${k < at ? svg('check') : ''}</i>${t}</li>`).join('')}</ol></div></div></li>`;
   }
   function camp(c, k) {
-    const nom = c.people.some(p => p.state === 'nominated'), sure = c.people.some(p => p.state === 'confirmed'), n = c.date ? daysTo(c.date) : null;
-    const head = n === 0 ? 'الاستلام اليوم' : n === 1 ? 'الاستلام غداً' : n === 2 ? 'الاستلام بعد غد' : n !== null ? 'الاستلام ' + part(c.date, { weekday: 'long' }) : 'موعد الاستلام يُعلن لاحقاً';
+    const nom = c.people.some(p => p.state === 'nominated'), sure = c.people.some(p => p.state === 'confirmed' && !p.received), n = c.date ? daysTo(c.date) : null;
+    const head = n < 0 && n !== null ? 'كان موعد الاستلام ' + part(c.date, { weekday: 'long' }) : n === 0 ? 'الاستلام اليوم' : n === 1 ? 'الاستلام غداً' : n === 2 ? 'الاستلام بعد غد' : n !== null ? 'الاستلام ' + part(c.date, { weekday: 'long' }) : 'موعد الاستلام يُعلن لاحقاً';
     const at = c.date && c.time ? moment(c.date, c.time) : 0;
     return `<article class="camp" style="--k:${k}"><header>${cat(c.category)}<h3>${esc(c.title)}</h3></header>
-      ${sure ? `<div class="date">${c.date ? `<div class="cal"><small>${part(c.date, { month: 'long' })}</small><b>${part(c.date, { day: 'numeric' })}</b></div>` : ''}<div class="dt"><b>${head}</b>${c.time || n !== null && n <= 2 ? `<span>${[n !== null && n <= 2 && part(c.date, { weekday: 'long' }), c.time && 'الساعة ' + clock(c.time)].filter(Boolean).join('، ')}</span>` : ''}${c.place ? `<span>${esc(c.place)}</span>` : ''}${nom ? '<span>هذا الموعد للأسماء المؤكدة فقط</span>' : ''}</div></div>
+      ${sure ? `<div class="date">${c.date ? `<div class="cal"><small>${part(c.date, { month: 'long' })}</small><b>${part(c.date, { day: 'numeric' })}</b></div>` : ''}<div class="dt"><b>${head}</b>${c.time || n !== null && n >= 0 && n <= 2 ? `<span>${[n !== null && n >= 0 && n <= 2 && part(c.date, { weekday: 'long' }), c.time && 'الساعة ' + clock(c.time)].filter(Boolean).join('، ')}</span>` : ''}${c.place ? `<span>${esc(c.place)}</span>` : ''}${nom ? '<span>هذا الموعد للأسماء المؤكدة فقط</span>' : ''}</div></div>
         ${at > Date.now() ? `<div class="cd" data-at="${at}" aria-hidden="true"><div><b></b><span>يوم</span></div><div><b></b><span>ساعة</span></div><div><b></b><span>دقيقة</span></div></div>` : ''}` : ''}
       <ul>${c.people.map(person).join('')}</ul>
-      ${nom ? `<p class="why"><b>ما معنى مرشح؟</b>${esc(c.nomineeNote || 'اسمه ضمن المرشحين للدفعة القادمة، وسيُعلن موعد استلامه لاحقاً.')}</p>` : ''}
+      ${nom ? `<div class="why nomw">${c.nomineeDate ? `<div class="cal"><small>${part(c.nomineeDate, { month: 'long' })}</small><b>${part(c.nomineeDate, { day: 'numeric' })}</b></div>` : svg('clock')}<div><b>${c.nomineeDate ? `الموعد المتوقع للمرشحين: ${part(c.nomineeDate, { weekday: 'long' })}${c.nomineeTime ? '، الساعة ' + clock(c.nomineeTime) : ''}` : 'موعد المرشحين لم يتحدد بعد'}</b>${esc(c.nomineeDate && (!c.nomineeNote || c.nomineeNote === NOTE) ? 'اسمه ضمن المرشحين للدفعة القادمة. راجعوا هذه الصفحة قبل الموعد لتأكيده.' : c.nomineeNote || NOTE)}</div></div>` : ''}
       ${c.note ? `<p class="why note"><b>تعليمات</b>${esc(c.note)}</p>` : ''}</article>`;
   }
   function tick() { document.querySelectorAll('.cd').forEach(e => { const m = Math.max(0, Math.ceil((e.dataset.at - Date.now()) / 6e4)); if (!m) return e.remove(); [Math.floor(m / 1440), Math.floor(m % 1440 / 60), m % 60].forEach((v, i) => { e.children[i].firstElementChild.textContent = v; }); }); }
@@ -69,10 +70,10 @@
     try {
       const [{ items }] = await Promise.all([call('/aid/lookup', { id }), new Promise(r => setTimeout(r, calm ? 0 : 1100))]);
       if (only) items.sort((a, b) => (b.code === only) - (a.code === only));
-      const all = items.flatMap(c => c.people), sure = all.filter(p => p.state === 'confirmed').length;
+      const all = items.flatMap(c => c.people), got = all.filter(p => p.received).length, sure = all.filter(p => p.state === 'confirmed').length - got, wait = all.length - got - sure;
       if (items.length) {
         state('found');
-        result.innerHTML = `<div class="sum"><h2>لعائلتكم ${count(all.length)}</h2><p>${sure === all.length ? 'استلام مؤكد' : !sure ? 'ضمن المرشحين لدفعة لاحقة' : `${sure} استلام مؤكد، و${all.length - sure} مرشح لدفعة لاحقة`}</p></div>${items.map(camp).join('')}<button type="button" class="soft" data-again>استعلام عن عائلة أخرى</button>`; tick();
+        result.innerHTML = `<div class="sum"><h2>لعائلتكم ${count(all.length)}</h2><p>${got === all.length ? 'تم الاستلام' : sure === all.length ? 'استلام مؤكد' : wait === all.length ? 'ضمن المرشحين لدفعة لاحقة' : [got && `${got} تم استلامه`, sure && `${sure} استلام مؤكد`, wait && `${wait} مرشح لدفعة لاحقة`].filter(Boolean).join('، ')}</p></div>${items.map(camp).join('')}<button type="button" class="soft" data-again>استعلام عن عائلة أخرى</button>`; tick();
       } else {
         state('none');
         const live = open?.filter(c => !c.ended) || [];
