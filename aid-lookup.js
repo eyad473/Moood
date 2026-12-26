@@ -5,13 +5,14 @@
  * - aid_beneficiaries: المستفيدون. state: confirmed استلام مؤكد | nominated مرشح لدفعة لاحقة.
  *   received_at: وقت تسجيل التسليم للمؤكد (0 = لم يستلم بعد).
  * لا يظهر للأهالي شيء قبل الاعتماد، والاعتماد مرفوض ما دام في الكشف اسم يحتاج مراجعة.
- * الصفحة العامة تعيد اسم المستفيد كاملاً (بقرار إدارة المخيم) وحالته فقط: لا هويات ولا جوالات. */
+ * الصفحة العامة تعيد اسم المستفيد كاملاً وهويته وتاريخ ميلاده (بقرار إدارة المخيم) وحالته؛ لا جوالات ولا عناوين.
+ * الهوية والميلاد يُقرآن من سجل المخيم وقت الاستعلام، فيظهران للكشوف القديمة أيضاً ويتبعان أي تصحيح في السجل. */
 const MAX_ROWS = 6000;
 const CHUNK = 500;
 export const AID_CATEGORIES = { winter_clothes: 'كسوة شتوية', summer_clothes: 'كسوة صيفية', eid_clothes: 'كسوة العيد', clothes: 'كسوة', shoes: 'أحذية', blankets: 'بطانيات وفرشات', hygiene: 'طرد نظافة', dignity: 'حقيبة كرامة', diapers: 'حفاضات أطفال', baby_milk: 'حليب ومكملات أطفال', flour: 'طحين', bread: 'خبز', vegetables: 'خضار وفواكه', meat: 'لحوم وأضاحي', meals: 'وجبات ساخنة', food: 'طرد غذائي', cash: 'مساعدة نقدية', shelter: 'خيام وشوادر', water: 'مياه وخزانات', kitchen: 'أدوات مطبخ', school: 'حقيبة مدرسية', toys: 'هدايا وألعاب أطفال', orphans: 'كفالة أيتام', medical: 'مساعدة طبية', solar: 'إنارة وطاقة شمسية', gas: 'غاز طهي', other: 'مساعدة أخرى' };
 
 /* أعمدة أُضيفت بعد أول إصدار: تسجيل الاستلام وموعد المرشحين */
-const ADDED = { aid_campaigns: { received: 'INTEGER NOT NULL DEFAULT 0', nominee_date: "TEXT NOT NULL DEFAULT ''", nominee_time: "TEXT NOT NULL DEFAULT ''" }, aid_beneficiaries: { received_at: 'INTEGER NOT NULL DEFAULT 0', received_by: "TEXT NOT NULL DEFAULT ''" } };
+const ADDED = { aid_campaigns: { received: 'INTEGER NOT NULL DEFAULT 0', nominee_date: "TEXT NOT NULL DEFAULT ''", nominee_time: "TEXT NOT NULL DEFAULT ''" }, aid_beneficiaries: { received_at: 'INTEGER NOT NULL DEFAULT 0', received_by: "TEXT NOT NULL DEFAULT ''", birth: "TEXT NOT NULL DEFAULT ''" } };
 async function addColumns(env) {
   for (const [table, cols] of Object.entries(ADDED)) {
     const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${table})`).all()).results || []).map(c => c.name));
@@ -55,7 +56,7 @@ function dto(r) {
   return { id: r.id, code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, nomineeDate: r.nominee_date, nomineeTime: r.nominee_time, received: r.received, sourceFile: r.source_file, status: r.status, visible: Number(r.visible) === 1,
     confirmed: r.confirmed, nominated: r.nominated, families: r.families, pending: r.pending, createdAt: r.created_at, createdBy: r.created_by, updatedAt: r.updated_at, updatedBy: r.updated_by, approvedAt: r.approved_at, approvedBy: r.approved_by };
 }
-const rowDto = r => ({ n: r.n, family: r.family_id, person: r.person_id, name: r.name, headName: r.head_name, whole: Number(r.whole) === 1, state: r.state, batch: r.batch, size: r.size, qty: r.qty, excluded: Number(r.excluded) === 1, review: Number(r.review) === 1, issue: r.issue, inCamp: Number(r.in_camp) === 1, receivedAt: r.received_at || 0, receivedBy: r.received_by || '' });
+const rowDto = r => ({ n: r.n, family: r.family_id, person: r.person_id, name: r.name, headName: r.head_name, whole: Number(r.whole) === 1, state: r.state, batch: r.batch, size: r.size, qty: r.qty, excluded: Number(r.excluded) === 1, review: Number(r.review) === 1, issue: r.issue, inCamp: Number(r.in_camp) === 1, birth: r.birth || '', receivedAt: r.received_at || 0, receivedBy: r.received_by || '' });
 
 async function list(env) { return ((await env.DB.prepare(`SELECT * FROM aid_campaigns ORDER BY created_at DESC LIMIT 200`).all()).results || []).map(dto); }
 const one = (env, id) => env.DB.prepare(`SELECT * FROM aid_campaigns WHERE id=?`).bind(id).first();
@@ -71,18 +72,26 @@ function cleanCampaign(c) {
   if (!o.nomineeDate) o.nomineeTime = '';
   return { o };
 }
+/* تاريخ الميلاد بأي كتابة شائعة ← YYYY-MM-DD، أو السنة وحدها، أو فارغ */
+function birthDate(v) {
+  const t = str(v, 40).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)), today = new Date().toISOString().slice(0, 10);
+  let m = t.match(/^((?:19|20)\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})(?!\d)/), y, a, b;
+  if (m) [, y, a, b] = m; else if ((m = t.match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*((?:19|20)\d{2})(?!\d)/))) [, b, a, y] = m;
+  if (m) { const d = `${y}-${a.padStart(2, '0')}-${b.padStart(2, '0')}`; return sameDay(d) ? d <= today ? d : '' : y; }
+  return /^(19|20)\d{2}$/.test(t) && t <= today.slice(0, 4) ? t : '';
+}
 function cleanRow(r) {
   const n = int(r?.n, 1e6); if (!n) return null;
   const name = str(r.name, 120), whole = r.whole === true || !name;
-  const o = { n, f: digits(r.family).slice(0, 12), p: digits(r.person).slice(0, 12), name: whole ? '' : name, h: str(r.headName, 120), w: whole ? 1 : 0, s: r.state === 'nominated' ? 'nominated' : 'confirmed', b: int(r.batch, 99), z: str(r.size, 40), q: int(r.qty, 9999), x: r.excluded ? 1 : 0, r: r.review ? 1 : 0, i: str(r.issue, 300), c: r.inCamp === false ? 0 : 1 };
+  const o = { n, f: digits(r.family).slice(0, 12), p: digits(r.person).slice(0, 12), name: whole ? '' : name, h: str(r.headName, 120), w: whole ? 1 : 0, s: r.state === 'nominated' ? 'nominated' : 'confirmed', b: int(r.batch, 99), z: str(r.size, 40), q: int(r.qty, 9999), x: r.excluded ? 1 : 0, r: r.review ? 1 : 0, i: str(r.issue, 300), c: r.inCamp === false ? 0 : 1, d: birthDate(r.birth) };
   return o;
 }
 const V = k => `json_extract(value,'$.${k}')`;
 function rowStatements(env, id, rows) {
   const out = [];
-  for (let i = 0; i < rows.length; i += CHUNK) out.push(env.DB.prepare(`INSERT INTO aid_beneficiaries(campaign_id,n,family_id,person_id,name,head_name,whole,state,batch,size,qty,excluded,review,issue,in_camp)
-    SELECT ?1,${['n', 'f', 'p', 'name', 'h', 'w', 's', 'b', 'z', 'q', 'x', 'r', 'i', 'c'].map(V).join(',')} FROM json_each(?2) WHERE true
-    ON CONFLICT(campaign_id,n) DO UPDATE SET family_id=excluded.family_id,person_id=excluded.person_id,name=excluded.name,head_name=excluded.head_name,whole=excluded.whole,state=excluded.state,batch=excluded.batch,size=excluded.size,qty=excluded.qty,excluded=excluded.excluded,review=excluded.review,issue=excluded.issue,in_camp=excluded.in_camp,received_at=CASE WHEN excluded.excluded=1 OR excluded.state='nominated' THEN 0 ELSE received_at END`).bind(id, JSON.stringify(rows.slice(i, i + CHUNK))));
+  for (let i = 0; i < rows.length; i += CHUNK) out.push(env.DB.prepare(`INSERT INTO aid_beneficiaries(campaign_id,n,family_id,person_id,name,head_name,whole,state,batch,size,qty,excluded,review,issue,in_camp,birth)
+    SELECT ?1,${['n', 'f', 'p', 'name', 'h', 'w', 's', 'b', 'z', 'q', 'x', 'r', 'i', 'c', 'd'].map(V).join(',')} FROM json_each(?2) WHERE true
+    ON CONFLICT(campaign_id,n) DO UPDATE SET family_id=excluded.family_id,person_id=excluded.person_id,name=excluded.name,head_name=excluded.head_name,whole=excluded.whole,state=excluded.state,batch=excluded.batch,size=excluded.size,qty=excluded.qty,excluded=excluded.excluded,review=excluded.review,issue=excluded.issue,in_camp=excluded.in_camp,birth=excluded.birth,received_at=CASE WHEN excluded.excluded=1 OR excluded.state='nominated' THEN 0 ELSE received_at END`).bind(id, JSON.stringify(rows.slice(i, i + CHUNK))));
   return out;
 }
 /* العدّادات تُحسب مرة عند كل حفظ حتى لا تُقرأ كل الأسماء عند فتح القائمة. */
@@ -131,7 +140,7 @@ export async function aidAdmin(request, env, h) {
     if (!c) return json({ ok: false, error: 'هذا الكشف لم يعد موجوداً' }, 404);
     const rows = ((await env.DB.prepare(`SELECT * FROM aid_beneficiaries WHERE campaign_id=? ORDER BY n`).bind(c.id).all()).results || []).map(rowDto);
     // حساب العرض الذي أُغلقت عنه أرقام الهوية لا تصله من هنا أيضاً
-    if (auth.display) { const s = await displaySession(request, env); if (s.permissions?.ids !== true) for (const r of rows) { r.family = ''; r.person = ''; } }
+    if (auth.display) { const s = await displaySession(request, env); if (s.permissions?.ids !== true) for (const r of rows) { r.family = ''; r.person = ''; r.birth = ''; } }
     return json({ ok: true, item: dto(c), rows });
   }
 
@@ -210,7 +219,7 @@ async function ipKey(request, hashText) { return (await hashText('aid|' + (reque
 const publicCampaign = r => ({ code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, nomineeDate: r.nominee_date, nomineeTime: r.nominee_time, ended: r.status === 'disabled' });
 
 export async function aidPublic(request, env, h) {
-  const { json, now, hashText, isFamily } = h;
+  const { json, now, hashText, familyMembers } = h;
   await ensure(env);
   const open = `SELECT * FROM aid_campaigns WHERE visible=1 AND status IN ('approved','disabled') ORDER BY status, CASE WHEN dist_date='' THEN '9999' ELSE dist_date END LIMIT 40`;
   if (request.method === 'GET') return json({ ok: true, items: ((await env.DB.prepare(open).all()).results || []).map(publicCampaign) });
@@ -226,17 +235,24 @@ export async function aidPublic(request, env, h) {
   const rate = await env.DB.prepare(`SELECT n FROM aid_lookup_rate WHERE k=?`).bind(k).first();
   if (Number(rate?.n || 0) >= MAX_MISS) return busy();
 
-  const found = (await env.DB.prepare(`SELECT c.*,b.name AS p_name,b.head_name AS p_head,b.whole AS p_whole,b.state AS p_state,b.received_at AS p_rec,b.batch AS p_batch,b.size AS p_size,b.qty AS p_qty
+  const found = (await env.DB.prepare(`SELECT c.*,b.name AS p_name,b.head_name AS p_head,b.whole AS p_whole,b.state AS p_state,b.received_at AS p_rec,b.person_id AS p_id,b.birth AS p_birth,b.batch AS p_batch,b.size AS p_size,b.qty AS p_qty
     FROM aid_beneficiaries b JOIN aid_campaigns c ON c.id=b.campaign_id
     WHERE b.family_id=? AND b.excluded=0 AND c.visible=1 AND c.status='approved'
     ORDER BY CASE WHEN c.dist_date='' THEN '9999' ELSE c.dist_date END, c.id, b.state, b.n LIMIT 300`).bind(id).all()).results || [];
-  if (!found.length && !(await isFamily(env, id))) {
+  const members = await familyMembers(env, id);
+  if (!found.length && !members.length) {
     await env.DB.batch([env.DB.prepare(`INSERT INTO aid_lookup_rate(k,n,until) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1`).bind(k, t + WINDOW), env.DB.prepare(`DELETE FROM aid_lookup_rate WHERE until<?`).bind(t)]);
   }
+  const flat = s => str(s, 160).replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064b-\u0652ـ]/g, '').replace(/(^| )(عبد|ابو) /g, '$1$2');
+  const details = r => {
+    const same = members.filter(m => flat(m.name) === flat(r.p_name)), pid = digits(r.p_id), m = (pid && members.find(x => digits(x.pid) === pid)) || (!pid && same.length === 1 ? same[0] : null);
+    const birth = birthDate(m?.birth) || birthDate(r.p_birth) || birthDate(m?.year), age = birth ? 0 : int(digits(m?.age), 120);
+    return { id: pid || digits(m?.pid).slice(0, 12), birth, age };
+  };
   const by = new Map();
   for (const r of found) {
     if (!by.has(r.code)) by.set(r.code, { ...publicCampaign(r), people: [] });
-    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, state: r.p_state, received: r.p_state === 'confirmed' && r.p_rec > 0 ? r.p_rec : 0, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
+    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, ...(Number(r.p_whole) === 1 ? {} : details(r)), state: r.p_state, received: r.p_state === 'confirmed' && r.p_rec > 0 ? r.p_rec : 0, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
   }
   const items = [...by.values()];
   return json({ ok: true, items });

@@ -99,3 +99,9 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 
 .nomw{display:flex;align-items:center;gap:13px}.nomw>div:last-child{min-width:0}.nomw .cal b{color:#10293d}.nomw .cal small{color:#10293d}
 .ok.open .track li.done+li.done:last-child:after{transition-delay:.7s}
+
+/* شريط الهوية تحت الاسم */
+.idc{display:flex;margin:0 12px 12px;border-radius:13px;background:var(--bg);overflow:hidden}
+.idc div{flex:1 1 auto;min-width:0;padding:8px 10px;text-align:center}.idc div+div{border-inline-start:1px solid var(--ln)}
+.idc dt{font-size:12px;line-height:1.5;color:var(--mut)}.idc dd{margin:0;font-size:14.5px;font-weight:600;line-height:1.6;font-variant-numeric:tabular-nums}.idc bdi{white-space:nowrap}
+@media(max-width:350px){.idc{margin-inline:8px}.idc div{padding:7px 6px}.idc dd{font-size:13px}}

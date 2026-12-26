@@ -1546,12 +1546,13 @@ async function supportRowsForFamily(env, familyId) {
   return rows;
 }
 // الاسم الأول فقط: السؤال يظهر قبل التحقق، فلا نكشف فيه اسم الفرد الكامل لمن كتب رقم الهوية.
-/* Is this ID a family of the camp register? One indexed lookup, never a scan. */
+/* Members of one family of the camp register ([] = unknown ID). One indexed lookup, never a scan. */
 async function registeredFamily(env, id) {
   await ensureFundFamilyIndex(env);
-  return !!(await env.DB.prepare(`SELECT 1 AS ok FROM sync_records
+  const f=k=>`TRIM(CAST(COALESCE(json_extract(data_json, '$."${k}"'),'') AS TEXT))`;
+  return (await env.DB.prepare(`SELECT ${f('رقم هوية الفرد')} AS pid,${f('اسم الفرد')} AS name,${f('تاريخ الميلاد')} AS birth,${f('سنة الميلاد')} AS year,${f('العمر التقريبي')} AS age FROM sync_records
     WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%'
-      AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=? LIMIT 1`).bind(id).first());
+      AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=? LIMIT 80`).bind(id).all()).results || [];
 }
 function supportFirstName(v) {
   const parts=String(v||'').trim().split(/\s+/).filter(Boolean);
@@ -3584,7 +3585,7 @@ const mooodWorker = {
       if (url.pathname === "/admin/area-delegates" && ["GET","POST"].includes(request.method)) return await areaDelegates(request, env, { json, cleanString, now, requirePrimaryDevice });
       if (url.pathname === "/admin/camp-assets" && ["GET","POST"].includes(request.method)) return await campAssets(request, env, { json, now, requirePrimaryDevice });
       if (url.pathname === "/admin/aid-lookup" && ["GET","POST"].includes(request.method)) return await aidAdmin(request, env, { json, now, requirePrimaryDevice, displaySession, logDisplayActivity });
-      if ((url.pathname === "/aid/campaigns" && request.method === "GET") || (url.pathname === "/aid/lookup" && request.method === "POST")) return await aidPublic(request, env, { json, now, hashText, isFamily: registeredFamily });
+      if ((url.pathname === "/aid/campaigns" && request.method === "GET") || (url.pathname === "/aid/lookup" && request.method === "POST")) return await aidPublic(request, env, { json, now, hashText, familyMembers: registeredFamily });
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "POST") return await saveAnnouncement(request, env);

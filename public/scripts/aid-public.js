@@ -33,11 +33,26 @@
   const state = s => { document.body.dataset.state = s; };
 
   const NOTE = 'اسمه ضمن المرشحين للدفعة القادمة، وسيُعلن موعد استلامه لاحقاً.';
+  /* نفس دالة العمر في aid-analyze.js */
+  function ageText(birth, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth || '') || birth > today) return '';
+    const [y, m, d] = birth.split('-').map(Number), [Y, M, D] = today.split('-').map(Number), last = new Date(Date.UTC(Y, M, 0)).getUTCDate();
+    const n = (Y - y) * 12 + M - m - (D < Math.min(d, last) ? 1 : 0), a = Math.floor(n / 12), b = n % 12;
+    const years = a === 1 ? 'سنة' : a === 2 ? 'سنتان' : a <= 10 ? `${a} سنوات` : `${a} سنة`, months = b === 1 ? 'شهر' : b === 2 ? 'شهران' : b <= 10 ? `${b} أشهر` : `${b} شهراً`;
+    return !n ? 'أقل من شهر' : a >= 5 || !b ? years : !a ? months : `${years} و${months}`;
+  }
+  const yearsOf = n => n === 1 ? 'سنة' : n === 2 ? 'سنتان' : n <= 10 ? `${n} سنوات` : `${n} سنة`;
+  /* شريط بطاقة الهوية: يظهر منه ما هو مسجّل فقط */
+  function idStrip(p) {
+    const full = /^\d{4}-/.test(p.birth || ''), age = full ? ageText(p.birth, gaza(new Date())) : p.age ? yearsOf(p.age) + ' تقريباً' : '';
+    const f = [p.id && ['رقم الهوية', `<bdi dir="ltr">${esc(p.id)}</bdi>`], p.birth && [full ? 'تاريخ الميلاد' : 'سنة الميلاد', `<bdi dir="ltr">${esc(p.birth.split('-').reverse().join('/'))}</bdi>`], age && ['العمر', age]].filter(Boolean);
+    return f.length ? `<dl class="idc">${f.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : '';
+  }
   function person(p, i) {
     const ok = p.state === 'confirmed', at = p.received ? 3 : ok ? 2 : 1, steps = ok ? ['في الكشف', 'مؤكد', 'الاستلام'] : ['مرشح', 'تأكيد الدفعة', 'الاستلام'];
     const tags = [p.size && `<span>المقاس <b>${esc(p.size)}</b></span>`, p.qty > 1 && `<span>العدد <b>${p.qty}</b></span>`, p.whole && '<span>المساعدة للعائلة كاملة</span>'].filter(Boolean).join('');
     return `<li class="person ${ok ? 'ok' : 'nm'}${i === 0 ? ' open' : ''}" style="--d:${600 + Math.min(i, 8) * 90}ms"><button type="button" class="ptop" aria-expanded="${i === 0}">
-        <span class="mark">${svg(ok ? 'check' : 'clock')}</span><span class="pn"><b>${p.whole ? (p.name ? 'عائلة ' + esc(p.name) : 'العائلة كاملة') : esc(p.name)}</b><span>${p.received ? 'تم الاستلام، ' + part(gaza(new Date(p.received)), { weekday: 'long', day: 'numeric', month: 'long' }) : ok ? 'استلام مؤكد' : 'مرشح' + (batch(p) ? '، ' + batch(p) : '')}</span></span>${svg('chev').replace('"ic"', '"ic chev"')}</button>
+        <span class="mark">${svg(ok ? 'check' : 'clock')}</span><span class="pn"><b>${p.whole ? (p.name ? 'عائلة ' + esc(p.name) : 'العائلة كاملة') : esc(p.name)}</b><span>${p.received ? 'تم الاستلام، ' + part(gaza(new Date(p.received)), { weekday: 'long', day: 'numeric', month: 'long' }) : ok ? 'استلام مؤكد' : 'مرشح' + (batch(p) ? '، ' + batch(p) : '')}</span></span>${svg('chev').replace('"ic"', '"ic chev"')}</button>${idStrip(p)}
       <div class="more"><div>${tags ? `<div class="tags">${tags}</div>` : ''}<ol class="track">${steps.map((t, k) => `<li class="${k < at ? 'done' : k === at ? 'next' : ''}"><i>${k < at ? svg('check') : ''}</i>${t}</li>`).join('')}</ol></div></div></li>`;
   }
   function camp(c, k) {
