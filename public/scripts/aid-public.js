@@ -25,31 +25,42 @@
     finally { clearTimeout(t); }
   }
   const msg = (t, p, bad) => `<div class="msg${bad ? ' bad' : ''}"><b>${t}</b><p>${p}</p></div>`;
+  const daysTo = d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza' }).format(new Date()) + 'T00:00:00Z')) / 864e5);
+  const left = d => { const n = daysTo(d); return n < 0 ? '' : n === 0 ? 'الاستلام اليوم' : n === 1 ? 'الاستلام غداً' : n === 2 ? 'باقي يومان' : n <= 10 ? `باقي ${n} أيام` : `باقي ${n} يوماً`; };
+  const names = n => n === 1 ? 'اسم واحد' : n === 2 ? 'اسمان' : n <= 10 ? `${n} أسماء` : `${n} اسماً`;
+  /* مسار كل اسم: أين وصل وما الخطوة التالية */
+  const track = p => { const at = p.state === 'confirmed' ? 2 : 1, s = p.state === 'confirmed' ? ['في الكشف', 'مؤكد', 'الاستلام'] : ['مرشح', 'تأكيد الدفعة', 'الاستلام']; return `<ol class="track" aria-label="مرحلة الاسم">${s.map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'next' : ''}"><i>${i < at ? svg('check') : ''}</i>${t}</li>`).join('')}</ol>`; };
+  const person = (p, i) => `<li class="person ${p.state === 'confirmed' ? 'ok' : 'nm'}" style="--d:${Math.min(i, 8) * 70 + 120}ms">
+      <div class="ptop"><div class="pname"><b>${p.whole ? (p.name ? 'عائلة ' + esc(p.name) : 'العائلة كاملة') : esc(p.name)}</b>${p.whole ? '<small>المساعدة للعائلة كاملة</small>' : ''}</div>
+      <span class="st ${p.state === 'confirmed' ? 'ok' : 'nm'}">${svg(p.state === 'confirmed' ? 'check' : 'clock')}${p.state === 'confirmed' ? 'استلام مؤكد' : 'مرشح'}</span></div>
+      ${p.size || p.qty > 1 || p.state !== 'confirmed' && batch(p) ? `<div class="tags">${p.size ? `<span>المقاس <b>${esc(p.size)}</b></span>` : ''}${p.qty > 1 ? `<span>العدد <b>${p.qty}</b></span>` : ''}${p.state !== 'confirmed' && batch(p) ? `<span>${batch(p)}</span>` : ''}</div>` : ''}
+      ${track(p)}</li>`;
   function camp(c) {
-    const nom = c.people.some(p => p.state === 'nominated'), sure = c.people.some(p => p.state === 'confirmed');
-    const when = [c.date && [nom ? 'موعد استلام المؤكدين' : 'موعد الاستلام', relDay(c.date) + day(c.date)], c.time && ['الساعة', clock(c.time)], c.place && ['المكان', c.place]].filter(Boolean);
-    return `<article class="camp"><header>${cat(c.category)}<h3>${esc(c.title)}</h3></header>
-      ${sure && when.length ? `<div class="when">${when.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>` : ''}
-      <ul>${c.people.map(p => `<li><div><b>${p.whole ? 'العائلة كاملة' : esc(p.name)}</b>${[p.size && 'المقاس: ' + p.size, p.qty > 1 && 'العدد: ' + p.qty].filter(Boolean).length ? `<small>${esc([p.size && 'المقاس: ' + p.size, p.qty > 1 && 'العدد: ' + p.qty].filter(Boolean).join('، '))}</small>` : ''}</div>
-      ${p.state === 'confirmed' ? `<span class="st ok">${svg('check')}استلام مؤكد</span>` : `<span class="st nm">${svg('clock')}مرشح${batch(p) ? '، ' + batch(p) : ''}</span>`}</li>`).join('')}</ul>
+    const nom = c.people.filter(p => p.state === 'nominated').length, sure = c.people.length - nom;
+    const when = [c.date && [nom && sure ? 'موعد استلام المؤكدين' : 'موعد الاستلام', day(c.date)], c.time && ['الساعة', clock(c.time)], c.place && ['المكان', c.place]].filter(Boolean);
+    return `<article class="camp"><header>${cat(c.category)}<div><h3>${esc(c.title)}</h3><p class="cnt">${sure ? `<span class="ok">${sure} مؤكد</span>` : ''}${nom ? `<span class="nm">${nom} مرشح</span>` : ''}</p></div></header>
+      ${sure && when.length ? `${c.date && left(c.date) ? `<p class="left">${svg('clock')}${left(c.date)}</p>` : ''}<div class="when">${when.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>` : ''}
+      <ul>${c.people.map(person).join('')}</ul>
       ${nom ? `<p class="why"><b>ما معنى مرشح؟</b>${esc(c.nomineeNote || 'اسمه ضمن المرشحين للدفعة القادمة، وسيُعلن موعد استلامه لاحقاً.')}</p>` : ''}
-      ${c.note ? `<p class="why note">${esc(c.note)}</p>` : ''}</article>`;
+      ${c.note ? `<p class="why note"><b>تعليمات</b>${esc(c.note)}</p>` : ''}</article>`;
   }
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
     const id = latin(input.value); input.value = id;
     if (id.length !== 9) { hint.textContent = id.length ? `رقم الهوية 9 أرقام، والمكتوب ${id.length}.` : 'اكتبوا رقم هوية رب الأسرة أولاً.'; hint.classList.add('bad'); input.focus(); return; }
-    hint.textContent = hintText; hint.classList.remove('bad'); go.disabled = true; result.innerHTML = '<div class="wait" role="status" aria-label="جارٍ البحث"></div>';
+    hint.textContent = hintText; hint.classList.remove('bad'); go.disabled = true; result.innerHTML = '<div class="wait" role="status"><span></span>جارٍ البحث في الكشوف المعتمدة…</div>';
     try {
       const { items } = await call('/aid/lookup', { id });
       if (only) items.sort((a, b) => (b.code === only) - (a.code === only));
-      const n = items.reduce((s, c) => s + c.people.length, 0);
-      result.innerHTML = items.length ? `<p class="found"><b>${items.length === 1 && n === 1 ? 'وجدنا اسماً واحداً لعائلتكم' : n === 2 ? 'وجدنا اسمين لعائلتكم' : `وجدنا ${n} ${n <= 10 ? 'أسماء' : 'اسماً'} لعائلتكم`}</b></p>${items.map(camp).join('')}` : msg('لا يوجد اسم على هذا الرقم في الكشوف الحالية', 'تأكدوا أن الرقم هو هوية رب الأسرة المسجّل في المخيم. وقد تُضاف كشوف جديدة لاحقاً.');
+      const all = items.flatMap(c => c.people), sure = all.filter(p => p.state === 'confirmed').length;
+      result.innerHTML = items.length ? `<div class="sumup"><span class="tick">${svg('check')}</span><div><b>لعائلتكم ${names(all.length)}${items.length > 1 ? ` في ${items.length === 2 ? 'كشفين' : items.length + ' كشوف'}` : ''}</b><span>${sure ? `${sure} استلام مؤكد` : ''}${sure && all.length > sure ? '، و' : ''}${all.length > sure ? `${all.length - sure} مرشح لدفعة لاحقة` : ''}</span></div></div>${items.map(camp).join('')}<button type="button" class="again" data-again>استعلام عن عائلة أخرى</button>` : msg('لا يوجد اسم على هذا الرقم في الكشوف الحالية', 'تأكدوا أن الرقم هو هوية رب الأسرة المسجّل في المخيم. وقد تُضاف كشوف جديدة لاحقاً.');
       result.focus({ preventScroll: true }); result.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); input.blur();
     } catch (x) { result.innerHTML = msg(x.known ? esc(x.message) : 'تعذّر الاتصال', x.known ? '' : 'تأكدوا من الإنترنت ثم أعيدوا المحاولة.', true); }
     go.disabled = false;
   });
-  input.addEventListener('input', () => { const v = latin(input.value); if (v !== input.value) input.value = v; if (hint.classList.contains('bad')) { hint.textContent = hintText; hint.classList.remove('bad'); } });
+  const dots = () => [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < input.value.length));
+  result.addEventListener('click', e => { if (!e.target.closest('[data-again]')) return; result.innerHTML = ''; input.value = ''; dots(); scrollTo({ top: 0, behavior: 'smooth' }); input.focus({ preventScroll: true }); });
+  input.addEventListener('input', () => { const v = latin(input.value); if (v !== input.value) input.value = v; if (hint.classList.contains('bad')) { hint.textContent = hintText; hint.classList.remove('bad'); } dots(); });
   call('/aid/campaigns').then(({ items }) => {
     if (!items.length) return;
     if (only) items.sort((a, b) => (b.code === only) - (a.code === only));

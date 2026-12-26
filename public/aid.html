@@ -22,12 +22,13 @@
     <h1>هل لعائلتكم اسم في كشف المساعدة؟</h1>
     <label for="id">رقم هوية رب الأسرة</label>
     <div class="line"><input id="id" name="aid-q" type="text" inputmode="numeric" maxlength="14" dir="ltr" placeholder="9 أرقام" aria-describedby="hint" autocomplete="off"><button id="go" type="submit">استعلام</button></div>
+    <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <p id="hint" class="hint">الاستعلام يكون بهوية رب الأسرة نفسه، وليس بهوية الطفل.</p>
   </form>
   <section id="result" aria-live="polite" tabindex="-1"></section>
   <section id="open" hidden><h2>كشوف متاحة للاستعلام</h2><ul id="list"></ul></section>
 </main>
-<footer class="in">تظهر الأسماء الأولى فقط حفاظاً على خصوصية العائلات.</footer>
+<footer class="in">لا تظهر أرقام الهويات أو الجوالات في النتيجة، ولا يُحفظ الرقم على هذا الجهاز.</footer>
 <script src="/scripts/aid-public.js?v=1" defer></script>
 </body>
 </html>

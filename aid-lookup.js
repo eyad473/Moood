@@ -4,7 +4,7 @@
  *   visible=0 يخفيها عن رابط الأهالي كلياً مع بقائها في النظام.
  * - aid_beneficiaries: المستفيدون. state: confirmed استلام مؤكد | nominated مرشح لدفعة لاحقة.
  * لا يظهر للأهالي شيء قبل الاعتماد، والاعتماد مرفوض ما دام في الكشف اسم يحتاج مراجعة.
- * الصفحة العامة تعيد الاسم الأول فقط: لا هويات ولا جوالات ولا اسم العائلة. */
+ * الصفحة العامة تعيد اسم المستفيد كاملاً (بقرار إدارة المخيم) وحالته فقط: لا هويات ولا جوالات. */
 const MAX_ROWS = 6000;
 const CHUNK = 500;
 export const AID_CATEGORIES = { winter_clothes: 'كسوة شتوية', summer_clothes: 'كسوة صيفية', eid_clothes: 'كسوة العيد', clothes: 'كسوة', shoes: 'أحذية', blankets: 'بطانيات وفرشات', hygiene: 'طرد نظافة', dignity: 'حقيبة كرامة', diapers: 'حفاضات أطفال', baby_milk: 'حليب ومكملات أطفال', flour: 'طحين', bread: 'خبز', vegetables: 'خضار وفواكه', meat: 'لحوم وأضاحي', meals: 'وجبات ساخنة', food: 'طرد غذائي', cash: 'مساعدة نقدية', shelter: 'خيام وشوادر', water: 'مياه وخزانات', kitchen: 'أدوات مطبخ', school: 'حقيبة مدرسية', toys: 'هدايا وألعاب أطفال', orphans: 'كفالة أيتام', medical: 'مساعدة طبية', solar: 'إنارة وطاقة شمسية', gas: 'غاز طهي', other: 'مساعدة أخرى' };
@@ -179,14 +179,14 @@ export async function aidAdmin(request, env, h) {
 }
 
 /* ---------- صفحة الأهالي ---------- */
-const WINDOW = 10 * 60 * 1000, MAX_MISS = 60, MAX_ALL = 300;
+const WINDOW = 10 * 60 * 1000, MAX_MISS = 40, MAX_ALL = 300;
 /* العدّ على الأرقام غير المسجلة في المخيم فقط (علامة التخمين)، فلا يُحظر أهالي يستعملون شبكة واحدة. */
 const recent = new Map();
 async function ipKey(request, hashText) { return (await hashText('aid|' + (request.headers.get('cf-connecting-ip') || 'local') + '|' + Math.floor(Date.now() / WINDOW))).slice(0, 32); }
 const publicCampaign = r => ({ code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, ended: r.status === 'disabled' });
 
 export async function aidPublic(request, env, h) {
-  const { json, now, hashText, firstName, isFamily } = h;
+  const { json, now, hashText, isFamily } = h;
   await ensure(env);
   const open = `SELECT * FROM aid_campaigns WHERE visible=1 AND status IN ('approved','disabled') ORDER BY status, CASE WHEN dist_date='' THEN '9999' ELSE dist_date END LIMIT 40`;
   if (request.method === 'GET') return json({ ok: true, items: ((await env.DB.prepare(open).all()).results || []).map(publicCampaign) });
@@ -202,7 +202,7 @@ export async function aidPublic(request, env, h) {
   const rate = await env.DB.prepare(`SELECT n FROM aid_lookup_rate WHERE k=?`).bind(k).first();
   if (Number(rate?.n || 0) >= MAX_MISS) return busy();
 
-  const found = (await env.DB.prepare(`SELECT c.*,b.name AS p_name,b.whole AS p_whole,b.state AS p_state,b.batch AS p_batch,b.size AS p_size,b.qty AS p_qty
+  const found = (await env.DB.prepare(`SELECT c.*,b.name AS p_name,b.head_name AS p_head,b.whole AS p_whole,b.state AS p_state,b.batch AS p_batch,b.size AS p_size,b.qty AS p_qty
     FROM aid_beneficiaries b JOIN aid_campaigns c ON c.id=b.campaign_id
     WHERE b.family_id=? AND b.excluded=0 AND c.visible=1 AND c.status='approved'
     ORDER BY CASE WHEN c.dist_date='' THEN '9999' ELSE c.dist_date END, c.id, b.state, b.n LIMIT 300`).bind(id).all()).results || [];
@@ -212,13 +212,8 @@ export async function aidPublic(request, env, h) {
   const by = new Map();
   for (const r of found) {
     if (!by.has(r.code)) by.set(r.code, { ...publicCampaign(r), people: [] });
-    by.get(r.code).people.push({ full: r.p_name, whole: Number(r.p_whole) === 1, state: r.p_state, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
+    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, state: r.p_state, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
   }
   const items = [...by.values()];
-  for (const c of items) {
-    // الاسم الأول فقط، وإن تكرر داخل العائلة يُضاف الاسم الثاني للتفريق
-    const seen = {}; for (const p of c.people) { p.name = p.whole ? '' : firstName(p.full); seen[p.name] = (seen[p.name] || 0) + 1; }
-    for (const p of c.people) { if (!p.whole && seen[p.name] > 1) p.name = p.full.split(/\s+/).slice(0, p.name.split(' ').length + 1).join(' '); delete p.full; }
-  }
   return json({ ok: true, items });
 }

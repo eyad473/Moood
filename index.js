@@ -3584,7 +3584,7 @@ const mooodWorker = {
       if (url.pathname === "/admin/area-delegates" && ["GET","POST"].includes(request.method)) return await areaDelegates(request, env, { json, cleanString, now, requirePrimaryDevice });
       if (url.pathname === "/admin/camp-assets" && ["GET","POST"].includes(request.method)) return await campAssets(request, env, { json, now, requirePrimaryDevice });
       if (url.pathname === "/admin/aid-lookup" && ["GET","POST"].includes(request.method)) return await aidAdmin(request, env, { json, now, requirePrimaryDevice, displaySession, logDisplayActivity });
-      if ((url.pathname === "/aid/campaigns" && request.method === "GET") || (url.pathname === "/aid/lookup" && request.method === "POST")) return await aidPublic(request, env, { json, now, hashText, firstName: supportFirstName, isFamily: registeredFamily });
+      if ((url.pathname === "/aid/campaigns" && request.method === "GET") || (url.pathname === "/aid/lookup" && request.method === "POST")) return await aidPublic(request, env, { json, now, hashText, isFamily: registeredFamily });
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "POST") return await saveAnnouncement(request, env);
