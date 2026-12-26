@@ -200,6 +200,7 @@ export async function render(root, api, ctx) {
   const cnt = f => work.rows.filter(f).length;
   const FILTERS = [['', 'الكل', x => !x.excluded], ['fix', 'يحتاج مراجعة', x => x.status === 'error' || x.status === 'review'], ['c', 'استلام مؤكد', x => !x.excluded && x.state === 'confirmed'], ['n', 'مرشحون', x => !x.excluded && x.state === 'nominated'], ['out', 'مستبعد', x => x.excluded]];
   function shown() { const f = FILTERS.find(x => x[0] === work.filter)[2], q = nameKey(work.q), d = idDigits(work.q); return work.rows.filter(x => f(x) && (!work.q.trim() || d && (x.family.includes(d) || x.person?.includes(d)) || q && nameKey(x.name + ' ' + x.headName).includes(q))); }
+  const odd = t => t && (t < '06:00' || t >= '18:00') ? `${clock(t)}؟ تأكد من صباحاً أو مساءً` : '';
   const lock = () => ro() ? 'disabled' : '';
   function drawEditor() {
     const w = work, c = w.camp, bad = cnt(x => x.status === 'error' || x.status === 'review'), sure = w.meta;
@@ -211,7 +212,7 @@ export async function render(root, api, ctx) {
       ${f('title', 'العنوان الذي يراه الأهالي', 'maxlength="140"', w.aiHint ? 'اقتراح الذكاء الاصطناعي، راجعه' : '')}
       <label class="al-f"><span>التصنيف${!w.id && !w.aiHint && (!sure.category || !sure.categorySure) ? '<em>غير واضح في الكشف، تأكد منه</em>' : ''}</span><select class="al-in" data-c="category" ${lock()}>${CATEGORIES.map(k => `<option value="${k.key}" ${k.key === c.category ? 'selected' : ''}>${k.key === 'other' ? 'مساعدة أخرى' : k.label}</option>`).join('')}</select></label>
       ${f('donor', 'الجهة المقدّمة', 'maxlength="100"', !w.id && !w.aiHint && !sure.donorSure ? (sure.donor ? 'تأكد منها' : 'غير مكتوبة في الكشف') : '')}
-      ${f('date', 'تاريخ التوزيع', 'type="date"', !w.id && sure.date && sure.dateOld && c.date === sure.date ? 'التاريخ المكتوب مضى' : '')}${f('time', 'الساعة', 'type="time"')}${f('place', 'مكان الاستلام', 'maxlength="120"')}
+      ${f('date', 'تاريخ التوزيع', 'type="date"', !w.id && sure.date && sure.dateOld && c.date === sure.date ? 'التاريخ المكتوب مضى' : '')}${f('time', 'الساعة', 'type="time"', '<i data-odd>' + odd(c.time) + '</i>')}${f('place', 'مكان الاستلام', 'maxlength="120"')}
       ${f('note', 'تعليمات للأهالي (اختياري)', 'maxlength="400" placeholder="مثال: إحضار الهوية الأصلية"')}${f('nomineeNote', 'التوضيح الذي يظهر للمرشح', 'maxlength="300"')}
     </div></section>
     ${w.tables && !ro() ? `<details class="al-box"><summary>${ic('sheet')}كيف قرأت أعمدة الكشف<small>إذا في عمود غلط غيّره وبعيد التحليل</small></summary>${w.tables.map((t, i) => t.roles.length ? `<div class="al-cols"><b>${esc(t.sheet)}</b>${t.roles.map((r, k) => t.header[k] || r ? `<label><span>${esc(t.header[k] || 'عمود ' + (k + 1))}</span><select class="al-in" data-role="${i}:${k}">${Object.entries(ROLE_LABEL).map(([v, l]) => `<option value="${v}" ${v === (r === 'size2' ? 'size' : r) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '').join('')}</div>` : `<p class="al-muted">الورقة «${esc(t.sheet)}»: لا يوجد فيها أسماء.</p>`).join('')}</details>` : ''}
@@ -250,7 +251,7 @@ export async function render(root, api, ctx) {
   async function save(approve) {
     const w = work, bad = cnt(x => x.status === 'error' || x.status === 'review');
     if (w.camp.title.trim().length < 3) { say('اكتب عنوان المساعدة'); host.querySelector('[data-c="title"]')?.focus(); return; }
-    if (approve && !(await ask('اعتماد ونشر الكشف', `<b>${esc(w.camp.title)}</b><br>${w.camp.date ? esc(dayName(w.camp.date)) : 'بدون موعد محدد'}<br>${fmt(cnt(FILTERS[2][2]))} استلام مؤكد، ${fmt(cnt(FILTERS[3][2]))} مرشح.<br>سيظهر فوراً في رابط الأهالي.`, 'اعتماد ونشر', 'go'))) return;
+    if (approve && !(await ask('اعتماد ونشر الكشف', `<b>${esc(w.camp.title)}</b><br>${w.camp.date ? esc(dayName(w.camp.date)) : 'بدون موعد محدد'}${w.camp.time ? `، الساعة <b>${clock(w.camp.time)}</b>` : ''}<br>${fmt(cnt(FILTERS[2][2]))} استلام مؤكد، ${fmt(cnt(FILTERS[3][2]))} مرشح.<br>سيظهر فوراً في رابط الأهالي.`, 'اعتماد ونشر', 'go'))) return;
     if (w.id && w.item.status !== 'draft' && bad) return say('راجع الأسماء المعلّمة أولاً؛ الكشف معتمد وظاهر');
     const btns = host.querySelectorAll('.al-foot button'); btns.forEach(b => b.disabled = true);
     const dirty = !w.id || JSON.stringify(w.camp) !== w.campBase || changed().length;
@@ -336,7 +337,7 @@ export async function render(root, api, ctx) {
   host.addEventListener('input', e => {
     const t = e.target;
     if (t.dataset.q !== undefined) { work.q = t.value; work.max = 60; clearTimeout(host._t); host._t = setTimeout(() => work && host.querySelector('[data-names]') && drawNames(), 160); }
-    else if (t.dataset.c && work) { work.camp[t.dataset.c] = t.value; if (t.dataset.c === 'title') work.titleEdited = true; foot(); }
+    else if (t.dataset.c && work) { work.camp[t.dataset.c] = t.value; if (t.dataset.c === 'title') work.titleEdited = true; if (t.dataset.c === 'time') host.querySelector('[data-odd]').textContent = odd(t.value); foot(); }
   });
   host.addEventListener('change', async e => {
     const t = e.target;
