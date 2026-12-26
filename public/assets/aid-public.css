@@ -103,6 +103,5 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 @media(max-width:350px){.idc{margin-inline:8px}.idc div{padding:7px 6px}.idc dd{font-size:13px}}
 
 /* حقوق التصميم */
-.rights{display:grid;justify-items:center;margin-top:34px;text-align:center;line-height:1.6;animation:up .6s .3s var(--ease) both}
-.rights svg{width:132px;height:24px;margin-bottom:9px}.rights .ln{stroke:var(--ln);stroke-width:1.5;stroke-linecap:round}.rights .tn{fill:var(--g)}.rights .dr{fill:var(--bg)}
-.rights span{font-size:13px;color:var(--mut)}.rights strong{font-size:19px;font-weight:600;line-height:1.5}.rights small{font-size:12.5px;color:var(--mut);margin-top:2px}
+.rights{display:grid;justify-items:center;margin-top:30px;text-align:center;line-height:1.6}
+.rights span{font-size:13px;color:var(--mut)}.rights strong{font-size:17px;font-weight:600;line-height:1.5}.rights small{font-size:12.5px;color:var(--mut)}
