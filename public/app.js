@@ -6143,7 +6143,7 @@ async function renderAidLookup(){
  if(!view?.classList.contains("active")||!root)return;
  if(!root.firstElementChild){const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);}
  try{
-  const {render}=await import("./scripts/aid-lookup.js?v=2");
+  const {render}=await import("./scripts/aid-lookup.js?v=3");
   if(view.classList.contains("active"))await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true&&!syncRole?.isManager,role:currentAccountRole,owner:authSessionToken,toast,downloadXLSX});
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة الاستعلام.";}
 }

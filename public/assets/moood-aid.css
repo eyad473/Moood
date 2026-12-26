@@ -66,3 +66,12 @@ body.al-lock{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.al *,.al-sheet *{animation:none!important;transition:none!important}}
 html[data-theme="dark"] .al,html[data-theme="dark"] .al-sheet{--n:#2a6a94;--t:#4cc3c9;--ink:#e5edf6;--mut:#9db0c3;--ln:#263a50;--cd:#12212f;--sf:#0d1925;--ok:#4cc38a;--okb:#12352a;--nm:#f0c064;--nmb:#33290f;--bad:#ff8f8f;--badb:#3a1a1c}
 html[data-theme="dark"] .al-btn.go{background:#157a55;border-color:#157a55}html[data-theme="dark"] .al-btn.danger{border-color:#5b2a2c}html[data-theme="dark"] .al .al-in{color-scheme:dark}
+
+/* تسجيل الاستلام يوم التوزيع */
+.al-form.nom{grid-template-columns:repeat(2,minmax(0,1fr))}.al-form.nom .al-f:nth-child(2){grid-column:auto}.al-form .al-f.nomineeNote{grid-column:1/-1}
+.al-prog{margin:8px 0 6px;font-size:14px;color:var(--mut)}.al-prog b{font-size:20px;color:var(--ok);font-variant-numeric:tabular-nums}
+.al-meter.got{background:var(--ln);margin-bottom:12px}.al-meter.got i{transition:width .3s;border:0}
+.al-got .al-search{position:sticky;top:8px;z-index:3}.al-got .al-search input{min-height:50px;font-size:16px}
+.al-got .al-row{grid-template-columns:minmax(0,1fr) auto}.al-got .al-row-a .al-btn.go{min-height:46px;padding:6px 18px;font-size:14px}
+.al-row.done{background:color-mix(in srgb,var(--okb) 55%,var(--cd))}.al-row-t .al-gotby{display:block;color:var(--ok)}
+.al-tags .got{display:inline-flex;align-items:center;gap:4px;background:var(--okb);color:var(--ok)}.al-tags .got .al-i{width:14px;height:14px}

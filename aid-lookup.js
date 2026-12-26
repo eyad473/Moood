@@ -3,12 +3,21 @@
  * - aid_campaigns: الحملة (العنوان، التصنيف، الجهة، الموعد) وحالتها: draft مسودة | approved معتمدة | disabled منتهية/معطّلة.
  *   visible=0 يخفيها عن رابط الأهالي كلياً مع بقائها في النظام.
  * - aid_beneficiaries: المستفيدون. state: confirmed استلام مؤكد | nominated مرشح لدفعة لاحقة.
+ *   received_at: وقت تسجيل التسليم للمؤكد (0 = لم يستلم بعد).
  * لا يظهر للأهالي شيء قبل الاعتماد، والاعتماد مرفوض ما دام في الكشف اسم يحتاج مراجعة.
  * الصفحة العامة تعيد اسم المستفيد كاملاً (بقرار إدارة المخيم) وحالته فقط: لا هويات ولا جوالات. */
 const MAX_ROWS = 6000;
 const CHUNK = 500;
 export const AID_CATEGORIES = { winter_clothes: 'كسوة شتوية', summer_clothes: 'كسوة صيفية', eid_clothes: 'كسوة العيد', clothes: 'كسوة', shoes: 'أحذية', blankets: 'بطانيات وفرشات', hygiene: 'طرد نظافة', dignity: 'حقيبة كرامة', diapers: 'حفاضات أطفال', baby_milk: 'حليب ومكملات أطفال', flour: 'طحين', bread: 'خبز', vegetables: 'خضار وفواكه', meat: 'لحوم وأضاحي', meals: 'وجبات ساخنة', food: 'طرد غذائي', cash: 'مساعدة نقدية', shelter: 'خيام وشوادر', water: 'مياه وخزانات', kitchen: 'أدوات مطبخ', school: 'حقيبة مدرسية', toys: 'هدايا وألعاب أطفال', orphans: 'كفالة أيتام', medical: 'مساعدة طبية', solar: 'إنارة وطاقة شمسية', gas: 'غاز طهي', other: 'مساعدة أخرى' };
 
+/* أعمدة أُضيفت بعد أول إصدار: تسجيل الاستلام وموعد المرشحين */
+const ADDED = { aid_campaigns: { received: 'INTEGER NOT NULL DEFAULT 0', nominee_date: "TEXT NOT NULL DEFAULT ''", nominee_time: "TEXT NOT NULL DEFAULT ''" }, aid_beneficiaries: { received_at: 'INTEGER NOT NULL DEFAULT 0', received_by: "TEXT NOT NULL DEFAULT ''" } };
+async function addColumns(env) {
+  for (const [table, cols] of Object.entries(ADDED)) {
+    const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${table})`).all()).results || []).map(c => c.name));
+    for (const [c, type] of Object.entries(cols)) if (!have.has(c)) await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${c} ${type}`).run().catch(e => { if (!/duplicate column/i.test(String(e?.message || e))) throw e; });
+  }
+}
 const tasks = new WeakMap();
 function ensure(env) {
   let t = tasks.get(env.DB);
@@ -30,7 +39,7 @@ function ensure(env) {
         PRIMARY KEY (campaign_id, n)) WITHOUT ROWID`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_aid_family ON aid_beneficiaries(family_id, campaign_id) WHERE excluded=0`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS aid_lookup_rate (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID`)
-    ]).catch(e => { tasks.delete(env.DB); throw e; });
+    ]).then(() => addColumns(env)).catch(e => { tasks.delete(env.DB); throw e; });
     tasks.set(env.DB, t);
   }
   return t;
@@ -43,20 +52,23 @@ const ID_RE = /^[A-Za-z0-9-]{8,60}$/;
 const VALID_FAMILY = `length(family_id) BETWEEN 5 AND 12`;
 
 function dto(r) {
-  return { id: r.id, code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, sourceFile: r.source_file, status: r.status, visible: Number(r.visible) === 1,
+  return { id: r.id, code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, nomineeDate: r.nominee_date, nomineeTime: r.nominee_time, received: r.received, sourceFile: r.source_file, status: r.status, visible: Number(r.visible) === 1,
     confirmed: r.confirmed, nominated: r.nominated, families: r.families, pending: r.pending, createdAt: r.created_at, createdBy: r.created_by, updatedAt: r.updated_at, updatedBy: r.updated_by, approvedAt: r.approved_at, approvedBy: r.approved_by };
 }
-const rowDto = r => ({ n: r.n, family: r.family_id, person: r.person_id, name: r.name, headName: r.head_name, whole: Number(r.whole) === 1, state: r.state, batch: r.batch, size: r.size, qty: r.qty, excluded: Number(r.excluded) === 1, review: Number(r.review) === 1, issue: r.issue, inCamp: Number(r.in_camp) === 1 });
+const rowDto = r => ({ n: r.n, family: r.family_id, person: r.person_id, name: r.name, headName: r.head_name, whole: Number(r.whole) === 1, state: r.state, batch: r.batch, size: r.size, qty: r.qty, excluded: Number(r.excluded) === 1, review: Number(r.review) === 1, issue: r.issue, inCamp: Number(r.in_camp) === 1, receivedAt: r.received_at || 0, receivedBy: r.received_by || '' });
 
 async function list(env) { return ((await env.DB.prepare(`SELECT * FROM aid_campaigns ORDER BY created_at DESC LIMIT 200`).all()).results || []).map(dto); }
 const one = (env, id) => env.DB.prepare(`SELECT * FROM aid_campaigns WHERE id=?`).bind(id).first();
 
 const sameDay = d => { const t = new Date(d + 'T00:00:00Z'); return Number.isFinite(+t) && t.toISOString().slice(0, 10) === d; };
 function cleanCampaign(c) {
-  const o = { title: str(c?.title, 140), category: Object.hasOwn(AID_CATEGORIES, c?.category) ? c.category : 'other', donor: str(c?.donor, 100), date: str(c?.date, 10), time: str(c?.time, 5), place: str(c?.place, 120), note: str(c?.note, 400), nomineeNote: str(c?.nomineeNote, 300), sourceFile: str(c?.sourceFile, 140) };
+  const o = { title: str(c?.title, 140), category: Object.hasOwn(AID_CATEGORIES, c?.category) ? c.category : 'other', donor: str(c?.donor, 100), date: str(c?.date, 10), time: str(c?.time, 5), place: str(c?.place, 120), note: str(c?.note, 400), nomineeNote: str(c?.nomineeNote, 300), nomineeDate: str(c?.nomineeDate, 10), nomineeTime: str(c?.nomineeTime, 5), sourceFile: str(c?.sourceFile, 140) };
   if (o.title.length < 3) return { error: 'اكتب عنوان المساعدة' };
   if (o.date && (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || !sameDay(o.date))) return { error: 'تاريخ التوزيع غير صحيح' };
   if (o.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(o.time)) return { error: 'وقت التوزيع غير صحيح' };
+  if (o.nomineeDate && (!/^\d{4}-\d{2}-\d{2}$/.test(o.nomineeDate) || !sameDay(o.nomineeDate))) return { error: 'موعد المرشحين غير صحيح' };
+  if (o.nomineeTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(o.nomineeTime)) return { error: 'ساعة المرشحين غير صحيحة' };
+  if (!o.nomineeDate) o.nomineeTime = '';
   return { o };
 }
 function cleanRow(r) {
@@ -70,12 +82,12 @@ function rowStatements(env, id, rows) {
   const out = [];
   for (let i = 0; i < rows.length; i += CHUNK) out.push(env.DB.prepare(`INSERT INTO aid_beneficiaries(campaign_id,n,family_id,person_id,name,head_name,whole,state,batch,size,qty,excluded,review,issue,in_camp)
     SELECT ?1,${['n', 'f', 'p', 'name', 'h', 'w', 's', 'b', 'z', 'q', 'x', 'r', 'i', 'c'].map(V).join(',')} FROM json_each(?2) WHERE true
-    ON CONFLICT(campaign_id,n) DO UPDATE SET family_id=excluded.family_id,person_id=excluded.person_id,name=excluded.name,head_name=excluded.head_name,whole=excluded.whole,state=excluded.state,batch=excluded.batch,size=excluded.size,qty=excluded.qty,excluded=excluded.excluded,review=excluded.review,issue=excluded.issue,in_camp=excluded.in_camp`).bind(id, JSON.stringify(rows.slice(i, i + CHUNK))));
+    ON CONFLICT(campaign_id,n) DO UPDATE SET family_id=excluded.family_id,person_id=excluded.person_id,name=excluded.name,head_name=excluded.head_name,whole=excluded.whole,state=excluded.state,batch=excluded.batch,size=excluded.size,qty=excluded.qty,excluded=excluded.excluded,review=excluded.review,issue=excluded.issue,in_camp=excluded.in_camp,received_at=CASE WHEN excluded.excluded=1 OR excluded.state='nominated' THEN 0 ELSE received_at END`).bind(id, JSON.stringify(rows.slice(i, i + CHUNK))));
   return out;
 }
 /* العدّادات تُحسب مرة عند كل حفظ حتى لا تُقرأ كل الأسماء عند فتح القائمة. */
 function recount(env, id) {
-  return env.DB.prepare(`UPDATE aid_campaigns SET (confirmed,nominated,families,pending)=(SELECT
+  return env.DB.prepare(`UPDATE aid_campaigns SET (received,confirmed,nominated,families,pending)=(SELECT COALESCE(SUM(excluded=0 AND received_at>0),0),
       COALESCE(SUM(excluded=0 AND state='confirmed'),0),COALESCE(SUM(excluded=0 AND state='nominated'),0),COUNT(DISTINCT CASE WHEN excluded=0 AND family_id<>'' THEN family_id END),
       COALESCE(SUM(excluded=0 AND (review=1 OR NOT (${VALID_FAMILY}))),0) FROM aid_beneficiaries WHERE campaign_id=?1) WHERE id=?1`).bind(id);
 }
@@ -142,16 +154,28 @@ export async function aidAdmin(request, env, h) {
       if (cur) return done(''); // إعادة إرسال لنفس الحفظ بعد انقطاع الشبكة
       if (!rows.length) return json({ ok: false, error: 'لا يوجد أسماء في الكشف' }, 400);
       await env.DB.batch([
-        env.DB.prepare(`INSERT INTO aid_campaigns(id,code,title,category,donor,dist_date,dist_time,place,note,nominee_note,source_file,status,visible,created_at,created_by,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,'draft',1,?,?,?,?)`).bind(id, newCode(), o.title, o.category, o.donor, o.date, o.time, o.place, o.note, o.nomineeNote, o.sourceFile, t, by, t, by),
+        env.DB.prepare(`INSERT INTO aid_campaigns(id,code,title,category,donor,dist_date,dist_time,place,note,nominee_note,nominee_date,nominee_time,source_file,status,visible,created_at,created_by,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',1,?,?,?,?)`).bind(id, newCode(), o.title, o.category, o.donor, o.date, o.time, o.place, o.note, o.nomineeNote, o.nomineeDate, o.nomineeTime, o.sourceFile, t, by, t, by),
         ...rowStatements(env, id, rows), recount(env, id)]);
       return done('رفع كشف استعلام');
     }
     if (stale) return conflict();
     if (cur.status !== 'draft' && rows.some(r => !r.x && (r.r || r.f.length < 5))) return json({ ok: false, error: 'الكشف معتمد؛ لا يمكن حفظ اسم يحتاج مراجعة أو بدون عائلة' }, 400);
     await env.DB.batch([
-      env.DB.prepare(`UPDATE aid_campaigns SET title=?,category=?,donor=?,dist_date=?,dist_time=?,place=?,note=?,nominee_note=?,updated_at=?,updated_by=? WHERE id=?`).bind(o.title, o.category, o.donor, o.date, o.time, o.place, o.note, o.nomineeNote, t, by, id),
+      env.DB.prepare(`UPDATE aid_campaigns SET title=?,category=?,donor=?,dist_date=?,dist_time=?,place=?,note=?,nominee_note=?,nominee_date=?,nominee_time=?,updated_at=?,updated_by=? WHERE id=?`).bind(o.title, o.category, o.donor, o.date, o.time, o.place, o.note, o.nomineeNote, o.nomineeDate, o.nomineeTime, t, by, id),
       ...rowStatements(env, id, rows), recount(env, id)]);
     return done('تعديل كشف استعلام');
+  }
+  if (b.action === 'receive') { // يوم التوزيع: يعمل أكثر من شخص معاً، فلا يغيّر updated_at ولا يقرأ كل الكشف
+    if (cur.status === 'draft') return json({ ok: false, error: 'اعتمد الكشف أولاً' }, 400);
+    const ns = [...new Set((Array.isArray(b.ns) ? b.ns : []).map(n => int(n, 1e6)).filter(Boolean))];
+    if (!ns.length || ns.length > MAX_ROWS) return json({ ok: false, error: 'لم تُحدَّد أسماء' }, 400);
+    const on = b.received !== false, J = JSON.stringify(ns), join = `json_each(?2) j CROSS JOIN aid_beneficiaries b ON b.campaign_id=?1 AND b.n=j.value WHERE b.excluded=0 AND b.state='confirmed'`;
+    const already = on ? ((await env.DB.prepare(`SELECT b.n,b.received_at AS at,b.received_by AS by FROM ${join} AND b.received_at>0`).bind(id, J).all()).results || []) : [];
+    const cond = on ? '=0' : '>0';
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE aid_campaigns SET received=MAX(0,received${on ? '+' : '-'}(SELECT COUNT(*) FROM ${join} AND b.received_at${cond})) WHERE id=?1`).bind(id, J),
+      env.DB.prepare(`UPDATE aid_beneficiaries SET received_at=?3,received_by=?4 WHERE campaign_id=?1 AND n IN (SELECT value FROM json_each(?2)) AND excluded=0 AND state='confirmed' AND received_at${cond}`).bind(id, J, on ? t : 0, on ? by : '')]);
+    return done(on ? 'تسجيل استلام' : 'إلغاء تسجيل استلام', { at: t, by, already });
   }
   if (stale) return conflict();
   const touch = (set, ...v) => env.DB.prepare(`UPDATE aid_campaigns SET ${set},updated_at=?,updated_by=? WHERE id=?`).bind(...v, t, by, id);
@@ -168,7 +192,7 @@ export async function aidAdmin(request, env, h) {
   if (b.action === 'visible') { await touch(`visible=?`, b.visible ? 1 : 0).run(); return done(b.visible ? 'إظهار كشف للأهالي' : 'إخفاء كشف عن الأهالي'); }
   if (b.action === 'promote') { // وصلت الدفعة الثانية: المرشحون يصبحون مؤكدين
     const batch = int(b.batch, 99);
-    await env.DB.batch([env.DB.prepare(`UPDATE aid_beneficiaries SET state='confirmed' WHERE campaign_id=? AND state='nominated' AND excluded=0 AND (?=0 OR batch=?)`).bind(id, batch, batch), touch(`status=status`), recount(env, id)]);
+    await env.DB.batch([env.DB.prepare(`UPDATE aid_beneficiaries SET state='confirmed' WHERE campaign_id=? AND state='nominated' AND excluded=0 AND (?=0 OR batch=?)`).bind(id, batch, batch), !batch && cur.nominee_date ? touch(`dist_date=nominee_date,dist_time=nominee_time,nominee_date='',nominee_time=''`) : touch(`status=status`), recount(env, id)]);
     return done('تحويل المرشحين إلى استلام مؤكد');
   }
   if (b.action === 'delete') {
@@ -183,7 +207,7 @@ const WINDOW = 10 * 60 * 1000, MAX_MISS = 40, MAX_ALL = 300;
 /* العدّ على الأرقام غير المسجلة في المخيم فقط (علامة التخمين)، فلا يُحظر أهالي يستعملون شبكة واحدة. */
 const recent = new Map();
 async function ipKey(request, hashText) { return (await hashText('aid|' + (request.headers.get('cf-connecting-ip') || 'local') + '|' + Math.floor(Date.now() / WINDOW))).slice(0, 32); }
-const publicCampaign = r => ({ code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, ended: r.status === 'disabled' });
+const publicCampaign = r => ({ code: r.code, title: r.title, category: r.category, donor: r.donor, date: r.dist_date, time: r.dist_time, place: r.place, note: r.note, nomineeNote: r.nominee_note, nomineeDate: r.nominee_date, nomineeTime: r.nominee_time, ended: r.status === 'disabled' });
 
 export async function aidPublic(request, env, h) {
   const { json, now, hashText, isFamily } = h;
@@ -202,7 +226,7 @@ export async function aidPublic(request, env, h) {
   const rate = await env.DB.prepare(`SELECT n FROM aid_lookup_rate WHERE k=?`).bind(k).first();
   if (Number(rate?.n || 0) >= MAX_MISS) return busy();
 
-  const found = (await env.DB.prepare(`SELECT c.*,b.name AS p_name,b.head_name AS p_head,b.whole AS p_whole,b.state AS p_state,b.batch AS p_batch,b.size AS p_size,b.qty AS p_qty
+  const found = (await env.DB.prepare(`SELECT c.*,b.name AS p_name,b.head_name AS p_head,b.whole AS p_whole,b.state AS p_state,b.received_at AS p_rec,b.batch AS p_batch,b.size AS p_size,b.qty AS p_qty
     FROM aid_beneficiaries b JOIN aid_campaigns c ON c.id=b.campaign_id
     WHERE b.family_id=? AND b.excluded=0 AND c.visible=1 AND c.status='approved'
     ORDER BY CASE WHEN c.dist_date='' THEN '9999' ELSE c.dist_date END, c.id, b.state, b.n LIMIT 300`).bind(id).all()).results || [];
@@ -212,7 +236,7 @@ export async function aidPublic(request, env, h) {
   const by = new Map();
   for (const r of found) {
     if (!by.has(r.code)) by.set(r.code, { ...publicCampaign(r), people: [] });
-    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, state: r.p_state, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
+    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, state: r.p_state, received: r.p_state === 'confirmed' && r.p_rec > 0 ? r.p_rec : 0, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
   }
   const items = [...by.values()];
   return json({ ok: true, items });
