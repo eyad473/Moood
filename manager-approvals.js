@@ -39,6 +39,7 @@ const LABELS = [
   ["/fund/admin/void", "إلغاء دفعة من صندوق المخيم"],
   ["/admin/area-delegates", "تعديل مناديب المناطق"],
   ["/admin/camp-assets", "إجراء على صندوق الأمانات"],
+  ["/admin/aid-lookup", "إجراء على كشوف استعلام المستفيدين"],
   ["/admin/family-intake", "إجراء على طلبات تسجيل الأسر"],
   ["/admin/family-updates", "إجراء على طلبات تحديث بيانات الأسر"],
   ["/winter/admin/", "إجراء على طلبات الشتاء"],

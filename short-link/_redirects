@@ -6,4 +6,7 @@
 /register/   https://abu-oreiban-admin.eyad2000515.workers.dev/register-family  302
 /update      https://moood.eyad2000515.workers.dev/update  302
 /update/     https://moood.eyad2000515.workers.dev/update  302
+/aid         https://moood.eyad2000515.workers.dev/aid  302
+/aid/        https://moood.eyad2000515.workers.dev/aid  302
+/aid/:code   https://moood.eyad2000515.workers.dev/aid?c=:code  302
 /update/:id  https://moood.eyad2000515.workers.dev/update?id=:id  302
