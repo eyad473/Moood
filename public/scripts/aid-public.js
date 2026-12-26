@@ -15,7 +15,6 @@
   const svg = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n] || I.box}</svg>`, cat = k => `<span class="cat">${svg(CAT[k] || 'box')}</span>`;
   const day = d => new Date(d + 'T00:00:00Z').toLocaleDateString('ar-EG-u-nu-latn', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
   const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'صباحاً' : h < 16 ? 'ظهراً' : 'مساءً'}`; };
-  const relDay = d => { const f = o => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza' }).format(new Date(Date.now() + o * 864e5)); return d === f(0) ? 'اليوم، ' : d === f(1) ? 'غداً، ' : ''; };
   const ORD = ['', 'الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
   const batch = p => p.batch > 1 ? `الدفعة ${ORD[p.batch] || p.batch}` : '';
 
@@ -114,11 +113,6 @@
     if (e.target.closest('[data-again]')) { result.innerHTML = ''; input.value = ''; state('idle'); paint(); top(); input.focus({ preventScroll: true }); }
   });
   paint();
-  call('/aid/campaigns').then(({ items }) => {
-    open = items;
-    if (!items.length) return;
-    if (only) items.sort((a, b) => (b.code === only) - (a.code === only));
-    $('list').innerHTML = items.map(c => `<li class="${c.ended ? 'end' : ''}">${cat(c.category)}<div>${esc(c.title)}<small>${c.ended ? 'انتهت' : c.date ? esc(relDay(c.date) + day(c.date)) : 'الموعد يُعلن لاحقاً'}</small></div></li>`).join('');
-    $('open').hidden = false;
-  }).catch(() => {});
+  /* لا تُعرض قائمة الكشوف؛ العنوان لازم فقط لرسالة «لا يوجد مستفيد» */
+  call('/aid/campaigns').then(({ items }) => { open = items; }).catch(() => {});
 })();
