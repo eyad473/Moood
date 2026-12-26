@@ -1,6 +1,6 @@
 /* استعلام عن الأسماء التي لها مساعدة — رفع كشف Excel، تحليله، مراجعته، اعتماده، والتحكم بظهوره في رابط الأهالي.
  * التحليل والمطابقة في aid-analyze.js (على الجهاز نفسه)، والحفظ في aid-lookup.js على الخادم. */
-import { analyzeWorkbook, buildRegister, parseDelimited, statusOf, composeTitle, optionOf, nameKey, norm, idDigits, CATEGORIES, CATEGORY, ROLE_LABEL } from './aid-analyze.js?v=1';
+import { analyzeWorkbook, buildRegister, parseDelimited, statusOf, composeTitle, optionOf, nameKey, norm, idDigits, CATEGORIES, CATEGORY, ROLE_LABEL, ageText, showBirth } from './aid-analyze.js?v=2';
 const API = '/admin/aid-lookup';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -82,6 +82,14 @@ export async function render(root, api, ctx) {
   let reg = null;
   const register = () => reg ||= buildRegister(ctx.rows());
   const link = c => location.origin + '/aid' + (c ? '?c=' + c : '');
+
+  /* هوية الفرد وميلاده وعمره من السجل، وإلا من الكشف نفسه */
+  function facts(x) {
+    if (x.whole) return { id: '', birth: '', age: '' };
+    const R = register(), key = nameKey(x.name), same = x.person ? [] : (R.byFamily.get(x.family) || []).filter(p => nameKey(p.name) === key), p = x.person ? R.byPerson.get(x.person) : same.length === 1 ? same[0] : null;
+    const birth = p?.birth || x.birth || (p?.year ? String(p.year) : ''); return { id: x.person || p?.pid || '', birth, age: ageText(birth, today()) };
+  }
+  const factLine = x => { const f = facts(x); return f.id || f.birth ? `<span class="al-facts">${f.id ? `<span>الهوية <bdi>${esc(f.id)}</bdi></span>` : ''}${f.birth ? `<span>الميلاد <bdi>${esc(showBirth(f.birth))}</bdi></span>` : ''}${f.age ? `<span>العمر ${f.age}</span>` : ''}</span>` : ''; };
 
   async function load() { try { S.items = (await api(API, { method: 'GET' })).items || []; S.err = ''; } catch (e) { S.err = e.message || 'تعذّر التحميل'; } if (!work && host.isConnected) drawList(); }
   /* كل تعديل يمر من هنا؛ تعديل مدير المخيم يصبح طلباً للحساب الرئيسي. */
@@ -198,7 +206,7 @@ export async function render(root, api, ctx) {
   /* ---------- المراجعة ---------- */
   const bar = t => `<div class="al-bar"><button class="al-btn ghost" data-a="back">${ic('back')}رجوع</button><h2>${esc(t)}</h2></div>`;
   const pack = x => JSON.stringify(out(x));
-  const out = x => ({ n: x.n, family: x.family, person: x.person, name: x.name, headName: x.headName, whole: x.whole, state: x.state, batch: x.batch, size: x.size, qty: x.qty, excluded: x.excluded, review: x.status === 'review', issue: x.excluded ? x.reason : x.status === 'review' ? x.warn.join(' • ').slice(0, 300) : '', inCamp: x.inCamp });
+  const out = x => ({ n: x.n, family: x.family, person: x.person, name: x.name, headName: x.headName, whole: x.whole, state: x.state, batch: x.batch, size: x.size, qty: x.qty, excluded: x.excluded, review: x.status === 'review', birth: x.birth || '', issue: x.excluded ? x.reason : x.status === 'review' ? x.warn.join(' • ').slice(0, 300) : '', inCamp: x.inCamp });
   const cnt = f => work.rows.filter(f).length;
   const FILTERS = [['', 'الكل', x => !x.excluded], ['fix', 'يحتاج مراجعة', x => x.status === 'error' || x.status === 'review'], ['c', 'استلام مؤكد', x => !x.excluded && x.state === 'confirmed'], ['n', 'مرشحون', x => !x.excluded && x.state === 'nominated'], ['out', 'مستبعد', x => x.excluded]];
   function shown() { const f = FILTERS.find(x => x[0] === work.filter)[2], q = nameKey(work.q), d = idDigits(work.q); return work.rows.filter(x => f(x) && (!work.q.trim() || d && (x.family.includes(d) || x.person?.includes(d)) || q && nameKey(x.name + ' ' + x.headName).includes(q))); }
@@ -239,7 +247,7 @@ export async function render(root, api, ctx) {
   }
   function row(x) {
     const e = !ro(), title = x.whole ? 'كل العائلة' : x.name;
-    return `<div class="al-row ${x.status}" data-n="${x.n}"><div class="al-row-t"><b>${esc(title || 'بدون اسم')}</b><small>${x.headName && !(x.name === x.headName) ? `عائلة ${esc(x.headName)}` : ''}${x.relation && !x.whole ? ` · ${esc(x.relation)}` : ''}${x.family ? ` · <bdi>${esc(x.family)}</bdi>` : ''}${x.inCamp || !x.family ? '' : ' · خارج سجل المخيم'}</small></div>
+    return `<div class="al-row ${x.status}" data-n="${x.n}"><div class="al-row-t"><b>${esc(title || 'بدون اسم')}</b><small>${x.headName && !(x.name === x.headName) ? `عائلة ${esc(x.headName)}` : ''}${x.relation && !x.whole ? ` · ${esc(x.relation)}` : ''}${x.family ? ` · <bdi>${esc(x.family)}</bdi>` : ''}${x.inCamp || !x.family ? '' : ' · خارج سجل المخيم'}</small>${factLine(x)}</div>
       ${x.excluded ? `<div class="al-why off">${esc(x.reason || 'مستبعد')}</div>${e ? `<div class="al-row-a"><button class="al-btn" data-r="back">إرجاع للكشف</button></div>` : ''}` : `
       <div class="al-seg" role="group" aria-label="حالة الاستلام"><button data-st="confirmed" class="${x.state === 'confirmed' ? 'on' : ''}" ${lock()} aria-pressed="${x.state === 'confirmed'}">${ic('check')}استلام مؤكد</button><button data-st="nominated" class="${x.state === 'nominated' ? 'on' : ''}" ${lock()} aria-pressed="${x.state === 'nominated'}">${ic('clock')}مرشح${x.state === 'nominated' && x.batch > 1 ? ` · دفعة ${x.batch}` : ''}</button></div>
       ${x.size || x.qty > 1 || x.receivedAt ? `<div class="al-tags">${x.receivedAt && x.state === 'confirmed' ? `<span class="got">${ic('check')}استلم ${esc(when(x.receivedAt))}</span>` : ''}${x.size ? `<span>المقاس: ${esc(x.size)}</span>` : ''}${x.qty > 1 ? `<span>العدد: ${x.qty}</span>` : ''}</div>` : ''}
@@ -273,7 +281,7 @@ export async function render(root, api, ctx) {
   }
   const rowOf = el => work.rows.find(x => x.n === Number(el.closest('[data-n]').dataset.n));
   const settle = x => { x.status = statusOf(x); };
-  function assign(x, o) { x.family = o.family; x.person = o.person; x.name = o.name; x.headName = o.head; x.relation = o.relation; x.inCamp = true; x.whole = false; x.warn = []; x.reviewed = true; x.excluded = false; x.options = []; const d = work.rows.find(y => y !== x && !y.excluded && y.person && y.person === x.person); if (d) { x.excluded = true; x.reason = 'مكرر — نفس الشخص موجود في الكشف'; say('هذا الشخص موجود في الكشف؛ استبعدت التكرار'); } settle(x); }
+  function assign(x, o) { x.family = o.family; x.person = o.person; x.birth = ''; x.name = o.name; x.headName = o.head; x.relation = o.relation; x.inCamp = true; x.whole = false; x.warn = []; x.reviewed = true; x.excluded = false; x.options = []; const d = work.rows.find(y => y !== x && !y.excluded && y.person && y.person === x.person); if (d) { x.excluded = true; x.reason = 'مكرر — نفس الشخص موجود في الكشف'; say('هذا الشخص موجود في الكشف؛ استبعدت التكرار'); } settle(x); }
 
   /* تعديل اسم أو إضافة اسم: بحث في سجل المخيم، أو كتابة يدوية لمن هو خارجه */
   function editRow(x) {
@@ -293,14 +301,14 @@ export async function render(root, api, ctx) {
       if (fam.length !== 9 && !inReg) return say('رقم هوية رب الأسرة لازم يكون 9 أرقام');
       const t = x || { n: Math.max(0, ...work.rows.map(r => r.n)) + 1, warn: [], options: [], person: '', headName: '', relation: '', excluded: false, qty: 0 };
       if (pick && pick.name === name && pick.family === fam) { assign(t, pick); }
-      else if (!x || name !== x.name || fam !== x.family) { const h = register().byFamily.get(fam); t.name = name; t.whole = !name; t.family = fam; t.person = ''; t.headName = h ? (h.find(p => p.head) || h[0]).name : t.headName; t.inCamp = !!h; }
+      else if (!x || name !== x.name || fam !== x.family) { const h = register().byFamily.get(fam); t.name = name; t.whole = !name; t.family = fam; t.person = ''; t.birth = ''; t.headName = h ? (h.find(p => p.head) || h[0]).name : t.headName; t.inCamp = !!h; }
       t.warn = []; t.reviewed = true; t.options = []; t.size = g('size').value.trim(); t.batch = Math.max(0, Math.min(99, Number(g('batch').value) || 0)); t.state = g('state').value; settle(t);
       if (isNew) work.rows.push(t); closeSheet(); drawNames();
     };
     if (isNew) s.querySelector('[data-pick]').focus();
   }
   function exportRows() {
-    const m = [['#', 'الاسم', 'اسم رب الأسرة', 'هوية رب الأسرة', 'هوية الفرد', 'الحالة', 'الدفعة', 'المقاس', 'وقت الاستلام', 'ملاحظة'], ...shown().map((x, i) => [i + 1, x.whole ? 'كل العائلة' : x.name, x.headName, x.family, x.person, x.excluded ? 'مستبعد' : x.state === 'confirmed' ? 'استلام مؤكد' : 'مرشح', x.batch || '', x.size, x.receivedAt && x.state === 'confirmed' && !x.excluded ? when(x.receivedAt) : '', x.excluded ? x.reason : x.warn.length && !x.reviewed ? x.warn.join(' • ') : ''])];
+    const m = [['#', 'الاسم', 'اسم رب الأسرة', 'هوية رب الأسرة', 'هوية الفرد', 'تاريخ الميلاد', 'العمر', 'الحالة', 'الدفعة', 'المقاس', 'وقت الاستلام', 'ملاحظة'], ...shown().map((x, i) => [i + 1, x.whole ? 'كل العائلة' : x.name, x.headName, x.family, facts(x).id, showBirth(facts(x).birth), facts(x).age, x.excluded ? 'مستبعد' : x.state === 'confirmed' ? 'استلام مؤكد' : 'مرشح', x.batch || '', x.size, x.receivedAt && x.state === 'confirmed' && !x.excluded ? when(x.receivedAt) : '', x.excluded ? x.reason : x.warn.length && !x.reviewed ? x.warn.join(' • ') : ''])];
     ctx.downloadXLSX(m, work.camp.title.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx', { headerRow: 1, title: work.camp.title });
   }
 
@@ -327,7 +335,7 @@ export async function render(root, api, ctx) {
     host.querySelector('[data-prog]').innerHTML = `<p class="al-prog">استلم <b>${fmt(got)}</b> من ${fmt(w.rows.length)}</p><div class="al-meter got"><i style="width:${w.rows.length ? got / w.rows.length * 100 : 0}%"></i></div>`;
     host.querySelector('[data-got]').innerHTML = `${w.q.trim() ? '' : `<div class="al-chips">${GOT.map(([k, n, f]) => `<button class="${w.filter === k ? 'on' : ''}" data-flt="${k}">${n}<b>${fmt(w.rows.filter(f).length)}</b></button>`).join('')}</div>`}
       ${left.length > 1 && w.q.trim() ? `<div class="al-bulk"><button class="al-btn go" data-gotall>${ic('check')}تسليم كل المعروضين (${fmt(left.length)})</button></div>` : ''}
-      <div class="al-rows">${l.slice(0, w.max).map(x => `<div class="al-row${x.receivedAt ? ' done' : ''}" data-n="${x.n}"><div class="al-row-t"><b>${esc(x.whole ? 'كل العائلة' : x.name)}</b><small>${x.headName && x.name !== x.headName ? `عائلة ${esc(x.headName)} · ` : ''}<bdi>${esc(x.family)}</bdi>${x.size ? ` · المقاس ${esc(x.size)}` : ''}${x.qty > 1 ? ` · العدد ${x.qty}` : ''}</small>${x.receivedAt ? `<small class="al-gotby">استلم ${esc(when(x.receivedAt))}، سجّله ${esc(x.receivedBy)}</small>` : ''}</div>
+      <div class="al-rows">${l.slice(0, w.max).map(x => `<div class="al-row${x.receivedAt ? ' done' : ''}" data-n="${x.n}"><div class="al-row-t"><b>${esc(x.whole ? 'كل العائلة' : x.name)}</b><small>${x.headName && x.name !== x.headName ? `عائلة ${esc(x.headName)} · ` : ''}<bdi>${esc(x.family)}</bdi>${x.size ? ` · المقاس ${esc(x.size)}` : ''}${x.qty > 1 ? ` · العدد ${x.qty}` : ''}</small>${factLine(x)}${x.receivedAt ? `<small class="al-gotby">استلم ${esc(when(x.receivedAt))}، سجّله ${esc(x.receivedBy)}</small>` : ''}</div>
         <div class="al-row-a">${x.receivedAt ? '<button class="al-btn" data-got="0">تراجع</button>' : w.stage.has(x.n) ? '<button class="al-btn" data-got="s">إلغاء التحديد</button>' : `<button class="al-btn go" data-got="1">${ic('check')}تسليم</button>`}</div></div>`).join('') || `<p class="al-muted">${w.q.trim() ? 'لا يوجد استلام مؤكد بهذا الاسم أو الرقم.' : w.filter === 'left' ? 'كل المؤكدين استلموا.' : 'لم يُسجَّل أي استلام بعد.'}</p>`}</div>
       ${l.length > w.max ? `<button class="al-btn wide" data-a="more">عرض المزيد (${fmt(l.length - w.max)})</button>` : ''}`;
     const st = host.querySelector('[data-stage]'); if (st) st.innerHTML = `<b>${fmt(w.stage.size)} اسم محدد</b><div><button class="al-btn go" data-gotsend ${w.stage.size ? '' : 'disabled'}>إرسال للموافقة</button></div>`;

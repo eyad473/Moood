@@ -211,6 +211,17 @@ export function headerRole(raw) {
 const STRONG = new Set(['headId', 'personId', 'anyId', 'headName', 'personName', 'anyName']);
 export const ROLE_LABEL = { seq: 'تسلسل', headId: 'هوية رب الأسرة', personId: 'هوية الفرد / الطفل', anyId: 'رقم هوية', headName: 'اسم رب الأسرة', personName: 'اسم الفرد / الطفل', anyName: 'اسم', phone: 'جوال', birth: 'تاريخ الميلاد', age: 'العمر', gender: 'الجنس', size: 'المقاس', relation: 'صلة القرابة', batch: 'الدفعة', qty: 'العدد / الكمية', members: 'عدد الأفراد', donor: 'الجهة', kind: 'نوع المساعدة', date: 'التاريخ', address: 'العنوان', notes: 'ملاحظات', signature: 'توقيع', state: 'الحالة', '': 'غير مستخدم' };
 
+/* ---------- العمر ---------- */
+/* YYYY-MM-DD ← «8 سنوات»، ولمن هم دون الخامسة «3 سنوات و7 أشهر» */
+export function ageText(birth, today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth || '') || birth > today) return '';
+  const [y, m, d] = birth.split('-').map(Number), [Y, M, D] = today.split('-').map(Number), last = new Date(Date.UTC(Y, M, 0)).getUTCDate();
+  const n = (Y - y) * 12 + M - m - (D < Math.min(d, last) ? 1 : 0), a = Math.floor(n / 12), b = n % 12;
+  const years = a === 1 ? 'سنة' : a === 2 ? 'سنتان' : a <= 10 ? `${a} سنوات` : `${a} سنة`, months = b === 1 ? 'شهر' : b === 2 ? 'شهران' : b <= 10 ? `${b} أشهر` : `${b} شهراً`;
+  return !n ? 'أقل من شهر' : a >= 5 || !b ? years : !a ? months : `${years} و${months}`;
+}
+export const showBirth = b => /^\d{4}-/.test(b || '') ? b.split('-').reverse().join('/') : b || '';
+
 /* ---------- سجل المخيم ---------- */
 const F = { fam: 'رقم هوية الأسرة', head: 'اسم رب الأسرة', pid: 'رقم هوية الفرد', name: 'اسم الفرد', rel: 'صلة القرابة', birth: 'تاريخ الميلاد', year: 'سنة الميلاد' };
 export function buildRegister(records) {
@@ -230,6 +241,8 @@ export function buildRegister(records) {
 }
 function birthOf(v) {
   if (v instanceof Date) return text(v);
+  const t = latin(text(v)).trim(), p = t.match(/^((?:19|20)\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})(?!\d)/), q = t.match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*((?:19|20)\d{2})(?!\d)/);
+  if (p) return ymd(p[1], p[2], p[3]); if (q) return ymd(q[3], q[2], q[1]);
   const n = Number(latin(text(v)));
   if (Number.isFinite(n) && n > 20000 && n < 60000) return addDays('1899-12-30', Math.floor(n));
   return findDate(v, '2026-01-01') || '';
@@ -478,7 +491,7 @@ export function analyzeWorkbook({ fileName = '', sheets = [], register = [], tod
     let state = r.state || (meta.batch >= 2 || !multi && meta.state === 'nominated' ? 'nominated' : 'confirmed');
     const batch = r.batch || (meta.batch && !multi ? meta.batch : 0);
     if (!r.state && multi) m.warn.push('الحالة غير مكتوبة لهذا الاسم مع أنها مكتوبة لغيره؛ اعتبرته «استلام مؤكد»');
-    const row = { n: rows.length + 1, sheet: r.sheet, line: r.line, family: m.family, person: m.person, name: m.whole ? '' : m.name, raw: [r.personName || r.anyName, r.headName].filter(Boolean).join(' — '), rawId: r.personId || r.headId || r.anyId, headName: m.headName || '', relation: m.relation || '', whole: !!m.whole, size: r.size, qty: r.qty, batch, state: state === 'excluded' ? 'confirmed' : state, stateFrom: src, excluded: state === 'excluded', reason: state === 'excluded' ? (r.stateText || r.note) : '', how: m.how, inCamp: !!m.inCamp, warn: m.warn, options: m.options || [], note: r.note };
+    const row = { n: rows.length + 1, sheet: r.sheet, line: r.line, family: m.family, person: m.person, name: m.whole ? '' : m.name, raw: [r.personName || r.anyName, r.headName].filter(Boolean).join(' — '), rawId: r.personId || r.headId || r.anyId, headName: m.headName || '', relation: m.relation || '', whole: !!m.whole, size: r.size, qty: r.qty, batch, state: state === 'excluded' ? 'confirmed' : state, stateFrom: src, excluded: state === 'excluded', reason: state === 'excluded' ? (r.stateText || r.note) : '', how: m.how, inCamp: !!m.inCamp, warn: m.warn, options: m.options || [], note: r.note, birth: r.birth || '' };
     const key = row.family && (row.whole ? row.family + '|*' : row.person ? 'p' + row.person : row.family + '|' + nameKey(row.name));
     if (key && !row.excluded) {
       const first = seen.get(key);

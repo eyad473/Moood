@@ -75,3 +75,5 @@ html[data-theme="dark"] .al-btn.go{background:#157a55;border-color:#157a55}html[
 .al-got .al-row{grid-template-columns:minmax(0,1fr) auto}.al-got .al-row-a .al-btn.go{min-height:46px;padding:6px 18px;font-size:14px}
 .al-row.done{background:color-mix(in srgb,var(--okb) 55%,var(--cd))}.al-row-t .al-gotby{display:block;color:var(--ok)}
 .al-tags .got{display:inline-flex;align-items:center;gap:4px;background:var(--okb);color:var(--ok)}.al-tags .got .al-i{width:14px;height:14px}
+
+.al-facts{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:3px;font-size:12.5px;color:var(--ink)}.al-facts bdi{font-weight:600}

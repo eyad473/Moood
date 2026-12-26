@@ -28,3 +28,12 @@ test('misc parse',()=>{assert.equal(A.findTime('الساعة 2 ظهرا'),'14:00
  assert.equal(A.findDonor([{t:'كسوة شتوية مقدمة من جمعية الأيادي البيضاء لأطفال مخيم أبو عريبان'}]).name,'جمعية الأيادي البيضاء')});
 test('register id without its leading zero, notes column, repeated header rows',()=>{const z=mkid(1234567);assert.equal(z[0],'0');assert.equal(A.idDigits(Number(z)),z);
  const h=['م','اسم الطفل','هوية الطفل','ملاحظات'];const r=run([[h,[1,F[0].m[1].n,F[0].m[1].id,'يعاني من حساسية'],h,[2,F[0].m[2].n,F[0].m[2].id,'مرشح']]]);assert.deepEqual(S(r),['ok:confirmed','ok:nominated']);assert.equal(r.rows.length,2)});
+
+test('العمر يُحسب باليوم وبالعربية السليمة', async () => {
+  const { ageText, buildRegister } = await import('../public/scripts/aid-analyze.js');
+  const t = '2026-12-26', c = [['2018-12-26', '8 سنوات'], ['2018-12-27', '7 سنوات'], ['2019-12-27', '6 سنوات'], ['2023-05-10', '3 سنوات و7 أشهر'], ['2024-12-26', 'سنتان'], ['2026-12-20', 'أقل من شهر'], ['2026-10-26', 'شهران'], ['1985-03-02', '41 سنة'], ['2027-01-01', ''], ['2018', ''], ['', '']];
+  for (const [b, w] of c) assert.equal(ageText(b, t), w, b);
+  assert.equal(ageText('2026-01-31', '2026-02-28'), 'شهر');
+  const R = b => buildRegister([{ 'رقم هوية الأسرة': '400000170', 'رقم هوية الفرد': '400000170', 'اسم الفرد': 'خالد محمد', 'تاريخ الميلاد': b }]).people[0].birth;
+  assert.equal(R('2/3/1985'), '1985-03-02'); assert.equal(R('1985-03-02'), '1985-03-02');
+});
