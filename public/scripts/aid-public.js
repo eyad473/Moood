@@ -75,6 +75,34 @@
     cells.forEach((c, i) => { if (c.textContent !== (v[i] || '')) c.textContent = v[i] || ''; c.classList.toggle('on', i < v.length); c.classList.toggle('cur', i === Math.min(v.length, 8) && v.length < 9); });
     tents.forEach((t, i) => t.classList.toggle('on', i < v.length));
   }
+  /* الهوية والميلاد والعمر تصل من الخادم بعد جواب صحيح فقط */
+  function gate(r) {
+    if (r.details === 'open') return `<p class="gate done">${svg('check')}تم التحقق، ظهرت أرقام الهوية وتواريخ الميلاد</p>`;
+    if (r.details === 'unknown') return `<p class="gate off">لإظهار أرقام الهوية وتواريخ الميلاد راجعوا إدارة المخيم، سنة ميلاد رب الأسرة غير مسجّلة.</p>`;
+    if (r.details === 'blocked') return `<p class="gate off">انتهت محاولات اليوم لإظهار أرقام الهوية وتواريخ الميلاد. الأسماء والموعد ظاهرة تحت، ولتصحيح سنة الميلاد راجعوا إدارة المخيم.</p>`;
+    if (r.details !== 'locked' && r.details !== 'wrong') return '';
+    return `<form class="gate" id="gate" novalidate autocomplete="off"><label for="year"><b>ما سنة ميلاد رب الأسرة؟</b><span>لإظهار رقم الهوية وتاريخ الميلاد والعمر لكل اسم</span></label>
+      <div><input id="year" name="aid-y" type="text" inputmode="numeric" maxlength="4" dir="ltr" placeholder="0000" autocomplete="off" aria-describedby="yhint"><button type="submit">إظهار</button></div>
+      <p id="yhint" class="hint${r.details === 'wrong' ? ' bad' : ''}" role="status">${r.details === 'wrong' ? `السنة لا تطابق المسجّل عندنا. ${r.left === 1 ? 'باقي محاولة واحدة' : r.left === 2 ? 'باقي محاولتان' : `باقي ${r.left} محاولات`} اليوم.` : ''}</p></form>`;
+  }
+  let current = '';
+  function showFound(r, still) {
+    const { items } = r, all = items.flatMap(c => c.people), got = all.filter(p => p.received).length, sure = all.filter(p => p.state === 'confirmed').length - got, wait = all.length - got - sure;
+    result.classList.toggle('still', !!still);
+    result.innerHTML = `<div class="sum"><h2>لعائلتكم ${count(all.length)}</h2><p>${got === all.length ? 'تم الاستلام' : sure === all.length ? 'استلام مؤكد' : wait === all.length ? 'ضمن المرشحين لدفعة لاحقة' : [got && `${got} تم استلامه`, sure && `${sure} استلام مؤكد`, wait && `${wait} مرشح لدفعة لاحقة`].filter(Boolean).join('، ')}</p></div>${gate(r)}${items.map(camp).join('')}<button type="button" class="soft" data-again>استعلام عن عائلة أخرى</button>`; tick();
+  }
+  const sorted = items => only ? items.sort((a, b) => (b.code === only) - (a.code === only)) : items;
+  result.addEventListener('input', e => { if (e.target.id === 'year') { const v = latin(e.target.value).slice(0, 4); if (v !== e.target.value) e.target.value = v; } });
+  result.addEventListener('submit', async e => {
+    e.preventDefault(); const y = $('year'), h = $('yhint'), b = e.target.querySelector('button'), bad = t => { h.textContent = t; h.classList.add('bad'); };
+    if (b.disabled) return; if (!/^(19|20)\d{2}$/.test(y.value)) { bad('اكتبوا السنة من 4 أرقام، مثل 1985.'); return y.focus(); }
+    const id = current; b.disabled = true; b.textContent = 'لحظة…';
+    try {
+      const r = await call('/aid/lookup', { id, year: y.value }); if (id !== current || document.body.dataset.state !== 'found') return;
+      sorted(r.items); if (!r.items.length) return search();
+      showFound(r, true); if (r.details === 'wrong') $('year').focus({ preventScroll: true });
+    } catch (x) { b.disabled = false; b.textContent = 'إظهار'; bad(x.known ? x.message : 'تعذّر الاتصال، جرّبوا مرة ثانية.'); }
+  });
   let open = null, busy = false, timer = 0;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, top = () => scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
   async function search() {
@@ -83,12 +111,10 @@
     if (id.length !== 9) { hint.textContent = id.length ? `رقم الهوية 9 أرقام، والمكتوب ${id.length}.` : 'اكتبوا رقم هوية رب الأسرة أولاً.'; hint.classList.add('bad'); input.focus(); return; }
     busy = true; hint.textContent = hintText; hint.classList.remove('bad'); go.disabled = true; go.firstElementChild.textContent = 'نبحث في الكشوف…'; result.innerHTML = ''; tents.forEach(t => t.classList.remove('on')); state('search'); input.blur(); top();
     try {
-      const [{ items }] = await Promise.all([call('/aid/lookup', { id }), new Promise(r => setTimeout(r, calm ? 0 : 1100))]);
-      if (only) items.sort((a, b) => (b.code === only) - (a.code === only));
-      const all = items.flatMap(c => c.people), got = all.filter(p => p.received).length, sure = all.filter(p => p.state === 'confirmed').length - got, wait = all.length - got - sure;
+      const [r] = await Promise.all([call('/aid/lookup', { id }), new Promise(r => setTimeout(r, calm ? 0 : 1100))]), { items } = r;
+      sorted(items); current = id;
       if (items.length) {
-        state('found');
-        result.innerHTML = `<div class="sum"><h2>لعائلتكم ${count(all.length)}</h2><p>${got === all.length ? 'تم الاستلام' : sure === all.length ? 'استلام مؤكد' : wait === all.length ? 'ضمن المرشحين لدفعة لاحقة' : [got && `${got} تم استلامه`, sure && `${sure} استلام مؤكد`, wait && `${wait} مرشح لدفعة لاحقة`].filter(Boolean).join('، ')}</p></div>${items.map(camp).join('')}<button type="button" class="soft" data-again>استعلام عن عائلة أخرى</button>`; tick();
+        state('found'); showFound(r);
       } else {
         state('none');
         const live = open?.filter(c => !c.ended) || [];

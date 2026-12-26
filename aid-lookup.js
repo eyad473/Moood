@@ -5,7 +5,7 @@
  * - aid_beneficiaries: المستفيدون. state: confirmed استلام مؤكد | nominated مرشح لدفعة لاحقة.
  *   received_at: وقت تسجيل التسليم للمؤكد (0 = لم يستلم بعد).
  * لا يظهر للأهالي شيء قبل الاعتماد، والاعتماد مرفوض ما دام في الكشف اسم يحتاج مراجعة.
- * الصفحة العامة تعيد اسم المستفيد كاملاً وهويته وتاريخ ميلاده (بقرار إدارة المخيم) وحالته؛ لا جوالات ولا عناوين.
+ * الصفحة العامة تعيد اسم المستفيد كاملاً وحالته. أما هويته وتاريخ ميلاده وعمره فلا تُرسل إلا بعد جواب صحيح عن سنة ميلاد رب الأسرة؛ لا جوالات ولا عناوين.
  * الهوية والميلاد يُقرآن من سجل المخيم وقت الاستعلام، فيظهران للكشوف القديمة أيضاً ويتبعان أي تصحيح في السجل. */
 const MAX_ROWS = 6000;
 const CHUNK = 500;
@@ -213,6 +213,9 @@ export async function aidAdmin(request, env, h) {
 
 /* ---------- صفحة الأهالي ---------- */
 const WINDOW = 10 * 60 * 1000, MAX_MISS = 40, MAX_ALL = 300;
+const DAY = 24 * 60 * 60 * 1000, MAX_YEAR = 6, MAX_YEAR_IP = 30; // محاولات سنة الميلاد: للعائلة في اليوم، وللشبكة في عشر دقائق
+/* يُحسب قبل المقارنة، فلا تتجاوزه محاولات متزامنة */
+async function hit(env, k, t, span) { return Number((await env.DB.prepare(`INSERT INTO aid_lookup_rate(k,n,until) VALUES(?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN until<?3 THEN 1 ELSE n+1 END,until=CASE WHEN until<?3 THEN ?2 ELSE until END RETURNING n`).bind(k, t + span, t).first())?.n || 0); }
 /* العدّ على الأرقام غير المسجلة في المخيم فقط (علامة التخمين)، فلا يُحظر أهالي يستعملون شبكة واحدة. */
 const recent = new Map();
 async function ipKey(request, hashText) { return (await hashText('aid|' + (request.headers.get('cf-connecting-ip') || 'local') + '|' + Math.floor(Date.now() / WINDOW))).slice(0, 32); }
@@ -249,11 +252,21 @@ export async function aidPublic(request, env, h) {
     const birth = birthDate(m?.birth) || birthDate(r.p_birth) || birthDate(m?.year), age = birth ? 0 : int(digits(m?.age), 120);
     return { id: pid || digits(m?.pid).slice(0, 12), birth, age };
   };
+  /* سؤال التحقق: سنة ميلاد رب الأسرة المسجّلة */
+  const head = members.find(m => digits(m.pid) === id) || members.find(m => /^رب/.test(m.rel)), year = (birthDate(head?.birth) || birthDate(head?.year)).slice(0, 4);
+  const info = new Map(found.filter(r => Number(r.p_whole) !== 1).map(r => [r, details(r)])), any = [...info.values()].some(d => d.id || d.birth || d.age);
+  let access = !any ? 'none' : year ? 'locked' : 'unknown', left;
+  if (access === 'locked' && b.year !== undefined) {
+    const fk = 'y' + (await hashText('aid-year|' + id)).slice(0, 32), n = await hit(env, fk, t, DAY);
+    if (n > MAX_YEAR || Number((await env.DB.prepare(`SELECT n FROM aid_lookup_rate WHERE k=?`).bind('w' + k).first())?.n || 0) >= MAX_YEAR_IP) access = 'blocked';
+    else if (digits(str(b.year, 12)) === year) { access = 'open'; await env.DB.prepare(`DELETE FROM aid_lookup_rate WHERE k=?`).bind(fk).run(); }
+    else { await hit(env, 'w' + k, t, WINDOW); left = MAX_YEAR - n; access = left ? 'wrong' : 'blocked'; }
+  }
   const by = new Map();
   for (const r of found) {
     if (!by.has(r.code)) by.set(r.code, { ...publicCampaign(r), people: [] });
-    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, ...(Number(r.p_whole) === 1 ? {} : details(r)), state: r.p_state, received: r.p_state === 'confirmed' && r.p_rec > 0 ? r.p_rec : 0, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
+    by.get(r.code).people.push({ name: Number(r.p_whole) === 1 ? r.p_head : r.p_name, whole: Number(r.p_whole) === 1, ...(access === 'open' && info.get(r) || {}), state: r.p_state, received: r.p_state === 'confirmed' && r.p_rec > 0 ? r.p_rec : 0, batch: r.p_batch, size: r.p_size, qty: r.p_qty });
   }
   const items = [...by.values()];
-  return json({ ok: true, items });
+  return json({ ok: true, items, details: access, left });
 }

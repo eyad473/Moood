@@ -1550,7 +1550,7 @@ async function supportRowsForFamily(env, familyId) {
 async function registeredFamily(env, id) {
   await ensureFundFamilyIndex(env);
   const f=k=>`TRIM(CAST(COALESCE(json_extract(data_json, '$."${k}"'),'') AS TEXT))`;
-  return (await env.DB.prepare(`SELECT ${f('رقم هوية الفرد')} AS pid,${f('اسم الفرد')} AS name,${f('تاريخ الميلاد')} AS birth,${f('سنة الميلاد')} AS year,${f('العمر التقريبي')} AS age FROM sync_records
+  return (await env.DB.prepare(`SELECT ${f('رقم هوية الفرد')} AS pid,${f('اسم الفرد')} AS name,${f('تاريخ الميلاد')} AS birth,${f('سنة الميلاد')} AS year,${f('العمر التقريبي')} AS age,${f('صلة القرابة')} AS rel FROM sync_records
     WHERE deleted=0 AND json_valid(data_json) AND record_id LIKE 'r-%'
       AND TRIM(CAST(json_extract(data_json, '$."رقم هوية الأسرة"') AS TEXT))=? LIMIT 80`).bind(id).all()).results || [];
 }

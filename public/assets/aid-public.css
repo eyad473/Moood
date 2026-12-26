@@ -105,3 +105,12 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 .idc div{flex:1 1 auto;min-width:0;padding:8px 10px;text-align:center}.idc div+div{border-inline-start:1px solid var(--ln)}
 .idc dt{font-size:12px;line-height:1.5;color:var(--mut)}.idc dd{margin:0;font-size:14.5px;font-weight:600;line-height:1.6;font-variant-numeric:tabular-nums}.idc bdi{white-space:nowrap}
 @media(max-width:350px){.idc{margin-inline:8px}.idc div{padding:7px 6px}.idc dd{font-size:13px}}
+
+/* سؤال التحقق قبل إظهار الهوية والميلاد */
+.gate{margin:12px 0 0;padding:15px 16px;border-radius:20px;background:var(--cd);border:1px solid var(--ln);animation:up .5s .35s var(--ease) both}
+.gate label b{display:block;font-size:16.5px;line-height:1.6}.gate label span{display:block;font-size:13.5px;color:var(--mut)}
+.gate>div{display:flex;gap:9px;margin-top:11px}.gate input{flex:1;min-width:0;height:52px;border-radius:14px;border:1.5px solid var(--ln);background:var(--bg);color:var(--ink);text-align:center;font:600 22px IBM,Tahoma,sans-serif;letter-spacing:2px;font-variant-numeric:tabular-nums;outline:0}.gate input::placeholder{color:color-mix(in srgb,var(--mut) 40%,transparent)}
+.gate input:focus{border-color:var(--t);box-shadow:0 0 0 3px color-mix(in srgb,var(--t) 24%,transparent)}.gate button{min-height:52px;background:#0f6e75;color:#fff}.gate button:disabled{opacity:.7}
+.gate .hint{margin-top:8px}.gate .hint:empty{display:none}
+.gate.off{font-size:14px;color:var(--mut)}.gate.done{display:flex;align-items:center;gap:9px;padding:11px 15px;font-size:14.5px;font-weight:600;color:var(--ok);background:var(--okb);border-color:transparent}.gate.done .ic{width:20px;height:20px;stroke-width:2.4}
+.still .sum,.still .camp,.still .person,.still .gate,.still .mark path{animation:none}.still .idc,.still .gate.done{animation:up .5s var(--ease) both}
