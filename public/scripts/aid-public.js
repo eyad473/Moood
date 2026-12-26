@@ -76,7 +76,7 @@
       } else {
         state('none');
         const live = open?.filter(c => !c.ended) || [];
-        result.innerHTML = `<div class="none"><span class="x">${svg('x')}</span><h2>لا يوجد أي مستفيد لديكم من ${live.length === 1 ? `حملة «${esc(live[0].title)}»` : live.length > 1 ? 'الحملات الحالية' : 'الحملة'}</h2><p>الرقم الذي كتبتموه: <bdi dir="ltr">${id.replace(/(\d{3})(?=\d)/g, '$1 ')}</bdi></p><button type="button" class="soft" data-again>كتابة رقم آخر</button></div>`;
+        result.innerHTML = `<div class="none"><span class="x">${svg('x')}</span><h2>لا يوجد أي مستفيد لديكم من ${live.length === 1 ? `حملة «${esc(live[0].title)}»` : live.length > 1 ? 'الحملات الحالية' : 'الحملة'}</h2><p>الرقم الذي كتبتموه: <bdi dir="ltr">${id}</bdi></p><button type="button" class="soft" data-again>كتابة رقم آخر</button></div>`;
       }
       result.focus({ preventScroll: true });
     } catch (x) { state('idle'); paint(); result.innerHTML = `<div class="err"><b>${x.known ? esc(x.message) : 'تعذّر الاتصال'}</b>${x.known ? '' : '<p>تأكدوا من الإنترنت ثم اضغطوا استعلام مرة ثانية.</p>'}</div>`; }

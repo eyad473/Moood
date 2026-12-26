@@ -41,19 +41,20 @@ main{position:relative;z-index:2;padding-bottom:max(34px,env(safe-area-inset-bot
 h1{font-size:20px;line-height:1.55}
 .ask label{display:block;font-size:14.5px;color:var(--mut);margin:3px 0 14px}
 .cells{position:relative}
-.cells span{display:grid;grid-template-columns:repeat(3,1fr) 7px repeat(3,1fr) 7px repeat(3,1fr);gap:5px;direction:ltr}
-.cells i:nth-child(4){grid-column:5}.cells i:nth-child(7){grid-column:9}
-.cells i{display:grid;place-items:center;height:52px;border-radius:12px;border:1.5px solid var(--ln);background:var(--bg);font:600 23px/1 IBM,Tahoma,sans-serif;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink);transition:border-color .2s,background .2s,transform .2s}
-.cells i.on{border-color:#d3a648;background:color-mix(in srgb,#e6c36a 20%,var(--cd));animation:pop .28s var(--ease)}@keyframes pop{from{transform:scale(.72) translateY(6px)}}
+.cells span{display:flex;justify-content:center;align-items:center;height:62px;direction:ltr;border-radius:16px;border:1.5px solid var(--ln);background:var(--bg);transition:border-color .2s,background .2s,box-shadow .2s}
+.cells:focus-within span{border-color:var(--t);box-shadow:0 0 0 3px color-mix(in srgb,var(--t) 24%,transparent)}
+.cells i{position:relative;display:grid;place-items:center;width:20px;height:40px;font:600 30px/1 IBM,Tahoma,sans-serif;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
+.cells i:empty:after{content:"";width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--mut) 38%,transparent)}
+.cells i.on{animation:pop .28s var(--ease)}@keyframes pop{from{transform:scale(.6) translateY(8px);opacity:.3}}
 .cells input{position:absolute;inset:-6px 0;width:100%;height:calc(100% + 12px);border:0;padding:0;background:transparent;color:transparent;caret-color:transparent;font-size:18px;outline:0;cursor:text}.cells input::selection{background:transparent}
-.cells:focus-within i.cur{border-color:var(--t);box-shadow:0 0 0 3px color-mix(in srgb,var(--t) 28%,transparent)}.cells:focus-within i.cur:before{content:"";width:2px;height:24px;background:var(--t);animation:ca 1s steps(1) infinite}@keyframes ca{50%{opacity:0}}
+.cells:focus-within i.cur:before{content:"";position:absolute;left:0;top:5px;width:2px;height:30px;border-radius:2px;background:var(--t);animation:ca 1s steps(1) infinite}@keyframes ca{50%{opacity:0}}
 .hint{margin-top:11px;font-size:13.5px;color:var(--mut)}.hint.bad{color:var(--bad);font-weight:600}
 button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radius:15px;min-height:54px;padding:0 20px}button:focus-visible{outline:3px solid var(--g);outline-offset:2px}
 #go{position:relative;overflow:hidden;width:100%;margin-top:14px;background:#0f6e75;color:#fff;transition:transform .15s,background .2s}#go:active{transform:scale(.98)}#go:hover{background:#0c6067}
 [data-state=search] #go:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff40,transparent);animation:sh 1s linear infinite}@keyframes sh{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
 
 /* ---------- لا يوجد ---------- */
-[data-state=none] .cells i{border-color:var(--bad);background:var(--badb);color:var(--bad);animation:none}[data-state=none] .cells{animation:no .42s}@keyframes no{20%,60%{transform:translateX(7px)}40%,80%{transform:translateX(-7px)}}
+[data-state=none] .cells span{border-color:var(--bad);background:var(--badb)}[data-state=none] .cells i{color:var(--bad);animation:none}[data-state=none] .cells{animation:no .42s}@keyframes no{20%,60%{transform:translateX(7px)}40%,80%{transform:translateX(-7px)}}
 .none{margin-top:14px;padding:24px 18px 18px;border-radius:24px;text-align:center;background:var(--badb);border:1.5px solid color-mix(in srgb,var(--bad) 45%,transparent);animation:up .45s var(--ease) both}
 .none .x{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 12px;border-radius:50%;background:var(--bad);color:var(--cd)}.none .x path{stroke-width:2.6;stroke-dasharray:20;animation:dr .4s .25s both}.none .x path+path{animation-delay:.42s}
 @keyframes dr{from{stroke-dashoffset:20}to{stroke-dashoffset:0}}
@@ -93,5 +94,5 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 #open{margin-top:26px}[data-state=found] #open{display:none}
 #open h2{font-size:15px;margin:0 4px 9px;color:var(--mut)}#list{list-style:none;margin:0;padding:0;display:grid;gap:9px}
 #list li{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--cd);border:1px solid var(--ln);border-radius:18px;font-size:15.5px;font-weight:600;line-height:1.55;animation:up .5s .1s var(--ease) both}#list small{display:block;font-weight:400;font-size:13.5px;color:var(--mut)}#list .cat{width:44px;height:44px}#list .end{opacity:.7}
-@media(max-width:350px){.cells i{height:46px;font-size:20px}.cells span{gap:3px}.sum h2{font-size:23px}}
+@media(max-width:350px){.cells i{width:18.5px;font-size:27px}.sum h2{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
