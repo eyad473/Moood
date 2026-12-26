@@ -78,7 +78,7 @@ export async function render(root, api, ctx) {
   const say = m => ctx.toast(m), ro = () => ctx.readOnly(), manager = () => ctx.role() === 'manager';
   if (work && work.owner !== ctx.owner()) work = null;
   root.innerHTML = '<div class="al" dir="rtl"></div>';
-  const host = root.firstElementChild, S = { items: null, err: '' };
+  const host = root.firstElementChild, S = { items: null, err: '', lookups: 0 };
   let reg = null;
   const register = () => reg ||= buildRegister(ctx.rows());
   const link = c => location.origin + '/aid' + (c ? '?c=' + c : '');
@@ -91,7 +91,7 @@ export async function render(root, api, ctx) {
   }
   const factLine = x => { const f = facts(x); return f.id || f.birth ? `<span class="al-facts">${f.id ? `<span>الهوية <bdi>${esc(f.id)}</bdi></span>` : ''}${f.birth ? `<span>الميلاد <bdi>${esc(showBirth(f.birth))}</bdi></span>` : ''}${f.age ? `<span>العمر ${f.age}</span>` : ''}</span>` : ''; };
 
-  async function load() { try { S.items = (await api(API, { method: 'GET' })).items || []; S.err = ''; } catch (e) { S.err = e.message || 'تعذّر التحميل'; } if (!work && host.isConnected) drawList(); }
+  async function load() { try { const r = await api(API, { method: 'GET' }); S.items = r.items || []; S.lookups = r.lookups || 0; S.err = ''; } catch (e) { S.err = e.message || 'تعذّر التحميل'; } if (!work && host.isConnected) drawList(); }
   /* كل تعديل يمر من هنا؛ تعديل مدير المخيم يصبح طلباً للحساب الرئيسي. */
   async function send(body, title) {
     try { return await api(API, { method: 'POST', body: JSON.stringify({ ...body, title }) }); }
@@ -105,7 +105,7 @@ export async function render(root, api, ctx) {
     const it = S.items || [], live = it.filter(c => c.status === 'approved' && c.visible), sum = k => live.reduce((s, c) => s + c[k], 0);
     host.innerHTML = `
     <header class="al-hero"><div class="al-hero-top"><span class="al-mark">${ic('find')}</span><div><h2>استعلام عن الأسماء التي لها مساعدة</h2><p>ارفع كشف المساعدة، راجعه واعتمده، والأهالي بيستعلموا من رابطهم برقم هوية رب الأسرة.</p></div></div>
-      <div class="al-stats"><div><span>كشوف ظاهرة الآن</span><b>${fmt(live.length)}</b></div><div class="ok"><span>استلام مؤكد</span><b>${fmt(sum('confirmed'))}</b></div><div class="nom"><span>مرشحون</span><b>${fmt(sum('nominated'))}</b></div></div>
+      <div class="al-stats"><div><span>كشوف ظاهرة الآن</span><b>${fmt(live.length)}</b></div><div class="ok"><span>استلام مؤكد</span><b>${fmt(sum('confirmed'))}</b></div><div class="nom"><span>مرشحون</span><b>${fmt(sum('nominated'))}</b></div><div><span>استعلامات الأهالي</span><b>${S.items ? fmt(S.lookups) : '…'}</b></div></div>
       <div class="al-hero-acts">${ro() ? '' : `<button class="al-btn gold" data-a="new">${ic('up')}رفع كشف جديد</button>`}<button class="al-btn glass" data-a="copylink">${ic('link')}نسخ رابط الأهالي</button><a class="al-btn glass" href="${esc(link())}" target="_blank" rel="noopener">${ic('eye')}فتح صفحة الأهالي</a></div>
       ${ro() ? '<p class="al-hint">عرض فقط — الرفع والاعتماد من الحساب الرئيسي.</p>' : manager() ? '<p class="al-hint">كل إجراء منك يصل للحساب الرئيسي كطلب موافقة.</p>' : ''}
     </header>

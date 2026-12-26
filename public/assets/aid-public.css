@@ -90,10 +90,6 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 .why{padding:13px 18px;font-size:14.5px;background:var(--nmb);color:var(--nm)}.why b{display:block}.why.note{background:color-mix(in srgb,var(--t) 11%,var(--cd));color:var(--ink)}
 .err{margin-top:14px;padding:20px;border-radius:22px;text-align:center;background:var(--cd);border:1px solid var(--ln);animation:up .4s both}.err b{display:block;font-size:17px}.err p{color:var(--mut);font-size:14.5px}
 
-/* ---------- الكشوف المتاحة ---------- */
-#open{margin-top:26px}[data-state=found] #open{display:none}
-#open h2{font-size:15px;margin:0 4px 9px;color:var(--mut)}#list{list-style:none;margin:0;padding:0;display:grid;gap:9px}
-#list li{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--cd);border:1px solid var(--ln);border-radius:18px;font-size:15.5px;font-weight:600;line-height:1.55;animation:up .5s .1s var(--ease) both}#list small{display:block;font-weight:400;font-size:13.5px;color:var(--mut)}#list .cat{width:44px;height:44px}#list .end{opacity:.7}
 @media(max-width:350px){.cells i{width:18.5px;font-size:27px}.sum h2{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 
@@ -105,3 +101,8 @@ button{font:600 16.5px IBM,Tahoma,sans-serif;cursor:pointer;border:0;border-radi
 .idc div{flex:1 1 auto;min-width:0;padding:8px 10px;text-align:center}.idc div+div{border-inline-start:1px solid var(--ln)}
 .idc dt{font-size:12px;line-height:1.5;color:var(--mut)}.idc dd{margin:0;font-size:14.5px;font-weight:600;line-height:1.6;font-variant-numeric:tabular-nums}.idc bdi{white-space:nowrap}
 @media(max-width:350px){.idc{margin-inline:8px}.idc div{padding:7px 6px}.idc dd{font-size:13px}}
+
+/* حقوق التصميم */
+.rights{display:grid;justify-items:center;margin-top:34px;text-align:center;line-height:1.6;animation:up .6s .3s var(--ease) both}
+.rights svg{width:132px;height:24px;margin-bottom:9px}.rights .ln{stroke:var(--ln);stroke-width:1.5;stroke-linecap:round}.rights .tn{fill:var(--g)}.rights .dr{fill:var(--bg)}
+.rights span{font-size:13px;color:var(--mut)}.rights strong{font-size:19px;font-weight:600;line-height:1.5}.rights small{font-size:12.5px;color:var(--mut);margin-top:2px}

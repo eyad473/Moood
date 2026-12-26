@@ -39,7 +39,8 @@ function ensure(env) {
         excluded INTEGER NOT NULL DEFAULT 0, review INTEGER NOT NULL DEFAULT 0, issue TEXT NOT NULL DEFAULT '', in_camp INTEGER NOT NULL DEFAULT 1,
         PRIMARY KEY (campaign_id, n)) WITHOUT ROWID`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_aid_family ON aid_beneficiaries(family_id, campaign_id) WHERE excluded=0`),
-      env.DB.prepare(`CREATE TABLE IF NOT EXISTS aid_lookup_rate (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID`)
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS aid_lookup_rate (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS aid_stats (k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`)
     ]).then(() => addColumns(env)).catch(e => { tasks.delete(env.DB); throw e; });
     tasks.set(env.DB, t);
   }
@@ -59,6 +60,9 @@ function dto(r) {
 const rowDto = r => ({ n: r.n, family: r.family_id, person: r.person_id, name: r.name, headName: r.head_name, whole: Number(r.whole) === 1, state: r.state, batch: r.batch, size: r.size, qty: r.qty, excluded: Number(r.excluded) === 1, review: Number(r.review) === 1, issue: r.issue, inCamp: Number(r.in_camp) === 1, birth: r.birth || '', receivedAt: r.received_at || 0, receivedBy: r.received_by || '' });
 
 async function list(env) { return ((await env.DB.prepare(`SELECT * FROM aid_campaigns ORDER BY created_at DESC LIMIT 200`).all()).results || []).map(dto); }
+/* عدد استعلامات الأهالي: رقم واحد فقط، بلا هويات ولا أوقات */
+const lookupCount = async env => Number((await env.DB.prepare(`SELECT n FROM aid_stats WHERE k='lookups'`).first())?.n || 0);
+const countLookup = env => env.DB.prepare(`INSERT INTO aid_stats(k,n) VALUES('lookups',1) ON CONFLICT(k) DO UPDATE SET n=n+1`).run().catch(e => console.error('aid_count', String(e?.message || e)));
 const one = (env, id) => env.DB.prepare(`SELECT * FROM aid_campaigns WHERE id=?`).bind(id).first();
 
 const sameDay = d => { const t = new Date(d + 'T00:00:00Z'); return Number.isFinite(+t) && t.toISOString().slice(0, 10) === d; };
@@ -135,7 +139,7 @@ export async function aidAdmin(request, env, h) {
       catch (e) { console.error('aid_ai', String(e?.message || e)); return json({ ok: true, ai: null }); }
     }
     const id = url.searchParams.get('id');
-    if (!id) return json({ ok: true, items: await list(env) });
+    if (!id) return json({ ok: true, items: await list(env), lookups: await lookupCount(env) });
     const c = await one(env, str(id, 60));
     if (!c) return json({ ok: false, error: 'هذا الكشف لم يعد موجوداً' }, 404);
     const rows = ((await env.DB.prepare(`SELECT * FROM aid_beneficiaries WHERE campaign_id=? ORDER BY n`).bind(c.id).all()).results || []).map(rowDto);
@@ -239,7 +243,7 @@ export async function aidPublic(request, env, h) {
     FROM aid_beneficiaries b JOIN aid_campaigns c ON c.id=b.campaign_id
     WHERE b.family_id=? AND b.excluded=0 AND c.visible=1 AND c.status='approved'
     ORDER BY CASE WHEN c.dist_date='' THEN '9999' ELSE c.dist_date END, c.id, b.state, b.n LIMIT 300`).bind(id).all()).results || [];
-  const members = await familyMembers(env, id);
+  const [members] = await Promise.all([familyMembers(env, id), countLookup(env)]);
   if (!found.length && !members.length) {
     await env.DB.batch([env.DB.prepare(`INSERT INTO aid_lookup_rate(k,n,until) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1`).bind(k, t + WINDOW), env.DB.prepare(`DELETE FROM aid_lookup_rate WHERE until<?`).bind(t)]);
   }
