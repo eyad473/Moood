@@ -36,7 +36,7 @@ export async function render(root,api,ctx){
       if(!f.gov&&r['المحافظة الأصلية'])f.gov=String(r['المحافظة الأصلية']).trim();
       if(!f.housing&&r['نوع السكن الحالي'])f.housing=String(r['نوع السكن الحالي']).trim();
       if(!f.notes&&r['ملاحظات الأسرة'])f.notes=String(r['ملاحظات الأسرة']).trim();
-      const pid=String(r['رقم هوية الفرد']||'').trim();if(pid){f.ids.push(pid);ids.set(pid,key)}
+      const pid=String(r['رقم هوية الفرد']||'').trim();if(pid){f.ids.push(pid);if(!ids.has(pid))ids.set(pid,key)}
       if(fid)ids.set(fid,key);
       const pn=String(r['اسم الفرد']||'').trim();if(pn&&pn!==head)f.memberNames.push({name:pn,label:pn+' ('+(String(r['صلة القرابة']||'').trim()||'فرد')+')'});
     }

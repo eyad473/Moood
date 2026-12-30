@@ -111,6 +111,15 @@ function buildIndex(items){
 }
 
 const OK=88,MAYBE=68;
+/* رقمان يختلفان بخانة واحدة، أو خانة ناقصة/زائدة، أو خانتين متجاورتين مبدّلتين */
+function idTypo(a,b){
+  if(a===b||Math.abs(a.length-b.length)>1)return false;
+  if(a.length!==b.length){const s=a.length<b.length?a:b,l=s===a?b:a;for(let i=0;i<l.length;i++)if(l.slice(0,i)+l.slice(i+1)===s)return true;return false}
+  const d=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i])d.push(i);
+  return d.length===1||d.length===2&&d[1]===d[0]+1&&a[d[0]]===b[d[1]]&&a[d[1]]===b[d[0]];
+}
+/* الشخص نفسه مسجل في أكثر من ملف (زوج لأكثر من زوجة): نتيجة واحدة */
+const onePerId=list=>{const seen=new Set();return list.filter(x=>{const k=idKey(x.item.id);if(!k)return true;if(seen.has(k))return false;seen.add(k);return true})};
 function matchOne(e,ix){
   const cand=new Map();
   const put=(it,score,via)=>{const old=cand.get(it.key);if(!old||old.score<score)cand.set(it.key,{item:it,score,via})};
@@ -125,26 +134,33 @@ function matchOne(e,ix){
   if(!cand.size)for(const p of e.phones)(ix.byPhone.get(p)||[]).forEach(it=>put(it,96,'phone'));
   const q=tokens(e.name);
   if(cand.size){
-    const list=[...cand.values()];
+    let list=[...cand.values()];
     // تحقق إضافي: هل الاسم المكتوب بجانب الهوية يشبه الاسم المسجل؟
     if(q.length)list.forEach(x=>{x.nameCheck=Math.max(nameScore(q,x.item._t),...x.item._alt.map(a=>nameScore(q,a._t)))});
-    list.sort((a,b)=>b.score-a.score||(b.nameCheck||0)-(a.nameCheck||0));
-    if(list.length===1||list[0].via==='id'&&list.filter(x=>x.via==='id').length===1){
+    list.sort((a,b)=>b.score-a.score||(b.nameCheck||0)-(a.nameCheck||0));list=onePerId(list);
+    // جوال أو سطر يدل على أكثر من فرد في الأسرة: الاسم المكتوب يحسم إن كان واضحاً
+    const byName=q.length>1&&list[1]&&list[0].score===list[1].score&&list[0].nameCheck>=OK&&list[0].nameCheck-list[1].nameCheck>=15;
+    if(list.length===1||byName||list[0].via==='id'&&list.filter(x=>x.via==='id').length===1){
       const top=list[0];const warn=q.length&&top.nameCheck<MAYBE?'الاسم المكتوب لا يشبه الاسم المسجل لهذه الهوية':'';
       return {status:'ok',picks:[top],warn};
     }
     return {status:'ambiguous',picks:list.slice(0,8)};
   }
+  // هوية غير مسجلة لكنها قريبة جداً من هوية مسجلة: خطأ طباعة محتمل
+  const near=new Map();
+  for(const id of e.ids)if(id.length>=8)for(const [known,its] of ix.byId)if(idTypo(id,known))its.forEach(it=>near.set(it,known));
+  if(!q.length&&near.size)return {status:'maybe',picks:onePerId([...near.keys()].map(item=>({item,score:80,via:'typo'}))).slice(0,8)};
   if(!q.length)return {status:'none',picks:[],note:e.ids.length?'الهوية غير مسجلة':e.phones.length?'الجوال غير مسجل':''};
   for(const it of ix.items){
     let s=nameScore(q,it._t),via='name',label='';
     for(const a of it._alt){const v=nameScore(q,a._t)-4;if(v>s){s=v;via='alt';label=a.label||a.name}}
+    if(near.has(it)&&s>=45){s=Math.min(97,s+25);via='typo'}
     if(s>=MAYBE-10)cand.set(it.key,{item:it,score:s,via,label});
   }
-  const list=[...cand.values()].sort((a,b)=>b.score-a.score).slice(0,8);
+  const list=onePerId([...cand.values()].sort((a,b)=>b.score-a.score)).slice(0,8);
   if(!list.length||list[0].score<MAYBE)return {status:'none',picks:list.filter(x=>x.score>=MAYBE-10).slice(0,5),note:list.length?'أقرب الأسماء أقل من حد الثقة':''};
   const top=list[0],second=list[1];
-  if(top.score>=OK&&(!second||top.score-second.score>=6||second.score<MAYBE))return {status:'ok',picks:[top]};
+  if(top.score>=OK&&(!second||top.score-second.score>=6||second.score<MAYBE))return {status:'ok',picks:[top],warn:!e.ids.length?'':near.has(top.item)?`الهوية المكتوبة ${e.ids[0]} فيها خطأ خانة؛ المسجلة ${near.get(top.item)}`:'الهوية المكتوبة غير مسجلة؛ المطابقة بالاسم فقط'};
   if(top.score===100&&second?.score===100)return {status:'ambiguous',picks:list.filter(x=>x.score===100),note:'الاسم نفسه مسجل أكثر من مرة'};
   return {status:top.score>=OK?'ambiguous':'maybe',picks:list.filter(x=>x.score>=MAYBE-10)};
 }
@@ -170,6 +186,8 @@ const say=(m)=>typeof window.toast==='function'?window.toast(m):alert(m);
 const $=id=>document.getElementById(id);
 const rowsOf=()=>{try{return Array.isArray(data)?data:[]}catch(_){return []}};
 const S={results:[],ix:null,scope:''};
+
+window.MooodMatch.ui={esc,STATUS:()=>STATUS,VIA:()=>VIA};
 
 /* فهرس يطابق مفاتيح bulkUniverse في app.js تماماً */
 function bulkIndex(scope){
@@ -206,7 +224,7 @@ function received(item,scope){
 }
 
 const STATUS={ok:['sp-ok','مطابق'],group:['sp-ok','هوية أسرة'],ambiguous:['sp-warn','اختر الصحيح'],maybe:['sp-warn','تشابه — تأكد'],none:['sp-bad','غير موجود'],dup:['sp-mute','مكرر في النص'],got:['sp-mute','استلم سابقاً']};
-const VIA={id:'بالهوية',phone:'بالجوال',name:'بالاسم',alt:'عبر فرد',group:'هوية الأسرة'};
+const VIA={typo:'هوية قريبة',id:'بالهوية',phone:'بالجوال',name:'بالاسم',alt:'عبر فرد',group:'هوية الأسرة'};
 
 function chosenItems(r){
   if(r.status==='group')return r.picks.map(p=>p.item);

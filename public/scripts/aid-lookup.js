@@ -1,6 +1,6 @@
 /* استعلام عن الأسماء التي لها مساعدة — رفع كشف Excel، تحليله، مراجعته، اعتماده، والتحكم بظهوره في رابط الأهالي.
  * التحليل والمطابقة في aid-analyze.js (على الجهاز نفسه)، والحفظ في aid-lookup.js على الخادم. */
-import { analyzeWorkbook, buildRegister, parseDelimited, statusOf, composeTitle, optionOf, nameKey, norm, idDigits, CATEGORIES, CATEGORY, ROLE_LABEL, ageText, showBirth } from './aid-analyze.js?v=2';
+import { analyzeWorkbook, buildRegister, parseDelimited, statusOf, composeTitle, optionOf, nameKey, norm, idDigits, CATEGORIES, CATEGORY, ROLE_LABEL, ageText, showBirth } from './aid-analyze.js?v=3';
 const API = '/admin/aid-lookup';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toLocaleString('en-US');

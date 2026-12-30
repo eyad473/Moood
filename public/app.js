@@ -1105,10 +1105,26 @@ function familyDisplayCount(rows){
   const hasHead=list.some(x=>norm(x["صلة القرابة"]) === "رب الأسرة");
   return list.length + (hasHead ? 0 : 1);
 }
-function wifeRecord(r){ return familyPeople(r).find(x=>/زوجة|زوجته|زوج/.test(String(x["صلة القرابة"]||"").trim())) || null; }
+/* رب الأسرة والزوجة كما يظهران في الكشوفات. ملف الزوجة (لزوج له أكثر من زوجة) يبقى مسجلاً باسمها،
+   ويُعرض الزوج رباً للأسرة وهي الزوجة. النتيجة تُحفظ لعائلات الكشف الواحد فقط (حتى نهاية الدورة الحالية). */
+let coupleCache=null;
+function familyCouple(r){
+  if(!coupleCache||coupleCache.data!==data||coupleCache.size!==data.length){coupleCache={data,size:data.length,map:new Map()};setTimeout(()=>{coupleCache=null},0)}
+  const key=String(r["رقم هوية الأسرة"]||"").trim()||"n:"+String(r["اسم رب الأسرة"]||"").trim();
+  let c=coupleCache.map.get(key);
+  if(!c){c=MooodIdentity.couple(familyHeadRecord(r),familyPeople(r));coupleCache.map.set(key,c)}
+  return c;
+}
+function wifeRecord(r){ return familyCouple(r).wife; }
+/* صلة القرابة كما تُعرض: في ملف الزوجة، الزوج «رب الأسرة» وصاحبة الملف «زوجة». */
+function shownRelation(r,c){return c.swapped&&r===c.head?"رب الأسرة":c.swapped&&r===c.wife?"زوجة":r["صلة القرابة"]??""}
+function shownHeadName(r){const c=familyCouple(r);return (c.swapped?c.head["اسم الفرد"]:r["اسم رب الأسرة"])||r["اسم رب الأسرة"]||""}
 function reportValue(r,c){
   if(c==="عدد أفراد الأسرة") return familyCount(r);
-  if(c.startsWith("رب الأسرة — ")){ const h=familyHeadRecord(r); const m={"رب الأسرة — رقم الهوية":"رقم هوية الفرد","رب الأسرة — رقم الجوال":"رقم الجوال","رب الأسرة — رقم الجوال البديل":"رقم جوال بديل","رب الأسرة — العنوان":"العنوان","رب الأسرة — داخل/خارج المخيم":"داخل/خارج المخيم","رب الأسرة — المحافظة الأصلية":"المحافظة الأصلية","رب الأسرة — حالة المسكن الأصلي":"حالة المسكن الأصلي","رب الأسرة — نوع السكن الحالي":"نوع السكن الحالي","رب الأسرة — الحالة الاجتماعية":"الحالة الاجتماعية","رب الأسرة — تاريخ الميلاد":"تاريخ الميلاد","رب الأسرة — 年齢":"العمر التقريبي","رب الأسرة — العمر":"العمر التقريبي","رب الأسرة — الجنس":"الجنس","رب الأسرة — مرض مزمن":"مرض مزمن؟","رب الأسرة — نوع المرض":"نوع المرض","رب الأسرة — إصابة":"إصابة؟","رب الأسرة — سبب الإصابة":"سبب الإصابة","رب الأسرة — تفاصيل الإصابة":"تفاصيل الإصابة","رب الأسرة — إعاقة":"إعاقة؟","رب الأسرة — نوع الإعاقة":"نوع الإعاقة","رب الأسرة — يتيم/منفصل":"يتيم/منفصل عن ذويه؟","رب الأسرة — حامل":"حامل؟","رب الأسرة — مرضعة":"مرضعة؟","رب الأسرة — ملاحظات":"ملاحظات الفرد"}; const k=m[c]; return k==="العمر التقريبي"?(h?(ageOf(h)??h[k]??""):""):(h?.[k]??""); }
+  if(c==="اسم رب الأسرة")return shownHeadName(r);
+  if(c==="صلة القرابة")return shownRelation(r,familyCouple(r));
+  if(c==="رقم هوية الأسرة"){const f=familyCouple(r);return (f.swapped&&f.head["رقم هوية الفرد"])||r[c]||""}
+  if(c.startsWith("رب الأسرة — ")){ const h=familyCouple(r).head; const m={"رب الأسرة — رقم الهوية":"رقم هوية الفرد","رب الأسرة — رقم الجوال":"رقم الجوال","رب الأسرة — رقم الجوال البديل":"رقم جوال بديل","رب الأسرة — العنوان":"العنوان","رب الأسرة — داخل/خارج المخيم":"داخل/خارج المخيم","رب الأسرة — المحافظة الأصلية":"المحافظة الأصلية","رب الأسرة — حالة المسكن الأصلي":"حالة المسكن الأصلي","رب الأسرة — نوع السكن الحالي":"نوع السكن الحالي","رب الأسرة — الحالة الاجتماعية":"الحالة الاجتماعية","رب الأسرة — تاريخ الميلاد":"تاريخ الميلاد","رب الأسرة — 年齢":"العمر التقريبي","رب الأسرة — العمر":"العمر التقريبي","رب الأسرة — الجنس":"الجنس","رب الأسرة — مرض مزمن":"مرض مزمن؟","رب الأسرة — نوع المرض":"نوع المرض","رب الأسرة — إصابة":"إصابة؟","رب الأسرة — سبب الإصابة":"سبب الإصابة","رب الأسرة — تفاصيل الإصابة":"تفاصيل الإصابة","رب الأسرة — إعاقة":"إعاقة؟","رب الأسرة — نوع الإعاقة":"نوع الإعاقة","رب الأسرة — يتيم/منفصل":"يتيم/منفصل عن ذويه؟","رب الأسرة — حامل":"حامل؟","رب الأسرة — مرضعة":"مرضعة؟","رب الأسرة — ملاحظات":"ملاحظات الفرد"}; const k=m[c]; return k==="العمر التقريبي"?(h?(ageOf(h)??h[k]??""):""):(h?.[k]??""); }
   if(c.startsWith("الزوجة — ")){ const w=wifeRecord(r); if(!w)return ""; const m={"الزوجة — الاسم":"اسم الفرد","الزوجة — رقم الهوية":"رقم هوية الفرد","الزوجة — العمر":"العمر التقريبي","الزوجة — تاريخ الميلاد":"تاريخ الميلاد","الزوجة — الجنس":"الجنس","الزوجة — الحالة الاجتماعية":"الحالة الاجتماعية","الزوجة — مرض مزمن":"مرض مزمن؟","الزوجة — نوع المرض":"نوع المرض","الزوجة — إصابة":"إصابة؟","الزوجة — سبب الإصابة":"سبب الإصابة","الزوجة — تفاصيل الإصابة":"تفاصيل الإصابة","الزوجة — إعاقة":"إعاقة؟","الزوجة — نوع الإعاقة":"نوع الإعاقة","الزوجة — يتيم/منفصل":"يتيم/منفصل عن ذويه؟","الزوجة — حامل":"حامل؟","الزوجة — مرضعة":"مرضعة؟","الزوجة — ملاحظات":"ملاحظات الفرد"}; const k=m[c]; return k==="العمر التقريبي"?(ageOf(w)??w[k]??""):(w[k]??""); }
   return c==="العمر التقريبي"?ageDetailedDisplay(r):(r[c]??"");
 }
@@ -1120,7 +1136,7 @@ function renderPersonPicker(){
     if(!q)return true;
     return [r["اسم الفرد"],r["رقم هوية الفرد"],r["اسم رب الأسرة"],r["رقم هوية الأسرة"],r["رقم الجوال"]]
       .some(v=>String(v||"").toLowerCase().includes(q));
-  }).slice(0,120);
+  }).sort((a,b)=>selectedPeople.size?selectedPeople.has(personIdOf(b))-selectedPeople.has(personIdOf(a)):0).slice(0,120);
   box.innerHTML=rows.map(r=>{
     const id=String(r["رقم هوية الفرد"]||"")+"|"+String(r["اسم الفرد"]||"")+"|"+String(r["اسم رب الأسرة"]||"");
     const checked=selectedPeople.has(id)?"checked":"";
@@ -1432,8 +1448,9 @@ function personValue(p,key){
 }
 function familyPrintValue(row,people,key){
   // Never substitute a child or another family member for a missing head record.
-  const head=verifiedPrintHead(people,row["اسم رب الأسرة"]) || null;
-  const wife=personRole(people,["زوجة","الزوجة","زوج"]) || null;
+  const {head,wife,swapped}=MooodIdentity.couple(verifiedPrintHead(people,row["اسم رب الأسرة"]),people);
+  if(swapped&&key==="اسم رب الأسرة")return head["اسم الفرد"]||row[key]||"";
+  if(swapped&&key==="رقم هوية الأسرة")return head["رقم هوية الفرد"]||row[key]||"";
   const familyMapKeys={
     "اسم رب الأسرة":"اسم رب الأسرة","رقم هوية الأسرة":"رقم هوية الأسرة",
     "رقم الجوال":"رقم الجوال","رقم جوال بديل":"رقم جوال بديل","العنوان":"العنوان",
@@ -1482,7 +1499,7 @@ function familyPrintValue(row,people,key){
   if(key==="أعمار أفراد الأسرة")
     return people.map(p=>{const a=ageOf(p);return a!=null&&a!==""?a:p["العمر التقريبي"]}).filter(v=>v!=null&&v!=="").join(" | ");
   if(key==="صلات القرابة")
-    return people.map(p=>p["صلة القرابة"]).filter(Boolean).join(" | ");
+    return people.map(p=>shownRelation(p,{head,wife,swapped})).filter(Boolean).join(" | ");
   if(key==="الحالات الصحية للأفراد")
     return people.map(p=>{
       const x=[];
@@ -1639,6 +1656,9 @@ function qualityScan(){
           issues.push({type:"error",kind:"missing",message:`${k} مفقود: ${person}`,indexes:[idx],field:k});
       });
 
+      if(MooodIdentity.isHusband(r)&&/^(ال)?زوجة$/.test(norm(r["صلة القرابة"])))
+        issues.push({type:"warning",kind:"inconsistent",message:`صلة القرابة «زوجة» والجنس ذكر: ${person} — الصحيح «زوج»`,indexes:[idx],field:"صلة القرابة"});
+
       const birth=filled(r["تاريخ الميلاد"]), age=filled(r["العمر التقريبي"]);
       if(birth){
         const dt=new Date(r["تاريخ الميلاد"]);
@@ -1689,10 +1709,12 @@ function qualityScan(){
       issues.push({type:"warning",kind:"duplicate",message:`تنبيه: رقم هوية الأسرة ${fid} مرتبط بأكثر من رب أسرة: ${unique.join("، ")}`,indexes:unique.map(h=>rowIndex.get(fm.get(h)?.[0])).filter(x=>x>=0)});
   }
 
+  // رقم الهوية لا يتكرر إلا للزوج في ملفات زوجاته
   for(const [pid,people] of personIdPeople){
-    const unique=[...new Set(people.map(x=>x.name))];
-    if(unique.length>1)
-      issues.push({type:"warning",kind:"duplicate",message:`تنبيه: رقم هوية الفرد ${pid} مستخدم لأكثر من شخص: ${unique.join("، ")}`,indexes:people.map(x=>x.idx)});
+    if(people.length<2)continue;
+    const rows=people.map(x=>data[x.idx]);
+    if(rows.some((r,i)=>MooodIdentity.check(r,rows.filter((_,j)=>j!==i))))
+      issues.push({type:"error",kind:"duplicate",message:`رقم الهوية ${pid} مكرر في ${people.length} سجلات: ${people.map(x=>`${x.name} (أسرة ${x.head})`).join("، ")}`,indexes:people.map(x=>x.idx)});
   }
 
   // IMPORTANT: phone duplication is intentionally ignored.
@@ -1852,11 +1874,13 @@ function renderFamiliesCore(){
  const housingSelect=document.getElementById("fhousing");
  if(housingSelect){const values=[...new Set(arr.map(([,rows])=>String((rows[0]||{})["نوع السكن الحالي"]||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));const current=housingSelect.value;const signature=values.join("\u0001");if(housingSelect.dataset.signature!==signature){housingSelect.innerHTML='<option value="">جميع الأنواع</option>'+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");housingSelect.dataset.signature=signature;housingSelect.value=values.includes(current)?current:""}}
  const countEl=document.getElementById("familyResultsCount");if(countEl)countEl.textContent=`عرض ${arr.length.toLocaleString("ar-EG-u-nu-latn")} من ${families.size.toLocaleString("ar-EG-u-nu-latn")} عائلة`;
+ const wivesFiles=new Map();data.forEach(r=>{const k=MooodIdentity.id(r["رقم هوية الفرد"]);if(k)wivesFiles.set(k,(wivesFiles.get(k)||0)+1)});
  const card=([h,rows],i)=>{
   const r=rows[0]||{},key=encodeURIComponent(h),a=familyStatus(rows),cls=familyClass(a.status),missing=a.missing.slice(0,3).map(esc).join("، ");
+  const cp=familyCouple(r),husbandFiles=cp.swapped?wivesFiles.get(MooodIdentity.id(cp.head["رقم هوية الفرد"]))||1:0;
   return `<article class="familybox family-v2 ${cls}" data-family-key="${esc(h)}">
     <div class="familytitle"><span class="fam-no" title="رقم الأسرة في هذه القائمة">${(i+1).toLocaleString("ar-EG-u-nu-latn")}</span>${esc(h)} ${statusBadge(a.status)}</div>
-    <div class="family-v2-meta muted"><span>الهوية: <b dir="ltr">${esc(r["رقم هوية الأسرة"]||"—")}</b></span><span>الجوال: <b dir="ltr">${esc(r["رقم الجوال"]||"—")}</b></span><span>الأفراد: <b>${familyDisplayCount(rows)}</b></span><span>الاكتمال: <b>${a.score}%</b></span></div>
+    <div class="family-v2-meta muted"><span>الهوية: <b dir="ltr">${esc(r["رقم هوية الأسرة"]||"—")}</b></span><span>الجوال: <b dir="ltr">${esc(r["رقم الجوال"]||"—")}</b></span><span>الأفراد: <b>${familyDisplayCount(rows)}</b></span><span>الاكتمال: <b>${a.score}%</b></span>${cp.swapped?`<span>الزوج: <b>${esc(cp.head["اسم الفرد"]||"—")}</b>${husbandFiles>1?` (مسجل في ${husbandFiles} ملفات)`:""}</span>`:""}</div>
     <div class="family-v2-progress" aria-label="اكتمال البيانات ${a.score}%"><i style="width:${Math.max(0,Math.min(100,a.score))}%"></i></div>
     ${a.status!=="مكتملة"?`<div class="family-v2-missing">أبرز النواقص: ${missing||"راجع بيانات الأسرة"}</div>`:""}
     <div class="family-v2-actions no-print"><button class="btn primary" onclick="editFamily(decodeURIComponent('${key}'))">تعديل الأسرة</button>${r["رقم هوية الأسرة"]?`<button class="btn" onclick="requestFamilyUpdate(decodeURIComponent('${encodeURIComponent(String(r["رقم هوية الأسرة"]))}'))">طلب تحديث بيانات</button>`:""}<button class="btn" onclick="addMemberToFamily(decodeURIComponent('${key}'))">＋ إضافة فرد</button></div>
@@ -2009,6 +2033,7 @@ function reportConditionValue(row,field){
  if(field==="بيانات ناقصة")return familyStatus(family).status!=="مكتملة"?"نعم":"لا";
  if(field==="حالة اكتمال بيانات الأسرة")return head["حالة اكتمال بيانات الأسرة"]||familyStatus(family).status;
  if(field==="إصابة؟")return row["إصابة؟"]??row["إصابة?"];
+ if(field==="اسم رب الأسرة"||field==="رقم هوية الأسرة"||field==="صلة القرابة")return reportValue(row,field);
  if(REPORT_FAMILY_FIELDS.has(field))return head[field]??row[field];
  return row[field];
 }
@@ -2069,7 +2094,7 @@ function runCustomReport(){
    if(onlySelected && !selectedPeople.has(personIdOf(r)))return false;
    if(gender && normalizeGender(r["الجنس"])!==normalizeGender(gender))return false;
    if(special && !hasSpecial(r,special))return false;
-   if(rel && !String(r["صلة القرابة"]||"").toLowerCase().includes(rel))return false;
+   if(rel && !String(reportValue(r,"صلة القرابة")||"").toLowerCase().includes(rel))return false;
    const agePass=classifiedAgePass(r,ageRange);
    if(agePass===false)return false;
    if(agePass===true&&applyAdvancedConditions(r))return true;
@@ -2081,10 +2106,17 @@ function runCustomReport(){
  renderAgeMissingNotice(ageFilterUsed?missingAge:[]);
  const colsForScope=reportColumns();
  if(reportUsesOnlyFamilyLevelColumns(colsForScope)) classifiedRows=uniqueFamilyRows(classifiedRows);
+ else{
+  // كشف أفراد: زوج مسجل في ملفات أكثر من زوجة يظهر مرة واحدة
+  const files=new Map();data.forEach(r=>{const k=MooodIdentity.id(r["رقم هوية الفرد"]);if(k)files.set(k,(files.get(k)||0)+1)});
+  const seen=new Set();
+  classifiedRows=classifiedRows.filter(r=>{const k=MooodIdentity.id(r["رقم هوية الفرد"]);if(!k||files.get(k)<2||!(MooodIdentity.isHusband(r)||MooodIdentity.isHeadRow(r)))return true;if(seen.has(k))return false;seen.add(k);return true});
+ }
 
  const sort=document.getElementById("cr_sort").value;
  const monthsForSort=r=>ageInMonths(r)??(ageOf(r)===null?99999:ageOf(r)*12);
- classifiedRows.sort((a,b)=>sort==="name"?(a["اسم الفرد"]||"").localeCompare(b["اسم الفرد"]||"","ar"):sort==="age"?monthsForSort(a)-monthsForSort(b):(a["اسم رب الأسرة"]||"").localeCompare(b["اسم رب الأسرة"]||"","ar"));
+ const pasted=sort==="paste"&&onlySelected?window.mooodPasteOrder:null,at=r=>pasted?.get(personIdOf(r))??1e9;
+ classifiedRows.sort((a,b)=>pasted?.size?at(a)-at(b):sort==="name"?(a["اسم الفرد"]||"").localeCompare(b["اسم الفرد"]||"","ar"):sort==="age"?monthsForSort(a)-monthsForSort(b):shownHeadName(a).localeCompare(shownHeadName(b),"ar"));
  renderClassified(); toast(`تم إنشاء ${name} — ${classifiedRows.length} سجل`);
 }
 
@@ -2165,11 +2197,12 @@ function smartPersonDuplicate(candidate, ignoreIndex=-1){
   const name=smartNorm(candidate["اسم الفرد"]);
   const head=smartNorm(candidate["اسم رب الأسرة"]);
   const familyId=smartDigits(candidate["رقم هوية الأسرة"]);
+  // تكرار الهوية ممنوع إلا للزوج في ملفات زوجاته (scripts/identity-rules.js)
+  const clash=id?MooodIdentity.check(candidate,data.filter((r,i)=>i!==ignoreIndex)):null;
+  if(clash) return {kind:"id",index:data.indexOf(clash.row),row:clash.row,message:clash.message};
   for(let i=0;i<data.length;i++){
     if(i===ignoreIndex) continue;
     const r=data[i];
-    const rid=smartDigits(r["رقم هوية الفرد"]);
-    if(id && rid && id===rid) return {kind:"id",index:i,row:r};
     if(name && head && smartNorm(r["اسم الفرد"])===name && smartNorm(r["اسم رب الأسرة"])===head) return {kind:"nameFamily",index:i,row:r};
     if(!id && name && familyId && smartDigits(r["رقم هوية الأسرة"])===familyId && smartNorm(r["اسم الفرد"])===name) return {kind:"nameFamilyId",index:i,row:r};
   }
@@ -2201,6 +2234,11 @@ saveFamily=function(e){
   const newId=smartDigits(v("f_id"));
   const dup=smartFamilyDuplicate(v("f_head"),newId,old);
   if(dup){alert(`تم منع التكرار: هذه العائلة موجودة بالفعل باسم «${dup["اسم رب الأسرة"]||"—"}»${dup["رقم هوية الأسرة"]?` ورقم الهوية ${dup["رقم هوية الأسرة"]}`:""}. افتح العائلة الموجودة بدل إنشاء نسخة ثانية.`);return}
+  const oldRows=old?familyMap().get(old)||[]:[];
+  if(newId&&newId!==smartDigits(oldRows[0]?.["رقم هوية الأسرة"])){
+    const clash=MooodIdentity.check({"رقم هوية الفرد":newId,"رقم هوية الأسرة":newId,"اسم الفرد":v("f_head"),"اسم رب الأسرة":v("f_head"),"صلة القرابة":"رب الأسرة"},data.filter(r=>!oldRows.includes(r)));
+    if(clash){familyFormError("familyForm",clash.message,"f_id");return}
+  }
   _saveFamilyV5(e);syncComputedStatuses(true);renderDashboard();renderFamiliesFast();qualityIssues=qualityScan();
   savedFamilyWarning(v("f_head"));
 };
@@ -2402,7 +2440,7 @@ async function distSync(){
             const retry=[];
             for(const x of r.conflicts||[]){
               const c=batch.find(y=>y.opId===x.opId);
-              if(!c||!Number.isSafeInteger(Number(x.serverVersion)))continue;
+              if(!c||x.code==="DUPLICATE_ID"||!Number.isSafeInteger(Number(x.serverVersion)))continue;
               if(x.serverData==null){if(c.operation==='delete')accepted.add(c.opId);continue}
               const base=distShadow.find(y=>y.id===c.recordId);
               if(base&&distStableJson(base)===distStableJson(x.serverData))retry.push({...c,baseVersion:Number(x.serverVersion)});
@@ -2710,7 +2748,8 @@ function smartKeyText(v){return String(v??"").replace(/[\u0640]/g,"").replace(/[
 function smartKeyDigits(v){return smartKeyText(v).replace(/[٠-٩]/g,d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9]/g,"");}
 function smartPersonKey(r){
   const pid=smartKeyDigits(r?.["رقم هوية الفرد"]);
-  if(pid) return "ID:"+pid;
+  // زوج مسجل في ملفات أكثر من زوجة: لا يُدمج سجله في ملف مع سجله في ملف آخر
+  if(pid) return "ID:"+pid+(MooodIdentity.isHusband(r)?"|FILE:"+MooodIdentity.familyKey(r):"");
   const fid=smartKeyDigits(r?.["رقم هوية الأسرة"]);
   const name=smartKeyText(r?.["اسم الفرد"]);
   const head=smartKeyText(r?.["اسم رب الأسرة"]);
@@ -2968,7 +3007,7 @@ async function syncPush({pendingRebuilt=false}={}){
       // the copy this device last confirmed, nobody else changed it, so retry with the server version.
       for(const x of r.conflicts||[]){
         const c=batch.find(y=>y.opId===x.opId);
-        if(!c||!Number.isSafeInteger(Number(x.serverVersion)))continue;
+        if(!c||x.code==="DUPLICATE_ID"||!Number.isSafeInteger(Number(x.serverVersion)))continue;
         if(x.serverData==null){if(c.operation==="delete"){okIds.add(c.opId);healed.add(c.recordId)}continue}
         const base=syncShadow.find(y=>y.__syncId===c.recordId);
         if(base&&syncComparable(base)===syncComparable(x.serverData)){syncAdoptVersions([[c.recordId,Number(x.serverVersion)]]);c.baseVersion=Number(x.serverVersion);healed.add(c.recordId)}
@@ -3871,6 +3910,17 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
     familyFormRemember("personForm");
     document.getElementById("personModal").classList.add("show");
   };
+  /* إضافة الزوج إلى ملف زوجة أخرى: عند كتابة هويته المسجلة تُعبأ بياناته بدل إعادة إدخالها. */
+  document.addEventListener("change",e=>{
+    if(!["p_id","p_head"].includes(e.target?.id)||document.getElementById("p_index").value!=="")return;
+    const id=MooodIdentity.id(v("p_id")),rows=familyMap().get(v("p_head").trim());if(!id||!rows)return;
+    const head=rows.find(MooodIdentity.isHeadRow);if(!head||normalizeGender(norm(head["الجنس"]))==="ذكر")return;
+    const known=data.find(r=>MooodIdentity.id(r["رقم هوية الفرد"])===id&&!rows.includes(r)&&(MooodIdentity.isHusband(r)||MooodIdentity.isHeadRow(r)&&norm(r["الجنس"])==="ذكر"));
+    if(!known||(v("p_name").trim()&&!MooodIdentity.sameName(v("p_name"),known["اسم الفرد"])))return;
+    const headName=v("p_head");restorePersonFormValues(known);
+    setv("p_head",headName);setv("p_rel","زوج");setv("p_gender","ذكر");setv("p_notes","");
+    toast(`«${known["اسم الفرد"]}» مسجل في أسرة «${known["اسم رب الأسرة"]}». عُبئت بياناته كزوج في هذا الملف؛ راجعها ثم احفظ.`);
+  });
   window.fillPerson=function(r){
     patchPersonForm();
     restorePersonFormValues(r);
@@ -3885,9 +3935,12 @@ function exportStyledExcel(rows,filename="كشف_أبو_عريبان",sheetName=
     if(idx===""&&!familyMap().has(head)){formErr("اختر عائلة موجودة من قائمة الأسر قبل إضافة الفرد","p_head");return;}
     const prevRow=idx===""?null:data[+idx];const idChanged=!prevRow||String(prevRow["رقم هوية الفرد"]||"").trim()!==v("p_id").trim();const nameChanged=!prevRow||String(prevRow["اسم الفرد"]||"").trim()!==name||String(prevRow["اسم رب الأسرة"]||"").trim()!==head;
     if(idChanged&&typeof familyValidateId==="function"&&!familyValidateId(v("p_id").trim())){formErr("هوية الفرد يجب أن تتكون من 9 أرقام","p_id");return;}
-    if((idChanged||nameChanged)&&typeof smartPersonDuplicate==="function"){
-      const dup=smartPersonDuplicate({"رقم هوية الفرد":v("p_id"),"اسم الفرد":name,"اسم رب الأسرة":head,"رقم هوية الأسرة":(familyMap().get(head)?.[0]?.["رقم هوية الأسرة"]||"")},idx===""?-1:+idx);
-      if(dup){const label=dup.kind==="id"?`رقم الهوية ${dup.row["رقم هوية الفرد"]}`:"الاسم داخل نفس الأسرة";formErr(`يوجد سجل لهذا الشخص مسبقاً (${label}): ${dup.row["اسم الفرد"]||"—"} — رب الأسرة: ${dup.row["اسم رب الأسرة"]||"—"}. لن يُنشأ سجل مكرر.`,dup.kind==="id"?"p_id":"p_name");return;}
+    // الزوج المكتوب «زوجة» بالخطأ: الجنس يحسم
+    if(v("p_rel")==="زوجة"&&v("p_gender")==="ذكر")setv("p_rel","زوج");
+    const roleChanged=!!prevRow&&(norm(prevRow["صلة القرابة"])!==v("p_rel")||norm(prevRow["الجنس"])!==v("p_gender"))&&!smartPersonDuplicate(prevRow,+idx);
+    if(idChanged||nameChanged||roleChanged){
+      const dup=smartPersonDuplicate({"صلة القرابة":v("p_rel"),"الجنس":v("p_gender"),"رقم هوية الفرد":v("p_id"),"اسم الفرد":name,"اسم رب الأسرة":head,"رقم هوية الأسرة":(familyMap().get(head)?.[0]?.["رقم هوية الأسرة"]||"")},idx===""?-1:+idx);
+      if(dup){const label=dup.kind==="id"?`رقم الهوية ${dup.row["رقم هوية الفرد"]}`:"الاسم داخل نفس الأسرة";formErr(dup.message||`يوجد سجل لهذا الشخص مسبقاً (${label}): ${dup.row["اسم الفرد"]||"—"} — رب الأسرة: ${dup.row["اسم رب الأسرة"]||"—"}. لن يُنشأ سجل مكرر.`,dup.kind==="id"?"p_id":"p_name");return;}
     }
     updatePersonAge();
     if(!document.getElementById("p_birth").reportValidity())return;
@@ -6143,7 +6196,7 @@ async function renderAidLookup(){
  if(!view?.classList.contains("active")||!root)return;
  if(!root.firstElementChild){const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);}
  try{
-  const {render}=await import("./scripts/aid-lookup.js?v=5");
+  const {render}=await import("./scripts/aid-lookup.js?v=6");
   if(view.classList.contains("active"))await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true&&!syncRole?.isManager,role:currentAccountRole,owner:authSessionToken,toast,downloadXLSX});
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة الاستعلام.";}
 }
@@ -6154,7 +6207,7 @@ async function renderAreaDelegates(){
  if(!view?.classList.contains("active")||!root)return;
  const loader=document.createElement("div");loader.className="fu-spinner";loader.setAttribute("role","status");loader.setAttribute("aria-label","تحميل");root.replaceChildren(loader);
  try{
-  const {render}=await import("./scripts/area-delegates.js?v=8");
+  const {render}=await import("./scripts/area-delegates.js?v=9");
   if(view.classList.contains("active")){await render(root,authFetch,{rows:()=>data,readOnly:()=>appReadOnly===true,ageOf,askTitle:askOfficialTitle,downloadXLSX,officialPrint,reportGroups:REPORT_GROUPS,reportColumns:REPORT_COLUMNS,reportValue,familyHeadRecord,familyPeople,toast:m=>toast(m)})}
  }catch(error){if(view.classList.contains("active"))root.textContent=error.message||"تعذر تحميل صفحة المناديب.";}
 }
@@ -6216,8 +6269,7 @@ async function refreshApprovedIntake(payload, requestId){
     const removed=syncDeletionProtectedIds();
     for(const x of rows){
      if(removed.has(x.recordId)||pendingIds.has(x.recordId))throw Error('يوجد حذف أو تعديل محلي معلق على سجل الطلب');
-     const pid=String(x.data['رقم هوية الفرد']).trim();
-     if(data.some(r=>String(r['رقم هوية الفرد']||'').trim()===pid&&r.__syncId!==x.recordId))throw Error('تعارض مع هوية محلية موجودة');
+     if(MooodIdentity.check(x.data,data.filter(r=>r.__syncId!==x.recordId)))throw Error('تعارض مع هوية محلية موجودة');
     }
     for(const x of rows){
      const r=structuredClone(x.data);r.__syncId=x.recordId;r.__syncVersion=Number(x.version||0);
@@ -6304,7 +6356,7 @@ function offlineCenterRender(){
     else list.innerHTML=items.map(it=>{
       const cf=it.conflict,id=esc(it.c.recordId);
       const status=cf?`<span class="badge danger">لم تُرفع: ${esc(cf.reason)}</span>`:`<span class="badge warn">${online?"بانتظار الرفع":"بانتظار الإنترنت"}</span>`;
-      const canKeep=cf&&cf.serverVersion!==null&&!["PURGED","EXPLICIT_DELETE_REQUIRED"].includes(cf.code);
+      const canKeep=cf&&cf.serverVersion!==null&&!["PURGED","EXPLICIT_DELETE_REQUIRED","DUPLICATE_ID"].includes(cf.code);
       const actions=cf?`<div class="offline-actions">${canKeep?`<button class="btn primary" type="button" onclick="offlineKeepMine('${id}')">اعتماد تعديلي ورفعه</button>`:""}<button class="btn" type="button" onclick="offlineTakeCloud('${id}')">اعتماد نسخة السحابة</button></div>`:"";
       return `<div class="offline-item${cf?" is-conflict":""}"><div class="offline-main"><b>${esc(it.op)}</b> — ${esc(it.name)}<small>${it.kind==="dist"?"التوزيعات":"سجلات الأسر"}${it.at?" · "+esc(offlineTimeText(it.at)):""}</small></div>${status}${actions}</div>`;
     }).join("");

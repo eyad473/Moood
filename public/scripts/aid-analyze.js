@@ -232,7 +232,8 @@ export function buildRegister(records) {
     const p = { fam, pid, name, tokens: nameTokens(name), headName: text(r[F.head]), relation: text(r[F.rel]), birth: birthOf(r[F.birth]), year: Number(latin(text(r[F.year])).match(/(19|20)\d{2}/)?.[0]) || 0 };
     p.head = pid ? pid === fam : /^رب/.test(norm(p.relation)); if (p.birth) p.year = Number(p.birth.slice(0, 4));
     people.push(p);
-    if (pid && !byPerson.has(pid)) byPerson.set(pid, p);
+    // زوج في ملفات أكثر من زوجة: ملفه الخاص أولاً، ثم أول ملف زوجة
+    if (pid) { const o = byPerson.get(pid); if (o) o.files = p.files = (o.files || 1) + 1; if (!o || p.head && !o.head) byPerson.set(pid, p); }
     if (!byFamily.has(fam)) byFamily.set(fam, []);
     byFamily.get(fam).push(p);
     const k = p.tokens.join(' '); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(p);
@@ -409,9 +410,10 @@ export function matchRow(row, reg) {
   const nameWarn = (p, q) => { if (q.length && sameName(q, p.tokens) < 60) warn.push(`الاسم في الكشف «${pName}» لا يشبه المسجّل لهذه الهوية «${p.name}»`); };
 
   // 1) هوية الفرد: أقوى دليل
-  let p = personId && reg.byPerson.get(personId);
+  let p = personId && (headId && famOf(headId).find(m => m.pid === personId) || reg.byPerson.get(personId));
   if (p) {
     nameWarn(p, qp);
+    if (p.files > 1 && headId !== p.fam) warn.push('هذا الزوج مسجل في ملفات أكثر من زوجة؛ تأكد أن العائلة المختارة هي المقصودة');
     if (headId && headId !== p.fam && headId !== p.pid) warn.push(reg.byFamily.has(headId) ? 'هوية رب الأسرة في الكشف لعائلة أخرى غير عائلة هذا الفرد؛ اعتُمدت عائلته في سجل المخيم' : 'هوية رب الأسرة في الكشف مختلفة عن المسجّلة؛ اعتُمدت المسجّلة');
     return asPerson(p, 'id');
   }
