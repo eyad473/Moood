@@ -10,3 +10,4 @@
 /aid/        https://moood.eyad2000515.workers.dev/aid  302
 /aid/:code   https://moood.eyad2000515.workers.dev/aid?c=:code  302
 /update/:id  https://moood.eyad2000515.workers.dev/update?id=:id  302
+/d/:code     https://moood.eyad2000515.workers.dev/d/:code  302
