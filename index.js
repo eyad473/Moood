@@ -10,7 +10,6 @@ import { aidAdmin, aidPublic } from "./aid-lookup.js";
 import { extrasInit, ensureExtras, touchSession, forgetSessionPush, supportDevices, supportRevokeDevices, supportReply, recordStaffReply, threadsFor, pushKey, pushSubscribe, pushUnsubscribe, notifyFamilyOfUpdate, notifyAnnouncement } from "./support-extras.js";
 import { trailInit, trailRoute } from "./user-trail.js";
 import { approvalsInit, approvalsRoute, managerSessionIfAny, managerPasses, captureManagerRequest, managerSig, pendingApprovalsCount } from "./manager-approvals.js";
-import "./public/scripts/identity-rules.js"; // قاعدة عدم تكرار الهوية (globalThis.MooodIdentity) — نفس ملف الواجهة
 import { waInit, waRoute, waSupportCreated, waSupportReply, waFundPayment, waFundVoided, waDistributions } from "./whatsapp-bot.js";
 
 const JSON_HEADERS = {
@@ -590,34 +589,6 @@ async function pull(request, env) {
   });
 }
 
-/* حارس الهوية: رقم هوية لا يتكرر إلا للزوج في ملفات زوجاته (القاعدة في identity-rules.js).
-   يُفحص ما يُدخله الطلب فقط: تكرار قديم موجود أصلاً لا يمنع تعديل بقية بيانات صاحبه. */
-async function identityGuard(env, changes) {
-  const I = globalThis.MooodIdentity, before = new Map(), now = new Map(), dataOf = r => { try { return JSON.parse(r.data_json || "null"); } catch { return null; } };
-  const ids = new Set(changes.filter(c => !c.deleted).map(c => I.id(c.data?.["رقم هوية الفرد"])).filter(Boolean));
-  if (ids.size) {
-    for (const row of (await cachedActiveRows(env, 'r')).rows) {
-      const m = /"رقم هوية الفرد"\s*:\s*(?:"([^"]*)"|(\d+))/.exec(row.data_json || "");
-      if (!m || !ids.has(I.id(m[1] ?? m[2]))) continue;
-      const d = dataOf(row); if (d) { before.set(String(row.record_id), d); now.set(String(row.record_id), d); }
-    }
-    // ما يحذفه الطلب نفسه أو يغيّر هويته يُحرّر رقمه لبقية الطلب
-    for (const c of changes) if (now.has(c.recordId)) {
-      if (c.deleted || I.id(c.data?.["رقم هوية الفرد"]) !== I.id(now.get(c.recordId)["رقم هوية الفرد"])) now.delete(c.recordId); else now.set(c.recordId, c.data);
-    }
-  }
-  return {
-    check(recordId, data) {
-      const pid = I.id(data?.["رقم هوية الفرد"]); if (!pid) return null;
-      const others = [...now].filter(([id]) => id !== recordId).map(([, d]) => d);
-      const clash = I.check(data, others); if (!clash) return null;
-      const prev = before.get(recordId);
-      return prev && I.id(prev["رقم هوية الفرد"]) === pid && I.check(prev, others) ? null : clash;
-    },
-    accept(recordId, data) { if (ids.has(I.id(data?.["رقم هوية الفرد"]))) now.set(recordId, data); }
-  };
-}
-
 async function push(request, env) {
   const auth = await requirePrimaryDevice(request, env);
   if (!auth.ok) return json({ ok: false, error: auth.error, code: auth.code || "AUTH" }, auth.code === "READ_ONLY" ? 403 : 409);
@@ -693,8 +664,6 @@ async function push(request, env) {
   }
 
   const purged = await purgedIdSet(env, incoming.map(x => cleanString(x?.recordId, 200)));
-  const identities = await identityGuard(env, incoming.filter(x => validRecord(x) && String(x.recordId).startsWith("r-"))
-    .map(x => ({ recordId: cleanString(x.recordId, 200), deleted: x.operation === "delete", data: x.data })));
 
   for (const item of incoming) {
     if (!validRecord(item)) {
@@ -791,15 +760,6 @@ async function push(request, env) {
       if (prevData && typeof prevData === "object") for (const [k, v] of Object.entries(prevData)) {
         if (!Object.prototype.hasOwnProperty.call(data, k) && v !== null && v !== undefined && String(v).trim() !== "") data[k] = v;
       }
-    }
-    if (operation === "upsert" && recordId.startsWith("r-")) {
-      const clash = identities.check(recordId, data);
-      if (clash) {
-        let serverData = null; if (current && Number(current.deleted) === 0) { try { serverData = JSON.parse(current.data_json || "null"); } catch {} }
-        conflicts.push({ opId, recordId, reason: clash.message, code: clash.code, serverVersion: current ? Number(current.version) : null, serverData });
-        continue;
-      }
-      identities.accept(recordId, data);
     }
     const dataJson = operation === "delete" ? null : JSON.stringify(data);
 
@@ -973,14 +933,6 @@ async function primaryReconcile(request, env) {
     missingFromIncoming.push(reconcileLabel(id,d));
   }
 
-  // سجل جديد برقم هوية موجود لغيره لا يُدخل (إلا الزوج في ملف زوجة أخرى)
-  const duplicateIds=[];
-  if(toInsert.length){
-    const guard=await identityGuard(env,toInsert.map(([recordId,data])=>({recordId,data})));
-    const kept=toInsert.filter(([id,data])=>{if(guard.check(id,data)){duplicateIds.push(id);return false}guard.accept(id,data);return true});
-    toInsert.length=0;toInsert.push(...kept);
-  }
-
   const t=now(); let inserted=0;
   if(!dryRun && toInsert.length){
     for(let i=0;i<toInsert.length;i+=50){
@@ -1016,7 +968,7 @@ async function primaryReconcile(request, env) {
     ok:true, safeMode:true, mode, dryRun, skipped: mode==="off",
     authoritativeReady:true, actualActiveCount:actualActive, recordCount:actualActive,
     incomingCount:incoming.size, inserted, deleted:0, changed:inserted,
-    insertedIds: toInsert.slice(0,200).map(x=>x[0]), duplicateIds:duplicateIds.slice(0,200),
+    insertedIds: toInsert.slice(0,200).map(x=>x[0]),
     missingFromIncomingCount:missingFromIncoming.length, missingFromIncoming,
     deletedOnServerCount:deletedOnServer.length, deletedOnServerIds:deletedOnServer.slice(0,200),
     differingCount:differing.length, differingIds:differing.slice(0,200),
@@ -1163,12 +1115,12 @@ async function trashFillData(env, items) {
 async function trashActiveIdentities(env) {
   // D1 quota: uses the shared in-memory copy of the active records (one row read while nothing changed).
   const { rows } = await cachedActiveRows(env, 'r');
-  const families = new Set(), people = new Map(); // people: رقم الهوية ← سجلاته النشطة
+  const families = new Set(), people = new Set();
   for (const row of rows) {
     let d; try { d = JSON.parse(row.data_json || '{}'); } catch { continue; }
     const f = trashIdentity(d?.['رقم هوية الأسرة']), p = trashIdentity(d?.['رقم هوية الفرد']);
     if (f) families.add(f);
-    if (p) people.set(p, [...(people.get(p) || []), d]);
+    if (p) people.add(p);
   }
   return { families, people };
 }
@@ -1206,7 +1158,7 @@ async function trashList(request, env) {
     const pid = trashIdentity(d["رقم هوية الفرد"]);
     family.deletedAt = Math.max(family.deletedAt, item.at);
     family.members.push({ id:item.id, name:text(d["اسم الفرد"]), identity:text(d["رقم هوية الفرد"]), relation:text(d["صلة القرابة"]),
-      deletedAt:item.at, identityInUse:!!pid && !!globalThis.MooodIdentity.check(d, active.people.get(pid)), empty:!item.data });
+      deletedAt:item.at, identityInUse:!!pid && active.people.has(pid), empty:!item.data });
   }
   const list = [...families.values()].sort((a, b) => b.deletedAt - a.deletedAt);
   return json({ ok:true, families:list, distributions, total:items.length, truncated:rows.length === LIMIT });
@@ -1263,8 +1215,8 @@ async function trashRestore(request, env) {
     if (!item.data) { refused.push({ id:item.id, reason:"لا توجد بيانات محفوظة لهذا السجل" }); continue; }
     if (item.id.startsWith("r-")) {
       const pid = trashIdentity(item.data["رقم هوية الفرد"]);
-      if (pid && globalThis.MooodIdentity.check(item.data, active.people.get(pid))) { refused.push({ id:item.id, reason:"رقم الهوية مستخدم في سجل نشط" }); continue; }
-      if (pid) active.people.set(pid, [...(active.people.get(pid) || []), item.data]);
+      if (pid && active.people.has(pid)) { refused.push({ id:item.id, reason:"رقم الهوية مستخدم في سجل نشط" }); continue; }
+      if (pid) active.people.add(pid);
     }
     ready.push(item);
   }
@@ -3497,12 +3449,6 @@ async function familyUpdateAdmin(request,env) {
       }
     }
     if(conflictFields.length)return json({ok:false,error:'تعارض في البيانات: تم تعديل نفس الخانات المطلوبة ('+[...new Set(conflictFields)].slice(0,6).join('، ')+') بعد تقديم الطلب. لم يتم تطبيق أي تغيير؛ يلزم مراجعة الطلب.',code:'VERSION_CONFLICT'},409);
-    const idChanges=[...(payload.updates||[]).map(x=>({recordId:x.recordId,data:mergedUpdates.get(x.recordId)||x.data})),
-      ...(payload.deletions||[]).map(recordId=>({recordId,deleted:true})),...(payload.additions||[]).map((data,i)=>({recordId:'new:'+i,data}))];
-    const identities=await identityGuard(env,idChanges);
-    for(const c of idChanges){if(c.deleted)continue;const clash=identities.check(c.recordId,c.data);
-      if(clash)return json({ok:false,error:'لم يتم تطبيق أي تغيير. '+clash.message,code:clash.code},409);
-      identities.accept(c.recordId,c.data);}
     const statements=[],device='family-update:'+String(auth.username||'admin'),opIds=[];
     const addExistingChange=(recordId,operation,data,currentRow)=>{
       const version=currentRow.version+1,updatedAt=t,opId='family-update:'+id+':'+recordId;

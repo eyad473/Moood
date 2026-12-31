@@ -360,7 +360,6 @@ async function decideOne(request, env, g, id, decision, force, note) {
     const ok = list.length > 0 && list.every(c => okIds.has(c.opId));
     if (!ok) {
       const conflict = (out?.conflicts || []).find(x => list.some(c => c.opId === x.opId));
-      if (conflict?.code === "DUPLICATE_ID") return { id, ok: false, code: conflict.code, error: conflict.reason };
       if (conflict) return { id, ok: false, code: "CONFLICT", error: "تغيّر هذا السجل على الخادم بعد طلب المدير. يمكنك اعتماد طلب المدير فوق النسخة الحالية أو رفضه.", conflict: true };
       return { id, ok: false, error: out?.error || "تعذر تنفيذ الطلب" };
     }

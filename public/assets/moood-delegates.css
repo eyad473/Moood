@@ -135,10 +135,8 @@ textarea.ad-in{resize:vertical;line-height:1.8;min-height:110px}
 .sp-box summary span:last-child{display:grid}.sp-box summary small{font-size:11px;color:var(--ad-muted);font-weight:400}
 .sp-spark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#6366f1,var(--ad-p));font-size:16px;flex-shrink:0}
 .sp-inner{padding:0 14px 14px;display:grid;gap:10px}
-:is(#spInput,#rpInput){width:100%;min-height:110px;resize:vertical;border:1px solid var(--ad-line);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.8;background:var(--ad-card);color:var(--ad-text);box-sizing:border-box}
-:is(#spInput,#rpInput):focus{outline:none;border-color:var(--ad-p);box-shadow:0 0 0 3px color-mix(in srgb,var(--ad-p) 18%,transparent)}
-/* إنشاء الكشف لا يعدل البيانات: يبقى الزر واضحاً في حسابات العرض */
-.app-read-only #reportPaste .btn.primary:not(:disabled){opacity:1;cursor:pointer}
+#spInput{width:100%;min-height:110px;resize:vertical;border:1px solid var(--ad-line);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.8;background:var(--ad-card);color:var(--ad-text);box-sizing:border-box}
+#spInput:focus{outline:none;border-color:var(--ad-p);box-shadow:0 0 0 3px color-mix(in srgb,var(--ad-p) 18%,transparent)}
 .sp-bar,.sp-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sp-hint{font-size:11px;color:var(--ad-muted);line-height:1.6;flex:1 1 240px}
 .sp-only{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;white-space:nowrap}

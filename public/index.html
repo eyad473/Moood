@@ -113,7 +113,7 @@ html.moood-booting body> :not(#abu-startup){visibility:hidden!important}
 
 <link rel="stylesheet" href="./assets/moood-v79-interactions.css"/>
 <link rel="stylesheet" href="./assets/moood-v80-motion.css?v=85"/>
-<link rel="stylesheet" href="./assets/moood-delegates.css?v=6"/>
+<link rel="stylesheet" href="./assets/moood-delegates.css?v=5"/>
 <link rel="preload" href="./assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./assets/fonts/ibm-plex-sans-arabic-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
 <style id="moood-ibm-plex-local-faces">
@@ -2127,7 +2127,7 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 </div>
 <div class="field span2"><label>صلة القرابة (اختياري)</label><input id="cr_rel" placeholder="مثال: ابن، ابنة، زوجة"/></div>
 <div class="field"><label>ترتيب النتائج</label>
-<select id="cr_sort"><option value="family">رب الأسرة</option><option value="name">اسم الفرد</option><option value="age">العمر</option><option value="paste">ترتيب القائمة الملصقة</option></select>
+<select id="cr_sort"><option value="family">رب الأسرة</option><option value="name">اسم الفرد</option><option value="age">العمر</option></select>
 </div>
 </div>
 <div class="card no-print" style="margin-bottom:12px;padding:12px">
@@ -2142,7 +2142,6 @@ button:disabled,.btn:disabled{cursor:not-allowed;opacity:.65}
 </div>
 <div class="card no-print" style="margin-bottom:12px;padding:12px">
 <div class="cardhead" style="margin-bottom:8px"><h3 style="margin:0">اختيار أشخاص محددين</h3><span class="muted" id="selectedPeopleCount">لم يتم اختيار أشخاص</span></div>
-<div id="reportPaste"></div>
 <div class="field"><label>ابحث بالاسم أو الهوية أو اسم رب الأسرة</label><input id="cr_person_search" oninput="renderPersonPicker()" placeholder="اكتب جزءاً من الاسم..."/></div>
 <div class="actions" style="margin:8px 0">
 <button class="btn" onclick="selectAllVisiblePeople()">تحديد الظاهر</button>
@@ -2587,13 +2586,11 @@ html[data-theme="dark"] .offline-item{background:#111827;border-color:#293548}ht
 <script src="./scripts/03-home-phase2-behavior.js?v=85"></script>
 <script src="./scripts/04-home-phase3-analysis-behavior.js?v=85"></script>
 <script src="./scripts/05-home-phase4-readonly-health.js?v=86"></script>
-<script src="./scripts/identity-rules.js?v=1"></script>
-<script src="./app.js?v=175"></script>
+<script src="./app.js?v=174"></script>
 <script src="./scripts/success-fx.js?v=4"></script>
 <script src="./scripts/accounts-admin.js?v=6"></script>
 <script src="./scripts/user-trail.js?v=4"></script>
-<script src="./scripts/smart-match.js?v=4"></script>
-<script src="./scripts/report-paste.js?v=1"></script>
+<script src="./scripts/smart-match.js?v=3"></script>
 
 <!-- Interaction phase 2: navigation, drawer and dialog motion; no data-layer changes -->
 <style id="moood-interaction-phase2">
