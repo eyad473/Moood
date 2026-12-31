@@ -7,6 +7,7 @@ import { handleAiChat } from "./ai-assistant.js";
 import { areaDelegates } from "./area-delegates.js";
 import { campAssets } from "./camp-assets.js";
 import { aidAdmin, aidPublic } from "./aid-lookup.js";
+import { officialAdmin, officialPublic } from "./official-docs.js";
 import { extrasInit, ensureExtras, touchSession, forgetSessionPush, supportDevices, supportRevokeDevices, supportReply, recordStaffReply, threadsFor, pushKey, pushSubscribe, pushUnsubscribe, notifyFamilyOfUpdate, notifyAnnouncement } from "./support-extras.js";
 import { trailInit, trailRoute } from "./user-trail.js";
 import { approvalsInit, approvalsRoute, managerSessionIfAny, managerPasses, captureManagerRequest, managerSig, pendingApprovalsCount } from "./manager-approvals.js";
@@ -173,7 +174,7 @@ async function ensureAuthSchema(env){
    for(const [n,sql] of [["app","ALTER TABLE auth_sessions ADD COLUMN app TEXT"],["user_agent","ALTER TABLE auth_sessions ADD COLUMN user_agent TEXT"],["view","ALTER TABLE auth_sessions ADD COLUMN view TEXT"],["state","ALTER TABLE auth_sessions ADD COLUMN state TEXT"]]){if(!have.has(n)){try{await env.DB.prepare(sql).run()}catch(e){}}}}
   displayAuthSchemaReady=true;
 }
-const DEFAULT_DISPLAY_PERMISSIONS={print:false,dashboard:true,families:true,people:true,search:true,reports:true,distributions:true,sectors:true,campMap:true,areaDelegates:true,kashef:true,campFund:false,campAssets:false,aidLookup:false,familyIntake:false,familyUpdates:false,supportInbox:false,waBot:false,whatsappFamilies:false,loginLog:false,trash:false,ids:false,phones:false,health:false,notes:false,lookupAllResidences:false,lookupInside:true,lookupOutside:false,lookupContributions:false};
+const DEFAULT_DISPLAY_PERMISSIONS={print:false,dashboard:true,families:true,people:true,search:true,reports:true,distributions:true,sectors:true,campMap:true,areaDelegates:true,kashef:true,campFund:false,campAssets:false,aidLookup:false,officialDocs:false,familyIntake:false,familyUpdates:false,supportInbox:false,waBot:false,whatsappFamilies:false,loginLog:false,trash:false,ids:false,phones:false,health:false,notes:false,lookupAllResidences:false,lookupInside:true,lookupOutside:false,lookupContributions:false};
 /* Sections added later: an account saved before they existed keeps what it could already see
    (the map, sectors and area delegates came with "families", the distribution lookup app with "distributions"). */
 const PERMISSION_INHERIT={sectors:'families',campMap:'families',areaDelegates:'families',kashef:'distributions'};
@@ -436,6 +437,7 @@ function sectionForPath(p) {
   if (p === "/admin/area-delegates") return "areaDelegates";
   if (p === "/admin/camp-assets") return "campAssets";
   if (p === "/admin/aid-lookup") return "aidLookup";
+  if (p === "/admin/official-docs") return "officialDocs";
   if (p === "/admin/family-intake") return "familyIntake";
   if (p === "/admin/family-updates") return "familyUpdates";
   if (p === "/support/list" || p === "/support/attachment" || p === "/support/events") return "supportInbox";
@@ -3585,6 +3587,8 @@ const mooodWorker = {
       if (url.pathname === "/admin/area-delegates" && ["GET","POST"].includes(request.method)) return await areaDelegates(request, env, { json, cleanString, now, requirePrimaryDevice });
       if (url.pathname === "/admin/camp-assets" && ["GET","POST"].includes(request.method)) return await campAssets(request, env, { json, now, requirePrimaryDevice });
       if (url.pathname === "/admin/aid-lookup" && ["GET","POST"].includes(request.method)) return await aidAdmin(request, env, { json, now, requirePrimaryDevice, displaySession, logDisplayActivity });
+      if ((url.pathname === "/admin/official-docs" && ["GET","POST"].includes(request.method)) || (url.pathname === "/admin/official-docs/pdf" && request.method === "POST")) return await officialAdmin(request, env, { json, now, requirePrimaryDevice, logDisplayActivity });
+      if (url.pathname.startsWith("/doc/") && ["GET","HEAD"].includes(request.method)) return await officialPublic(request, env);
       if ((url.pathname === "/aid/campaigns" && request.method === "GET") || (url.pathname === "/aid/lookup" && request.method === "POST")) return await aidPublic(request, env, { json, now, hashText, familyMembers: registeredFamily });
       if (url.pathname === "/announcements" && request.method === "GET") return await listPublicAnnouncements(request, env);
       if (url.pathname === "/announcements/admin" && request.method === "GET") return await listAdminAnnouncements(request, env);

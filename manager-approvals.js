@@ -40,6 +40,7 @@ const LABELS = [
   ["/admin/area-delegates", "تعديل مناديب المناطق"],
   ["/admin/camp-assets", "إجراء على صندوق الأمانات"],
   ["/admin/aid-lookup", "إجراء على كشوف استعلام المستفيدين"],
+  ["/admin/official-docs", "إجراء على الإصدارات الرسمية"],
   ["/admin/family-intake", "إجراء على طلبات تسجيل الأسر"],
   ["/admin/family-updates", "إجراء على طلبات تحديث بيانات الأسر"],
   ["/winter/admin/", "إجراء على طلبات الشتاء"],
